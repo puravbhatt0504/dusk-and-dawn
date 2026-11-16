@@ -5,9 +5,8 @@
 --   Workspace.Levels.Level2  level-2-sleeping-sentries.md  (M6)
 --   Workspace.Levels.Level3  level-3-the-relay.md          (M7)
 --   Workspace.Levels.Level4  level-4-seesaw.md             (M8)
--- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2) and
--- builds a stand-in Level5 (a floor and a start pad) when no Level 5 exists yet, so the
--- Level 4 exit has somewhere to lead.
+--   Workspace.Levels.Level5  level-5-eclipse-tower.md      (M9)
+-- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2).
 -- Safe to run again: it rebuilds only the level folders named above (and its own stand-in).
 -- Not built here: the NPCs with speech bubbles (section 9), decor models and the art pass
 -- (section 10). Colours are greybox colours: floors are light so the route reads clearly.
@@ -81,8 +80,8 @@ local function pad(folder, origin, order, position, startWorld)
 end
 
 -- A pedestal (PLAN.md 2.7): 4 x 4 x 4, solid, never world-tagged, facing east like a pad.
-local function pedestal(folder, origin, order, position, startWorld)
-	local inst = part(folder, origin, "P" .. order, Vector3.new(4, 4, 4), position, CREAM, {
+local function pedestal(folder, origin, order, position, startWorld, name)
+	local inst = part(folder, origin, name or ("P" .. order), Vector3.new(4, 4, 4), position, CREAM, {
 		tags = { "Pedestal" },
 		attrs = { Order = order, StartWorld = startWorld },
 	})
@@ -474,20 +473,195 @@ for _, row in {
 	lamp(L4, O4, stone, if isDay then GOLD else CYAN)
 end
 
--- Stand-in for the next level, only until the real one is built. Never replaces a real level.
-local level5 = nil
-for _, folder in levels:GetChildren() do
-	if folder:GetAttribute("LevelIndex") == 5 and not folder:GetAttribute("StandIn") then
-		level5 = folder
-	end
+----------------------------------------------------------------------------------------
+-- Level 5: Eclipse Tower
+----------------------------------------------------------------------------------------
+
+local O5 = V(2400, 0, 0)
+local L5 = levelFolder("Level5", 5, "Eclipse Tower", -40)
+
+-- A ramp (PLAN.md 3.4): a WedgePart whose high end points east. Orientation Y = 90 turns
+-- its own +Z (the high end) to +X. Verify V26.
+local function ramp(name, position)
+	local inst = Instance.new("WedgePart")
+	inst.Name = name
+	inst.Anchored = true
+	inst.Material = Enum.Material.SmoothPlastic
+	inst.Color = CREAM
+	inst.Size = V(12, 20, 40)
+	inst.CFrame = CFrame.new(O5 + position) * CFrame.Angles(0, math.rad(90), 0)
+	inst.Parent = L5
+	return inst
 end
-if not level5 then
-	local L5 = levelFolder("Level5", 5, "Eclipse Tower", -40)
-	L5:SetAttribute("StandIn", true)
-	local origin = V(2400, 0, 0)
-	part(L5, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
-	pad(L5, origin, 0, V(0, 0.5, 0))
-	print("[BuildLevels] built a stand-in Level5 (floor and start pad) at X = 2400")
+
+-- A sentry as in Level 2: walk-through statue, Sweeper model, Day-only beam.
+local function sentry(name, statue, pivot, beam, sweepTime)
+	local stone = part(L5, O5, name, V(3, 6, 3), statue, CREAM, { solid = false })
+	stone.CanTouch = false
+	stone.CanQuery = false
+	local sweeper = Instance.new("Model")
+	sweeper.Name = "Sweeper_" .. name
+	sweeper:SetAttribute("SweepDegrees", 120)
+	sweeper:SetAttribute("SweepTime", sweepTime)
+	CollectionService:AddTag(sweeper, "Sweeper")
+	sweeper.PrimaryPart = part(sweeper, O5, "Pivot", V(1, 1, 1), pivot, GOLD, { solid = false })
+	part(sweeper, O5, "Beam", V(2, 2, 10), beam, GOLD, { tags = { "Hazard", "DayOnly" }, solid = false, see = 0.3, neon = true })
+	sweeper.Parent = L5
+end
+
+-- A clock: a dial (right half gold = Day, left half indigo = Night, facing +Z) and a hand
+-- model tagged FlipClock whose PrimaryPart sits on the dial centre. WorldClient turns it.
+local function clock(name, centre, across)
+	local half = across / 2
+	for _, side in { { "_DialDay", GOLD, half / 2 }, { "_DialNight", INDIGO, -half / 2 } } do
+		local dial = part(L5, O5, name .. side[1], V(half, across, 1), centre + V(side[3], 0, 0), side[2], { solid = false })
+		dial.CanQuery = false
+		dial.CanTouch = false
+	end
+	local hand = Instance.new("Model")
+	hand.Name = name .. "_Hand"
+	CollectionService:AddTag(hand, "FlipClock")
+	local pivot = part(hand, O5, "Pivot", V(1, 1, 1), centre + V(0, 0, 1.5), STAR, { solid = false, see = 1 })
+	local needle = part(hand, O5, "Hand", V(across / 16, half * 0.9, 0.5), centre + V(0, half * 0.45, 1.5), STAR, { solid = false })
+	local weight = part(hand, O5, "Counterweight", V(across / 8, across / 8, 0.5), centre + V(0, -half * 0.2, 1.5), EMBER, { solid = false })
+	for _, inst in { pivot, needle, weight } do
+		inst.CanQuery = false
+		inst.CanTouch = false
+	end
+	hand.PrimaryPart = pivot
+	hand.Parent = L5
+end
+
+-- Floor 1, Beat 1: sentries and thorns
+part(L5, O5, "L5_G1_Floor", V(120, 2, 12), V(50, -1, 0), CREAM)
+part(L5, O5, "L5_G1_WallN", V(120, 18, 2), V(50, 9, -7), INDIGO)
+part(L5, O5, "L5_G1_WallS", V(120, 18, 2), V(50, 9, 7), INDIGO)
+part(L5, O5, "L5_G1_WallW", V(2, 18, 12), V(-11, 9, 0), INDIGO)
+pad(L5, O5, 0, V(0, 0.5, 0))
+pad(L5, O5, 1, V(40, 0.5, 0))
+part(L5, O5, "L5_ThornField_G1", V(20, 1, 12), V(58, 0.5, 0), VIOLET, { tags = { "Hazard", "NightOnly" }, solid = false })
+sentry("L5_Sentry1", V(24, 3, -4.5), V(24, 3, -3), V(24, 3, 2), 8)
+sentry("L5_Sentry2", V(90, 3, -4.5), V(90, 3, -3), V(90, 3, 2), 6)
+ramp("L5_Ramp1", V(130, 10, 0))
+
+-- Floor 2, Beat 2: the relay
+part(L5, O5, "L5_F2_Landing", V(30, 2, 12), V(165, 19, 0), CREAM)
+pad(L5, O5, 2, V(158, 20.5, 0))
+pedestal(L5, O5, 3, V(172, 22, 0), "Day", "PED_A")
+local lantern5 = Instance.new("Model")
+lantern5.Name = "L5_Lantern"
+CollectionService:AddTag(lantern5, "Lantern")
+local lanternBody5 = part(lantern5, O5, "Body", V(2, 3, 2), V(172, 25.5, 0), GOLD, { solid = false, neon = true })
+lanternBody5.CanTouch = false
+lanternBody5.CanQuery = false
+lanternBody5.Massless = true
+local lanternLight5 = Instance.new("PointLight")
+lanternLight5.Color = GOLD
+lanternLight5.Brightness = 2
+lanternLight5.Range = 20
+lanternLight5.Parent = lanternBody5
+lantern5.PrimaryPart = lanternBody5
+lantern5.Parent = L5
+part(L5, O5, "L5_F2_StretchA", V(32, 2, 8), V(196, 19, 0), TEAL, day)
+part(L5, O5, "L5_F2_IslandB", V(24, 2, 24), V(224, 19, 0), CREAM)
+pedestal(L5, O5, 4, V(230, 22, 0), "Day", "PED_B")
+part(L5, O5, "PlateRelay", V(6, 1, 6), V(221, 20, 8), GOLD, { tags = { "Plate", "DayOnly" }, attrs = { Signal = "L5_RelayGate" } })
+part(L5, O5, "GateRelay", V(4, 18, 32), V(240, 29, 0), VIOLET, {
+	tags = { "Mover", "NightOnly" },
+	attrs = { Signal = "L5_RelayGate", MoveOffset = V(0, -20, 0), MoveTime = 1.5, Latch = false },
+})
+part(L5, O5, "L5_F2_StretchB", V(32, 2, 8), V(252, 19, 0), INDIGO, night)
+part(L5, O5, "L5_F2_IslandC", V(24, 2, 24), V(280, 19, 0), CREAM)
+pedestal(L5, O5, 5, V(276, 22, 0), "Night", "PED_C")
+
+-- Floor 3, Beat 3: Seesaw with the lantern
+local linked5 = part(L5, O5, "L5_Zone_Linked", V(84, 60, 100), V(330, 30, 0), CYAN, {
+	tags = { "Zone" },
+	attrs = { SwitchMode = "Linked" },
+	solid = false,
+	see = 1,
+})
+linked5.CanTouch = false
+linked5.CanQuery = false
+for _, row in {
+	{ "L5_Seesaw_L1", "N", 304, -9 }, { "L5_Seesaw_L2", "D", 319, -9 }, { "L5_Seesaw_L3", "N", 336, -9 },
+	{ "L5_Seesaw_R1", "D", 301, 9 }, { "L5_Seesaw_R2", "N", 318, 9 }, { "L5_Seesaw_R3", "D", 334, 9 },
+} do
+	local isDay = row[2] == "D"
+	local stone = part(L5, O5, row[1], if isDay then V(10, 2, 6) else V(12, 2, 8), V(row[3], 19, row[4]), if isDay then GOLD else INDIGO, if isDay then day else night)
+	lamp(L5, O5, stone, if isDay then GOLD else CYAN)
+end
+part(L5, O5, "L5_IslandD", V(24, 2, 24), V(358, 19, 0), CREAM)
+pedestal(L5, O5, 6, V(364, 22, 0), "Day", "PED_D")
+ramp("L5_Ramp2", V(390, 30, 0))
+
+-- Top section, Beats 4 to 6: the clock decides
+local auto5 = part(L5, O5, "L5_Zone_Auto", V(392, 76, 120), V(606, 62, 0), GOLD, {
+	tags = { "Zone" },
+	attrs = { SwitchMode = "AutoFlip" },
+	solid = false,
+	see = 1,
+})
+auto5.CanTouch = false
+auto5.CanQuery = false
+part(L5, O5, "L5_K0", V(40, 8, 24), V(430, 36, 0), CREAM)
+part(L5, O5, "L5_GearFloor", V(160, 2, 57), V(490, 31, -16.5), EMBER, { tags = { "Hazard" }, solid = false })
+part(L5, O5, "L5_K1", V(24, 8, 24), V(494, 36, 0), CREAM)
+part(L5, O5, "L5_K2", V(24, 8, 24), V(550, 36, 0), CREAM)
+part(L5, O5, "L5_BridgeD", V(32, 2, 8), V(466, 39, 0), TEAL, day)
+part(L5, O5, "L5_BridgeN", V(32, 2, 8), V(522, 39, 0), VIOLET, night)
+pedestal(L5, O5, 7, V(436, 42, 6), "Day", "PED_E")
+pedestal(L5, O5, 8, V(494, 42, 6), "Day", "PED_F")
+pedestal(L5, O5, 9, V(550, 42, 6), "Day", "PED_G")
+part(L5, O5, "L5_Perch", V(12, 2, 12), V(494, 39, -29), GOLD, day)
+part(L5, O5, "StarShard_L5", V(2, 2, 2), V(494, 42, -29), GOLD, {
+	tags = { "StarShard", "DayOnly" },
+	attrs = { ShardId = "L5" },
+	solid = false,
+	neon = true,
+})
+part(L5, O5, "L5_RunD1", V(10, 2, 8), V(571, 42, 0), GOLD, day)
+part(L5, O5, "L5_RunD2", V(10, 2, 8), V(585, 45, 0), GOLD, day)
+part(L5, O5, "L5_R1", V(24, 2, 24), V(606, 48, 0), CREAM)
+pedestal(L5, O5, 10, V(606, 51, 6), "Day", "PED_H")
+part(L5, O5, "L5_RunN1", V(12, 2, 8), V(634, 53, 0), INDIGO, night)
+part(L5, O5, "L5_R2", V(24, 2, 24), V(662, 58, 0), CREAM)
+pedestal(L5, O5, 11, V(662, 61, 6), "Day", "PED_I")
+part(L5, O5, "L5_C1_Floor", V(48, 2, 8), V(698, 58, 0), CREAM)
+sentry("L5_Sentry3", V(690, 62, -5.5), V(690, 62, -4), V(690, 62, 1), 6)
+sentry("L5_Sentry4", V(706, 62, -5.5), V(706, 62, -4), V(706, 62, 1), 5)
+part(L5, O5, "L5_Q1", V(16, 2, 16), V(730, 58, 0), CREAM)
+pedestal(L5, O5, 12, V(730, 61, 5), "Day", "PED_J")
+part(L5, O5, "L5_C2_Floor", V(48, 2, 8), V(762, 58, 0), CREAM)
+part(L5, O5, "L5_ThornField_C2", V(34, 1, 8), V(762, 59.5, 0), VIOLET, { tags = { "Hazard", "NightOnly" }, solid = false })
+part(L5, O5, "L5_Q2", V(16, 2, 16), V(794, 58, 0), CREAM)
+pedestal(L5, O5, 13, V(794, 61, 5), "Day", "PED_K")
+ramp("L5_Ramp3", V(822, 69, 0))
+
+-- Summit: the plate raises the sun; the holder walks into the Eclipse Lamp
+part(L5, O5, "L5_Altar", V(24, 2, 24), V(854, 78, 0), CREAM)
+part(L5, O5, "PlateDawn", V(6, 1, 6), V(850, 79, 0), GOLD, { tags = { "Plate" }, attrs = { Signal = "L5_Dawn" } })
+local sun = part(L5, O5, "SunDisc", V(60, 60, 60), V(960, 20, 0), GOLD, {
+	tags = { "Mover" },
+	attrs = { Signal = "L5_Dawn", MoveOffset = V(0, 90, 0), MoveTime = 3, Latch = true },
+	solid = false,
+	neon = true,
+})
+sun.Shape = Enum.PartType.Ball
+sun.CanQuery = false
+part(L5, O5, "EclipseLamp", V(2, 8, 8), V(862, 83, 0), GOLD, {
+	tags = { "Exit" },
+	attrs = { NeedsLantern = true },
+	solid = false,
+	see = 0.3,
+	neon = true,
+})
+
+-- Clocks (level document 4.3): the Great Clock and one small clock by each top pedestal,
+-- 10 above its floor and 12 north of it.
+clock("GreatClock", V(560, 95, -60), 48)
+for _, row in { { "E", 436, 40, 6 }, { "F", 494, 40, 6 }, { "G", 550, 40, 6 }, { "H", 606, 49, 6 }, { "I", 662, 59, 6 }, { "Q1", 730, 59, 5 }, { "Q2", 794, 59, 5 } } do
+	clock("MiniClock_" .. row[1], V(row[2], row[3] + 10, row[4] - 12), 8)
 end
 
 -- The place's one ordinary spawn sits on Level 1's first checkpoint (PLAN.md 5.2). Every
@@ -528,10 +702,11 @@ spawnPad.CFrame = cp0.CFrame
 game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
 print(
 	string.format(
-		"[BuildLevels] done: Level1 built (%d parts), Level2 built (%d parts), Level3 built (%d parts), Level4 built (%d parts)",
+		"[BuildLevels] done: Level1 built (%d parts), Level2 (%d), Level3 (%d), Level4 (%d), Level5 (%d)",
 		#L1:GetChildren(),
 		#L2:GetChildren(),
 		#L3:GetChildren(),
-		#L4:GetChildren()
+		#L4:GetChildren(),
+		#L5:GetChildren()
 	)
 )

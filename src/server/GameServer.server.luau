@@ -1,11 +1,12 @@
 -- GameServer (Script) -> ServerScriptService.GameServer
--- Milestones M2 to M8: the server owns each player's world (PLAN.md 2.4), enforces the
+-- Milestones M2 to M9: the server owns each player's world (PLAN.md 2.4), enforces the
 -- switch cooldown (2.2), runs checkpoints, hazards, KillY and Reset (2.6), plates, signals
 -- and movers (5.5), the solo echo (2.5), the Solo/Duo mode (4.1), the level flow
 -- (exit, level complete, moving the team to the next level), sweepers (5.5), the
--- lantern with its pedestals (2.7) and zones with linked switching and jump-flip (2.8).
+-- lantern with its pedestals (2.7), zones with linked switching and jump-flip (2.8),
+-- auto-flip (2.9) and the end of the run (5.8).
 -- Contract: PLAN.md section 5.3, script 2, and 5.4 (remotes).
--- Not built yet: auto-flip and finish (M9), saved data (M10).
+-- Not built yet: saved data, shards, boards, level select (M10).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -382,7 +383,13 @@ local function updateMode(leaving: Player?)
 			count += 1
 		end
 	end
-	ReplicatedStorage:SetAttribute("Mode", if count >= 2 then "Duo" else "Solo")
+	-- A run stops being ranked when the mode changes during it (PLAN.md 5.8, E5, E7).
+	local mode = if count >= 2 then "Duo" else "Solo"
+	local old = ReplicatedStorage:GetAttribute("Mode")
+	if old and old ~= mode then
+		ReplicatedStorage:SetAttribute("RunRanked", false)
+	end
+	ReplicatedStorage:SetAttribute("Mode", mode)
 	if count >= 2 or (echo and leaving and echo:GetAttribute("OwnerUserId") == leaving.UserId) then
 		clearEcho()
 	end
@@ -600,6 +607,28 @@ local function tickZones()
 		end
 	end
 	setChain(if paired then rootOf(a) else nil, if paired then rootOf(b) else nil)
+end
+
+-- Auto-flip (PLAN.md 2.9): inside an AutoFlip zone the clock sets the world. Tested every
+-- frame, so a flip lands on the frame the phase changes, and a player entering the zone
+-- gets the phase at the next zone check. A player who would be inside a solid part waits
+-- (one flash per phase) until they step clear. Hazards never refuse a flip.
+local autoDenied: { [Player]: number } = {} -- the phase number a refusal was last shown for
+local function tickAutoFlip()
+	local t = workspace:GetServerTimeNow()
+	local phase = Shared.flipPhase(t)
+	for _, player in Players:GetPlayers() do
+		local root = rootOf(player)
+		if root and player:GetAttribute("SwitchMode") == "AutoFlip" and player:GetAttribute("World") ~= phase then
+			if not Shared.wouldBlock(root.CFrame, phase) then
+				setWorld(player, phase)
+				print(string.format("[AutoFlip] %s -> %s at server time %.2f", player.Name, phase, t))
+			elseif autoDenied[player] ~= math.floor(t / C.FlipInterval) then
+				autoDenied[player] = math.floor(t / C.FlipInterval)
+				switchDenied:FireClient(player, "Blocked", player:GetAttribute("World"))
+			end
+		end
+	end
 end
 
 ----------------------------------------------------------------------------------------
@@ -940,6 +969,7 @@ RunService.Heartbeat:Connect(function(dt)
 		sinceZones = 0
 		tickZones()
 	end
+	tickAutoFlip()
 
 	-- Sweepers swing every frame (PLAN.md startSweepers).
 	local t = workspace:GetServerTimeNow()
@@ -1143,9 +1173,22 @@ local function goToLevel(n: number, reason: string): boolean
 	return true
 end
 
+-- The end of a run, at the Level 5 exit (PLAN.md 5.8): the time, everyone back in Day for
+-- the sunrise, the Finish screen. Not built yet: Data.submitTime (M10).
+local function finishRun()
+	local ms = math.floor((workspace:GetServerTimeNow() - (ReplicatedStorage:GetAttribute("RunStart") or 0)) * 1000)
+	local ranked = ReplicatedStorage:GetAttribute("RunRanked") == true
+	local mode = ReplicatedStorage:GetAttribute("Mode")
+	for _, player in Players:GetPlayers() do
+		setWorld(player, "Day")
+	end
+	notify:FireAllClients("RunFinished", { ms = ms, ranked = ranked, mode = mode })
+	print(string.format("[Run] finished in %s (%s, %s)", Shared.formatTime(ms), mode, if ranked then "ranked" else "unranked"))
+end
+
 -- Runs once per level, however many touches the exit gets: banner now, the next level
--- LevelCompleteDelay seconds later, with the screen faded to black for the move.
--- Not built yet: Data.unlockLevel (M10) and finishRun after Level 5 (M9).
+-- LevelCompleteDelay seconds later, with the screen faded to black for the move. The last
+-- level ends the run instead. Not built yet: Data.unlockLevel (M10).
 local function completeLevel()
 	if completing then
 		return
@@ -1153,6 +1196,10 @@ local function completeLevel()
 	completing = true
 	local n = ReplicatedStorage:GetAttribute("Level")
 	print(string.format("[Level] level %d complete", n))
+	if n >= 5 then
+		finishRun() -- `completing` stays true: the exit goes quiet until another level starts
+		return
+	end
 	notify:FireAllClients("LevelComplete", { level = n })
 	task.delay(C.LevelCompleteDelay - C.RespawnFade, function()
 		-- Something else (Level Select, a test) may have changed the level meanwhile.
@@ -1161,8 +1208,7 @@ local function completeLevel()
 		end
 		notify:FireAllClients("Respawn", {})
 		task.wait(C.RespawnFade)
-		-- ponytail: with no next level this warns and `completing` stays true, so the exit
-		-- goes quiet. finishRun (M9) takes over for Level 5.
+		-- With no next level this warns and `completing` stays true, so the exit goes quiet.
 		goToLevel(n + 1, "Exit")
 	end)
 end
@@ -1209,9 +1255,7 @@ if RunService:IsStudio() then
 	end)
 end
 
--- ponytail: the run clock starts when the server does, a moment before the first player
--- is in. Start it from the first spawn instead when the timer (M9) shows it matters.
-goToLevel(1, "Start")
+goToLevel(1, "Start") -- onPlayer restarts the run clock when the first player arrives
 
 ----------------------------------------------------------------------------------------
 -- Players joining and leaving
@@ -1244,7 +1288,18 @@ local function onCharacter(player: Player, character: Model)
 	end
 end
 
+local runClockStarted = false
+
 local function onPlayer(player: Player)
+	-- The run clock starts with the first player in, not when the server starts.
+	if not runClockStarted then
+		runClockStarted = true
+		if ReplicatedStorage:GetAttribute("Level") == 1 and ReplicatedStorage:GetAttribute("RunRanked") then
+			local now = workspace:GetServerTimeNow()
+			ReplicatedStorage:SetAttribute("RunStart", now)
+			ReplicatedStorage:SetAttribute("LevelStart", now)
+		end
+	end
 	updateMode()
 	setWorld(player, "Day")
 	player:SetAttribute("CheckpointOrder", 0)
@@ -1305,4 +1360,5 @@ Players.PlayerRemoving:Connect(function(player)
 	zoneOf[player] = nil
 	zoneSince[player] = nil
 	pairOf[player] = nil
+	autoDenied[player] = nil
 end)

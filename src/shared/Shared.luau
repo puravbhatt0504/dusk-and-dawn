@@ -1,5 +1,5 @@
 -- Shared (ModuleScript) -> ReplicatedStorage.Shared
--- Milestones M1 to M8: constants, which world a part belongs to, the blocking test, a self-test.
+-- Milestones M1 to M9: constants, the auto-flip clock, run times,, which world a part belongs to, the blocking test, a self-test.
 -- Contract: PLAN.md section 5.3, script 1.
 
 local CollectionService = game:GetService("CollectionService")
@@ -45,6 +45,9 @@ Shared.C = {
 	JumpFlipCooldown = 0.2, -- seconds between jump-flips, on the client
 	ServerJumpFlipCooldown = 0.15, -- the server allows a little less, to absorb lag
 	ChainColor = Color3.fromHex("E8F0FF"), -- LunaraStar: the chain between a linked pair
+
+	FlipInterval = 6, -- seconds per auto-flip phase (a full Day + Night cycle is 12)
+	FlipWarning = 1, -- seconds before a flip: tick sound and glowing clock hand
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.
@@ -147,8 +150,34 @@ function Shared.wouldBlock(rootCFrame: CFrame, world: string): boolean
 	return false
 end
 
+-- The auto-flip phase at server time t (PLAN.md 2.9): Day, then Night, FlipInterval each.
+function Shared.flipPhase(t: number): string
+	return if math.floor(t / Shared.C.FlipInterval) % 2 == 0 then "Day" else "Night"
+end
+
+-- Seconds until the next auto-flip. Exactly on a flip it is a whole interval.
+function Shared.secondsToFlip(t: number): number
+	return Shared.C.FlipInterval - t % Shared.C.FlipInterval
+end
+
+-- Milliseconds as "m:ss.hh" (minutes are not capped at 59).
+function Shared.formatTime(ms: number): string
+	ms = math.floor(ms)
+	return string.format("%d:%02d.%02d", ms // 60000, ms % 60000 // 1000, ms % 1000 // 10)
+end
+
 -- Runs the examples from PLAN.md 5.3 for the pure functions. Errors on the first failure.
 function Shared.selfTest()
+	assert(Shared.flipPhase(0) == "Day", "flipPhase(0)")
+	assert(Shared.flipPhase(5.99) == "Day", "flipPhase(5.99)")
+	assert(Shared.flipPhase(6.1) == "Night", "flipPhase(6.1)")
+	assert(Shared.flipPhase(12) == "Day", "flipPhase(12)")
+	assert(Shared.secondsToFlip(5.5) == 0.5, "secondsToFlip(5.5)")
+	assert(Shared.secondsToFlip(6) == 6, "secondsToFlip(6)")
+	assert(Shared.formatTime(83456) == "1:23.45", "formatTime(83456)")
+	assert(Shared.formatTime(5000) == "0:05.00", "formatTime(5000)")
+	assert(Shared.formatTime(3725999) == "62:05.99", "formatTime(3725999)")
+
 	assert(Shared.other("Day") == "Night", "other(Day)")
 	assert(Shared.other("Night") == "Day", "other(Night)")
 

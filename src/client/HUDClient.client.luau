@@ -1,21 +1,28 @@
 -- HUDClient (LocalScript) -> StarterGui.HUD.HUDClient
--- Milestones M3, M5 and M8: the Reset button, the respawn fade, the toast (also used as the
--- "level complete" banner and for the zone toasts).
+-- Milestones M3, M5, M8 and M9: the Reset button, the respawn fade, the toast (also used as
+-- the "level complete" banner and for the zone toasts), the run timer and the Finish screen.
 -- Contract: PLAN.md 2.6 and 5.3 (script 6); design/art-audio.md 9.2.
--- Not built yet: timer and finish (M9), menu (M10), hints and callouts (M11).
+-- Not built yet: menu (M10), hints and callouts (M11).
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local C = require(ReplicatedStorage:WaitForChild("Shared")).C
+local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
+local C = Shared.C
 
 local hud = script.Parent
 local fade = hud:WaitForChild("Fade") :: Frame
 local resetButton = hud:WaitForChild("ResetButton") :: TextButton
 local toast = hud:WaitForChild("Toast") :: TextLabel
 local toastStroke = toast:WaitForChild("UIStroke") :: UIStroke
+local timer = hud:WaitForChild("Timer") :: TextLabel
+local finish = hud:WaitForChild("Finish") :: Frame
+local finishTime = finish:WaitForChild("TimeLabel") :: TextLabel
+local finishRank = finish:WaitForChild("RankLabel") :: TextLabel
+local againButton = finish:WaitForChild("AgainButton") :: TextButton
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestReset = remotes:WaitForChild("RequestReset") :: RemoteEvent
@@ -63,8 +70,42 @@ local function showToast(text: string, seconds: number)
 	end)
 end
 
+-- The run timer (PLAN.md updateTimer): time since RunStart, held still once the run ends.
+local finishedMs: number? = nil
+local function updateTimer()
+	local start = ReplicatedStorage:GetAttribute("RunStart")
+	if finishedMs then
+		timer.Text = Shared.formatTime(finishedMs)
+	elseif typeof(start) == "number" then
+		timer.Text = Shared.formatTime(math.max(0, workspace:GetServerTimeNow() - start) * 1000)
+	end
+end
+RunService.RenderStepped:Connect(updateTimer)
+ReplicatedStorage:GetAttributeChangedSignal("RunStart"):Connect(function()
+	finishedMs = nil -- a new run
+	finish.Visible = false
+end)
+
+-- The Finish screen appears while the sun comes up (WorldClient plays the sunrise).
+local function showFinish(ms: number, ranked: boolean)
+	finishedMs = ms
+	finishTime.Text = Shared.formatTime(ms)
+	finishRank.Text = if ranked then "Ranked" else "Unranked"
+	task.delay(2, function()
+		if finishedMs == ms then
+			finish.Visible = true
+		end
+	end)
+end
+-- ponytail: "Again" only closes the screen until Level Select (M10) can start a new run.
+againButton.Activated:Connect(function()
+	finish.Visible = false
+end)
+
 local function onNotify(kind: string, data: any)
-	if kind == "Respawn" then
+	if kind == "RunFinished" then
+		showFinish(tonumber(data.ms) or 0, data.ranked == true)
+	elseif kind == "Respawn" then
 		respawnFade()
 	elseif kind == "Toast" then
 		showToast(tostring(data.text), C.ToastSeconds)

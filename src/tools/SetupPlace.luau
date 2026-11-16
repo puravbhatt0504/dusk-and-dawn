@@ -1,7 +1,8 @@
 -- SetupPlace: NOT a game script. Paste the whole file into Studio's Command Bar (edit mode)
 -- and press Enter. It creates the place objects the game scripts expect: remotes, skies,
 -- lighting objects and fixed values, sounds and the HUD. It grows with each milestone
--- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast; M8: AutoJumpEnabled off).
+-- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast; M8: AutoJumpEnabled
+-- off; M9: Timer, Finish, SfxTick).
 -- Contract: PLAN.md 5.1, 5.2, 5.4; design/art-audio.md 3.1, 3.3, 9.1, 9.2.
 -- Safe to run again: it reuses what is there and never clears a SoundId.
 -- Not done here: MaterialService (PLAN.md Q14 decides it), the Day lighting preset
@@ -159,6 +160,44 @@ resetButton.Size = UDim2.new(0, 88, 0, 44)
 resetButton.Text = "Reset"
 resetButton.AutoButtonColor = true
 panel(resetButton, 20)
+
+-- M9: the run timer (top centre) and the Finish screen.
+local timer = ensure(hud, "TextLabel", "Timer")
+timer.AnchorPoint = Vector2.new(0.5, 0)
+timer.Position = UDim2.new(0.5, 0, 0, 16)
+timer.Size = UDim2.new(0, 160, 0, 44)
+timer.Text = "0:00.00"
+panel(timer, 24)
+
+local finish = ensure(hud, "Frame", "Finish")
+finish.AnchorPoint = Vector2.new(0.5, 0.5)
+finish.Position = UDim2.new(0.5, 0, 0.5, 0)
+finish.Size = UDim2.new(0, 420, 0, 240)
+finish.BackgroundColor3 = INK
+finish.BackgroundTransparency = 0.1
+finish.BorderSizePixel = 0
+finish.Visible = false
+finish.ZIndex = 40
+ensure(finish, "UICorner", "UICorner").CornerRadius = UDim.new(0, 16)
+for _, row in { { "TimeLabel", 20, 64, 48, "0:00.00" }, { "RankLabel", 96, 40, 26, "Ranked" } } do
+	local label = ensure(finish, "TextLabel", row[1])
+	label.Position = UDim2.new(0, 16, 0, row[2])
+	label.Size = UDim2.new(1, -32, 0, row[3])
+	label.Text = row[5]
+	label.ZIndex = 41
+	panel(label, row[4])
+	label.BackgroundTransparency = 1
+	label.UIStroke.Transparency = 1
+end
+local again = ensure(finish, "TextButton", "AgainButton")
+again.AnchorPoint = Vector2.new(0.5, 0)
+again.Position = UDim2.new(0.5, 0, 0, 160)
+again.Size = UDim2.new(0, 200, 0, 52)
+again.Text = "Again"
+again.ZIndex = 41
+panel(again, 24)
+
+ensure(SoundService, "Sound", "SfxTick").Volume = 0.5
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false

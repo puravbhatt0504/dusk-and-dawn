@@ -1,11 +1,13 @@
 -- WorldClient (LocalScript) -> StarterPlayer.StarterPlayerScripts.WorldClient
--- Milestones M1 to M8: switch between Day and Night on this player's own screen, ask the
+-- Milestones M1 to M9: switch between Day and Night on this player's own screen, ask the
 -- server to agree, refuse blocked switches, play the switch effects, outline players who
 -- are in the other world, track the last ground spot for the echo, refuse the lantern
--- holder's key, and jump-flip (every jump flips the world while SwitchMode is "JumpFlip").
--- Contract: PLAN.md sections 2.1 to 2.5, 2.8, 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
--- Not built yet: clocks and sunrise (M9), hints (M11).
+-- holder's key, jump-flip (every jump flips the world while SwitchMode is "JumpFlip"),
+-- turn the auto-flip clocks and play the sunrise at the end of a run.
+-- Contract: PLAN.md sections 2.1 to 2.5, 2.8 to 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
+-- Not built yet: hints (M11).
 
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -58,6 +60,8 @@ local music: { [string]: Sound } = { Day = need(SoundService, "MusicDay"), Night
 local chime: { [string]: Sound } =
 	{ Day = need(SoundService, "SfxSwitchDay"), Night = need(SoundService, "SfxSwitchNight") }
 local sfxDenied: Sound = need(SoundService, "SfxDenied")
+local sfxTick: Sound = need(SoundService, "SfxTick")
+local notifyRemote: RemoteEvent = need(remotes, "Notify")
 
 local hud = need(player:WaitForChild("PlayerGui"), "HUD")
 local flash: Frame = need(hud, "Flash")
@@ -382,6 +386,59 @@ player.CharacterAdded:Connect(watchJumps)
 if player.Character then
 	task.spawn(watchJumps, player.Character)
 end
+
+-- The auto-flip clocks (PLAN.md spinClocks): each FlipClock hand turns clockwise, as seen
+-- from the dial's front, once every two phases, from where it was built. One second before
+-- a flip the hand glows, and a player inside an AutoFlip zone hears one tick.
+type Clock = { model: Model, base: CFrame, parts: { [BasePart]: Enum.Material } }
+local clocks: { Clock } = {}
+for _, model in CollectionService:GetTagged("FlipClock") do
+	if model:IsA("Model") and model.PrimaryPart then
+		local parts = {}
+		for _, inst in model:GetDescendants() do
+			if inst:IsA("BasePart") then
+				parts[inst] = inst.Material
+			end
+		end
+		table.insert(clocks, { model = model, base = model:GetPivot(), parts = parts })
+	end
+end
+local lastToFlip = math.huge
+local function spinClocks()
+	local t = workspace:GetServerTimeNow()
+	local toFlip = Shared.secondsToFlip(t)
+	local glowing = toFlip <= C.FlipWarning
+	local angle = (t % (2 * C.FlipInterval)) / (2 * C.FlipInterval) * 360
+	for _, clock in clocks do
+		-- Turning by a negative angle about the dial's normal (+Z) is clockwise from the front.
+		clock.model:PivotTo(clock.base * CFrame.Angles(0, 0, -math.rad(angle)))
+		for part, material in clock.parts do
+			part.Material = if glowing then Enum.Material.Neon else material
+		end
+	end
+	if toFlip <= C.FlipWarning and lastToFlip > C.FlipWarning and player:GetAttribute("SwitchMode") == "AutoFlip" then
+		sfxTick.TimePosition = 0
+		sfxTick:Play()
+	end
+	lastToFlip = toFlip
+end
+if #clocks > 0 then
+	RunService.RenderStepped:Connect(spinClocks)
+end
+
+-- The end of a run (PLAN.md playSunrise): the sun comes up over 4 seconds. The server has
+-- already put everyone in Day; applying Day here first means a late World change cannot
+-- snap the clock back to 14.5 halfway through.
+local function playSunrise()
+	applyWorld("Day", true)
+	Lighting.ClockTime = 5.5
+	TweenService:Create(Lighting, TweenInfo.new(4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { ClockTime = 14.5 }):Play()
+end
+notifyRemote.OnClientEvent:Connect(function(kind)
+	if kind == "RunFinished" then
+		playSunrise()
+	end
+end)
 
 -- Studio only, for testing.
 if RunService:IsStudio() then
