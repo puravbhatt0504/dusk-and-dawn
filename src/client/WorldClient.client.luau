@@ -3,10 +3,10 @@
 -- server to agree, refuse blocked switches, play the switch effects, outline players who
 -- are in the other world, track the last ground spot for the echo, refuse the lantern
 -- holder's key, jump-flip (every jump flips the world while SwitchMode is "JumpFlip"),
--- turn the auto-flip clocks, play the sunrise at the end of a run, and hide the Star Shards
--- this player already owns.
+-- turn the auto-flip clocks, play the sunrise at the end of a run, hide the Star Shards
+-- this player already owns, show the other world as ghosts during a hint, and tint other
+-- players' outlines with their equipped Outline cosmetic.
 -- Contract: PLAN.md sections 2.1 to 2.5, 2.8 to 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
--- Not built yet: hints (M11).
 
 local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
@@ -100,11 +100,14 @@ end
 
 -- Show or hide one part on this client only. CanQuery is left alone (PLAN.md 2.1).
 -- ponytail: parts only. Decals, lights and guis inside a hidden part are handled when a level needs them.
+-- During a hint a hidden part is a ghost: see-through but still not solid (PLAN.md showHint).
 local collected: { [BasePart]: boolean } = {} -- Star Shard parts this player already owns
+local hinting = false
 local function setVisible(part: BasePart, on: boolean)
+	local ghost = not on and hinting and not collected[part]
 	on = on and not collected[part]
 	local original = built[part]
-	part.Transparency = if on then original[1] else 1
+	part.Transparency = if on then original[1] elseif ghost then math.max(original[1], C.HintGhostTransparency) else 1
 	part.CanCollide = on and Shared.isSolid(part)
 	part.CanTouch = on and original[2]
 end
@@ -198,6 +201,10 @@ local function refreshOutline(other: Player)
 			outline.Parent = character
 		end
 		outline.OutlineColor = OUTLINE_COLOR[otherWorld]
+		-- An Outline cosmetic only tints the inside; the gold or blue outline always stays.
+		local tint = Shared.cosmetic("Outline", other:GetAttribute("EqOutline") or "Default")
+		outline.FillColor = if tint and tint.color then tint.color else Color3.new(1, 1, 1)
+		outline.FillTransparency = if tint and tint.color then 0.8 else 1
 	elseif outline then
 		outline:Destroy()
 	end
@@ -284,9 +291,11 @@ local function watchPlayer(other: Player)
 			end
 		end)
 	end
-	other:GetAttributeChangedSignal("World"):Connect(function()
-		refreshOutline(other)
-	end)
+	for _, name in { "World", "EqOutline" } do
+		other:GetAttributeChangedSignal(name):Connect(function()
+			refreshOutline(other)
+		end)
+	end
 	other.CharacterAdded:Connect(watchCharacter)
 	if other.Character then
 		watchCharacter(other.Character)
@@ -465,6 +474,29 @@ notifyRemote.OnClientEvent:Connect(function(kind)
 		playSunrise()
 	end
 end)
+
+-- A hint (PLAN.md showHint): for `seconds` the other world's parts show as ghosts. A switch
+-- during the hint keeps it right, because setVisible checks `hinting`. HUDClient fires HintNow.
+local hintCount = 0
+local function showHint(seconds: number)
+	hintCount += 1
+	local mine = hintCount
+	local function redraw()
+		for part, partWorld in worldParts do
+			setVisible(part, partWorld == world)
+		end
+	end
+	hinting = true
+	redraw()
+	task.delay(seconds, function()
+		if mine == hintCount then
+			hinting = false
+			redraw()
+		end
+	end)
+end
+local hintNow: BindableEvent = need(hud, "HintNow")
+hintNow.Event:Connect(showHint)
 
 -- Studio only, for testing.
 if RunService:IsStudio() then

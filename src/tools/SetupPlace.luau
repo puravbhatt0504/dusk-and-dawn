@@ -2,7 +2,10 @@
 -- and press Enter. It creates the place objects the game scripts expect: remotes, skies,
 -- lighting objects and fixed values, sounds and the HUD. It grows with each milestone
 -- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast; M8: AutoJumpEnabled
--- off; M9: Timer, Finish, SfxTick; M10: Menu, MenuButton, RequestLevel, SfxShard).
+-- off; M9: Timer, Finish, SfxTick; M10: Menu, MenuButton, RequestLevel, SfxShard; M11:
+-- Callout, RequestHint and Equip remotes, SfxCallout, HintButton, HintNow, the callout
+-- buttons and banner, SkipButton and SkipNote. The Shop and Wardrobe rows are made by
+-- HUDClient from Shared.Passes and Shared.Cosmetics).
 -- Contract: PLAN.md 5.1, 5.2, 5.4; design/art-audio.md 3.1, 3.3, 9.1, 9.2.
 -- Safe to run again: it reuses what is there and never clears a SoundId.
 -- Not done here: MaterialService (PLAN.md Q14 decides it), the Day lighting preset
@@ -214,7 +217,7 @@ panel(menuButton, 20)
 local menu = ensure(hud, "Frame", "Menu")
 menu.AnchorPoint = Vector2.new(0.5, 0.5)
 menu.Position = UDim2.new(0.5, 0, 0.5, 0)
-menu.Size = UDim2.new(0, 480, 0, 400)
+menu.Size = UDim2.new(0, 480, 0, 470)
 menu.BackgroundColor3 = INK
 menu.BackgroundTransparency = 0.1
 menu.BorderSizePixel = 0
@@ -251,5 +254,51 @@ menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.ne
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false
 
+-- M11: hints, callouts and Skip (PLAN.md 2.11, 5.2; design/art-audio.md 9.4).
+for _, name in { "Callout", "RequestHint", "Equip" } do
+	ensure(remotes, "RemoteEvent", name)
+end
+ensure(SoundService, "Sound", "SfxCallout").Volume = 0.6
+ensure(hud, "BindableEvent", "HintNow")
+
+local hintButton = ensure(hud, "TextButton", "HintButton")
+hintButton.AnchorPoint = Vector2.new(1, 0)
+hintButton.Position = UDim2.new(1, -16, 0, 280)
+hintButton.Size = UDim2.new(0, 112, 0, 44)
+hintButton.Text = "Hint"
+panel(hintButton, 20)
+
+-- Shown only in duo, by HUDClient.
+for index, row in { { "CalloutSwitch", "Switch!" }, { "CalloutWait", "Wait!" } } do
+	local button = ensure(hud, "TextButton", row[1])
+	button.AnchorPoint = Vector2.new(0, 0.5)
+	button.Position = UDim2.new(0, 16, 0.5, (index - 1.5) * 56)
+	button.Size = UDim2.new(0, 112, 0, 44)
+	button.Text = row[2]
+	button.Visible = false
+	panel(button, 20)
+end
+local banner = ensure(hud, "TextLabel", "CalloutBanner")
+banner.AnchorPoint = Vector2.new(0.5, 0)
+banner.Position = UDim2.new(0.5, 0, 0, 124)
+banner.Size = UDim2.new(0, 360, 0, 44)
+banner.Text = ""
+banner.Visible = false
+panel(banner, 22)
+
+local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 236), UDim2.new(0, 280, 0, 40))
+skip.BackgroundColor3 = Color3.fromHex("F2B53A") -- SolaraGold
+skip.TextColor3 = INK
+skip.Visible = false
+local skipNote = ensure(menu.Levels, "TextLabel", "SkipNote")
+skipNote.Position = UDim2.new(0, 0, 0, 280)
+skipNote.Size = UDim2.new(1, 0, 0, 20)
+skipNote.Text = "Try a free hint first. Skipped runs are not ranked."
+skipNote.ZIndex = 31
+skipNote.Visible = false
+panel(skipNote, 16)
+skipNote.BackgroundTransparency = 1
+skipNote.UIStroke.Transparency = 1
+
 game:GetService("ChangeHistoryService"):SetWaypoint("Setup place")
-print("[SetupPlace] done: 4 Remotes, Skies, Lighting, 5 Sounds and StarterGui.HUD (Flash, Fade, Denied, Toast, ResetButton) are in place")
+print("[SetupPlace] done: Remotes, Skies, Lighting, Sounds and StarterGui.HUD are in place")

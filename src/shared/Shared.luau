@@ -1,5 +1,6 @@
 -- Shared (ModuleScript) -> ReplicatedStorage.Shared
--- Milestones M1 to M9: constants, the auto-flip clock, run times,, which world a part belongs to, the blocking test, a self-test.
+-- Milestones M1 to M11: constants, the auto-flip clock, run times, which world a part belongs
+-- to, the blocking test, products and cosmetics, hint texts, a self-test.
 -- Contract: PLAN.md section 5.3, script 1.
 
 local CollectionService = game:GetService("CollectionService")
@@ -52,6 +53,17 @@ Shared.C = {
 	MoveDelay = 3, -- seconds of "Moving to Level N" toast before Level Select (or a Skip) moves the team
 	BoardRefresh = 60, -- seconds between leaderboard refreshes
 	AutosaveEvery = 120, -- seconds between saves
+
+	HintSeconds = 10, -- how long a hint shows the other world
+	HintGhostTransparency = 0.7, -- how the other world's parts look during a hint
+	CalloutCooldown = 1.5, -- seconds between callouts, per player
+	CalloutShowTime = 2, -- seconds the partner's callout banner stays up
+	SkipShowAfter = 180, -- seconds in a level before the Menu offers Skip
+
+	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
+	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
+	Products = { SkipLevel = 0, Hint = 0 },
+	Passes = { FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0 },
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.
@@ -170,8 +182,240 @@ function Shared.formatTime(ms: number): string
 	return string.format("%d:%02d.%02d", ms // 60000, ms % 60000 // 1000, ms % 1000 // 10)
 end
 
+-- The game passes in Shop order (PLAN.md 5.9, design/monetization.md section 2).
+Shared.Passes = {
+	{ key = "FlashPack", name = "Flash Pack", price = 99, info = "3 new switch flashes. Looks only." },
+	{ key = "OutlineTints", name = "Outline Tints", price = 50, info = "4 colours inside your outline. Looks only." },
+	{ key = "Trails", name = "Trails", price = 79, info = "4 trails behind you. Looks only." },
+	{ key = "LanternSkins", name = "Lantern Skins", price = 129, info = "3 lantern looks. Looks only." },
+}
+
+-- Every cosmetic by slot, the free one first (design/art-audio.md section 10). An item has
+-- `pass` (unlocked by that game pass) or `shards` (unlocked by that many Star Shards) or
+-- neither (free). `color` is an outline tint; `colors` a trail's start and end colour.
+Shared.Slots = { "Flash", "Outline", "Trail", "Lantern" }
+Shared.Cosmetics = {
+	Flash = {
+		{ id = "Default" },
+		{ id = "FlashStarburst", shards = 4 },
+		{ id = "FlashPetals", pass = "FlashPack" },
+		{ id = "FlashStardust", pass = "FlashPack" },
+		{ id = "FlashRipple", pass = "FlashPack" },
+	},
+	Outline = {
+		{ id = "Default" },
+		{ id = "OutlineRose", shards = 2, color = Color3.fromHex("FF8FB8") },
+		{ id = "OutlineMint", pass = "OutlineTints", color = Color3.fromHex("8FF0C0") },
+		{ id = "OutlineLilac", pass = "OutlineTints", color = Color3.fromHex("C9A8FF") },
+		{ id = "OutlineCoral", pass = "OutlineTints", color = Color3.fromHex("FF9C7A") },
+		{ id = "OutlineSnow", pass = "OutlineTints", color = Color3.fromHex("E8F0FF") },
+	},
+	Trail = {
+		{ id = "None" },
+		{ id = "TrailSunribbon", pass = "Trails", colors = { Color3.fromHex("F2B53A"), Color3.fromHex("E07A2E") } },
+		{ id = "TrailMoondust", pass = "Trails", colors = { Color3.fromHex("5CE1E6"), Color3.fromHex("6C4AB6") } },
+		{ id = "TrailPetals", pass = "Trails", colors = { Color3.fromHex("F2B53A"), Color3.fromHex("FFF4D6") } },
+		{ id = "TrailStarlight", pass = "Trails", colors = { Color3.fromHex("E8F0FF"), Color3.fromHex("5CE1E6") } },
+	},
+	Lantern = {
+		{ id = "Default" },
+		{ id = "LanternMoonglass", shards = 5 },
+		{ id = "LanternPaper", pass = "LanternSkins" },
+		{ id = "LanternSunflower", pass = "LanternSkins" },
+		{ id = "LanternClockwork", pass = "LanternSkins" },
+	},
+}
+
+-- The item with this id in this slot, or nil.
+function Shared.cosmetic(slot: string, id: string): { [string]: any }?
+	for _, item in Shared.Cosmetics[slot] or {} do
+		if item.id == id then
+			return item
+		end
+	end
+	return nil
+end
+
+-- How many shards a Shards attribute holds: "" -> 0, "L1,L3" -> 2.
+function Shared.shardCount(text: any): number
+	if typeof(text) ~= "string" or text == "" then
+		return 0
+	end
+	return #string.split(text, ",")
+end
+
+-- May someone with these passes and this many shards wear it? "Default" is always allowed.
+function Shared.canWear(slot: string, id: string, hasPass: (string) -> boolean, shards: number): boolean
+	if id == "Default" then
+		return true
+	end
+	local item = Shared.cosmetic(slot, id)
+	if not item then
+		return false
+	elseif item.pass then
+		return hasPass(item.pass)
+	elseif item.shards then
+		return shards >= item.shards
+	end
+	return true
+end
+
+-- The free cosmetics a shard count unlocks, fewest shards first (design/monetization.md 3).
+function Shared.shardCosmetics(count: number): { string }
+	local found = {}
+	for _, slot in Shared.Slots do
+		for _, item in Shared.Cosmetics[slot] do
+			if item.shards and item.shards <= count then
+				table.insert(found, item)
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		return a.shards < b.shards
+	end)
+	local ids = {}
+	for index, item in found do
+		ids[index] = item.id
+	end
+	return ids
+end
+
+-- Hint texts, word for word from section 9 of each level document, by level and checkpoint
+-- Order. One string serves both modes; a table has a Solo and a Duo text.
+Shared.Hints = {
+	[1] = {
+		[0] = "Press E. Night jumps go higher. Climb the big stone step.",
+		[1] = "The glass bridge only exists in Day. Press E to bring it back.",
+		[2] = "Jump from the last petal and press E in the air.",
+		[3] = "Stand on the sun plate, press E, then run to the moon plate.",
+		[4] = "Jump off the sun petal and press E in the air to reach the moon cap.",
+	},
+	[2] = {
+		[0] = "Press E before the beam reaches you. Sentries sleep at night.",
+		[1] = "Thorns exist only in Night. Cross them in the sun, then switch.",
+		[2] = "Night to the alcove, Day to step on the sundial, Night to cross.",
+		[3] = "Step on the moondial at night, then switch to day to cross.",
+		[4] = "Sun over the thorns, moon past the sentry, then sun again.",
+		[5] = "Thorns are harmless in the sun. Press E, then run to the exit.",
+	},
+	[3] = {
+		[0] = "Go to the pedestal and press F to take the lantern. Carry it east.",
+		[1] = "Carry the lantern to the next pedestal and press F to place it.",
+		[2] = "Be in Day for the glass bridge. Set the lantern down on the far island.",
+		[3] = "Set the lantern down, press E, pick it up. Then cross the moon bridge.",
+		[4] = "Set it down. Stand on the moon plate, press E, fetch the lantern, go.",
+		[5] = "Set it down. Stand on the sun plate, press E, fetch the lantern, leap.",
+		[6] = "Set it down, press E, pick it up. Then hop the sun steps.",
+		[7] = "Set it down, press E, pick it up. Then leap the moon stones to the door.",
+	},
+	[4] = {
+		[0] = {
+			Solo = "Jump flips your world. A Night jump is floaty and can climb the Rim.",
+			Duo = "Night player jumps the Rim, then press E and the other one climbs.",
+		},
+		[1] = {
+			Solo = "Jump toward the lamp whose colour is NOT the stone you stand on.",
+			Duo = "Pick different lanes. Jump, then press E at take-off.",
+		},
+		[2] = {
+			Solo = "Stairs rise 3 each. Same lamp rule: jump toward the other colour.",
+			Duo = "Jump first, then press E. Pressing E too early drops you!",
+		},
+		[3] = {
+			Solo = "If you see a wall, jump once in the pocket and it fades.",
+			Duo = "Press E when both stand in pockets. Each swap clears one wall.",
+		},
+		[4] = {
+			Solo = "Stand in Day, then jump. The Night flight crosses the gap.",
+			Duo = "The Night player jumps first. Then press E for the other.",
+		},
+	},
+	[5] = {
+		[0] = {
+			Solo = "Sentries sleep at night; thorns only grow at night. Switch in the pockets.",
+			Duo = "Same rules as before. Each of you switches in the pockets.",
+		},
+		[1] = {
+			Solo = "Thorns are harmless by day. Cross them in the sun, pass sentries by moon.",
+			Duo = "Thorns are harmless by day. Switch before each hazard.",
+		},
+		[2] = {
+			Solo = "Take the lantern from the first pedestal with F. Day path first.",
+			Duo = "Take the lantern with F. The holder cannot press E.",
+		},
+		[3] = "Carry the lantern over the sun bridge to the next pedestal.",
+		[4] = {
+			Solo = "Place the lantern, stand on the plate, press E, then walk back for it.",
+			Duo = "One of you stands on the plate. The other carries the lantern through.",
+		},
+		[5] = {
+			Solo = "Jump toward the lamp of the other colour. The lantern jumps with you.",
+			Duo = "The lantern holder cannot press E. The other player swaps you both.",
+		},
+		[6] = {
+			Solo = "Up the ramp is the great clock. It flips the world every 6 seconds.",
+			Duo = "Up the ramp is the great clock. It flips the world for both of you.",
+		},
+	},
+}
+-- Rows that cover several Orders are entered once per Order (PLAN.md 5.3).
+local level5 = Shared.Hints[5]
+level5[7] = {
+	Solo = "Wait for the right half of the clock, then cross. Rest on each pedestal.",
+	Duo = "Wait for the right half of the clock, then cross together.",
+}
+level5[8] = level5[7]
+level5[9] = {
+	Solo = "Start the moment the world changes. Each run takes about 3 seconds.",
+	Duo = 'Start the moment the world changes. Call "Wait!" if you are not ready.',
+}
+level5[10] = level5[9]
+level5[11] = {
+	Solo = "Run between pads. Sentries sleep at night; thorns sleep by day.",
+	Duo = "Run between pads together. Sentries sleep at night; thorns by day.",
+}
+level5[12] = level5[11]
+level5[13] = {
+	Solo = "Carry the lantern up the ramp and touch the Eclipse Lamp.",
+	Duo = "The lantern holder touches the Eclipse Lamp. Step on the plate first.",
+}
+
+-- The hint for a checkpoint Order of a level, in the current Mode ("Solo" or "Duo").
+function Shared.hintText(level: number, order: number, mode: string): string
+	local entry = Shared.Hints[level] and Shared.Hints[level][order]
+	if type(entry) == "table" then
+		return entry[mode] or entry.Solo
+	end
+	return entry or "Look closely at the other world."
+end
+
 -- Runs the examples from PLAN.md 5.3 for the pure functions. Errors on the first failure.
 function Shared.selfTest()
+	assert(Shared.hintText(1, 0, "Solo") == "Press E. Night jumps go higher. Climb the big stone step.", "hintText(1,0)")
+	assert(Shared.hintText(4, 1, "Duo") == "Pick different lanes. Jump, then press E at take-off.", "hintText(4,1,Duo)")
+	assert(Shared.hintText(4, 1, "Solo") == "Jump toward the lamp whose colour is NOT the stone you stand on.", "hintText(4,1,Solo)")
+	assert(Shared.hintText(1, 9, "Solo") == "Look closely at the other world.", "hintText no entry")
+	assert(Shared.hintText(1, 2, "Solo") == "Jump from the last petal and press E in the air.", "hintText(1,2)")
+	assert(Shared.hintText(5, 3, "Duo") == Shared.hintText(5, 3, "Solo"), "one text for both modes")
+	assert(Shared.hintText(5, 8, "Duo") == "Wait for the right half of the clock, then cross together.", "hintText(5,8)")
+	for _, row in { { 0, "" }, { 1, "" }, { 2, "OutlineRose" }, { 3, "OutlineRose" }, { 4, "OutlineRose,FlashStarburst" }, { 5, "OutlineRose,FlashStarburst,LanternMoonglass" } } do
+		assert(table.concat(Shared.shardCosmetics(row[1]), ",") == row[2], "shardCosmetics(" .. row[1] .. ")")
+	end
+	local function noPass(_)
+		return false
+	end
+	local function allPasses(_)
+		return true
+	end
+	assert(Shared.canWear("Trail", "TrailSunribbon", noPass, 5) == false, "trail without the pass")
+	assert(Shared.canWear("Trail", "TrailSunribbon", allPasses, 0) == true, "trail with the pass")
+	assert(Shared.canWear("Outline", "OutlineRose", noPass, 2) == true, "OutlineRose with 2 shards")
+	assert(Shared.canWear("Outline", "OutlineRose", allPasses, 1) == false, "OutlineRose with 1 shard")
+	assert(Shared.canWear("Lantern", "Default", noPass, 0) == true, "Default")
+	assert(Shared.canWear("Trail", "None", noPass, 0) == true, "no trail")
+	assert(Shared.canWear("Flash", "FlashNope", allPasses, 5) == false, "unknown id")
+	assert(Shared.shardCount("") == 0 and Shared.shardCount("L1,L3") == 2 and Shared.shardCount(nil) == 0, "shardCount")
+
 	assert(Shared.flipPhase(0) == "Day", "flipPhase(0)")
 	assert(Shared.flipPhase(5.99) == "Day", "flipPhase(5.99)")
 	assert(Shared.flipPhase(6.1) == "Night", "flipPhase(6.1)")

@@ -1,5 +1,6 @@
 -- Data (ModuleScript) -> ServerScriptService.Data
--- Milestone M10: saved player data (PLAN.md 5.7) and the run-time leaderboards (5.8).
+-- Milestones M10 and M11: saved player data (PLAN.md 5.7), the run-time leaderboards (5.8)
+-- and the receipts already granted (V16).
 -- Contract: PLAN.md section 5.3, script 3.
 -- A load that fails gives the default data marked `_failed`, which is never saved, so a
 -- DataStore outage cannot wipe anyone's progress. In Studio this needs Game Settings ->
@@ -96,6 +97,24 @@ function Data.addShard(player: Player, id: string): boolean
 	return true
 end
 
+-- Receipts already granted (PLAN.md V16), so a purchase Roblox reports twice is granted once.
+-- `purchases` keeps the last 50 PurchaseIds.
+function Data.hasPurchase(player: Player, purchaseId: string): boolean
+	local data = loaded[player]
+	return data ~= nil and table.find(data.purchases, purchaseId) ~= nil
+end
+
+function Data.addPurchase(player: Player, purchaseId: string)
+	local data = loaded[player]
+	if not data then
+		return
+	end
+	table.insert(data.purchases, purchaseId)
+	if #data.purchases > 50 then
+		table.remove(data.purchases, 1)
+	end
+end
+
 -- Keeps the faster time for this key. true when ms beat the stored time (or none existed).
 function Data.submitTime(kind: string, key: string, ms: number): boolean
 	local board = boards[kind]
@@ -145,6 +164,13 @@ function Data.selfTest()
 	assert(Data.unlockLevel(fake, 1) == 3, "unlockLevel(1) keeps 3")
 	assert(Data.addShard(fake, "L2") == true, "addShard new")
 	assert(Data.addShard(fake, "L2") == false, "addShard again")
+	assert(Data.hasPurchase(fake, "p1") == false, "purchase not granted yet")
+	Data.addPurchase(fake, "p1")
+	assert(Data.hasPurchase(fake, "p1") == true, "purchase granted")
+	for n = 2, 51 do
+		Data.addPurchase(fake, "p" .. n)
+	end
+	assert(#loaded[fake].purchases == 50 and not Data.hasPurchase(fake, "p1"), "only the last 50 are kept")
 	loaded[fake]._failed = true
 	assert(Data.save(fake) == false, "a failed load is never saved")
 	loaded[fake] = nil

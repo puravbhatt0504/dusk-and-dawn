@@ -4,12 +4,13 @@
 -- and movers (5.5), the solo echo (2.5), the Solo/Duo mode (4.1), the level flow
 -- (exit, level complete, moving the team to the next level), sweepers (5.5), the
 -- lantern with its pedestals (2.7), zones with linked switching and jump-flip (2.8),
--- auto-flip (2.9), the end of the run (5.8), saved progress, Star Shards, leaderboards and
--- Level Select (5.7, 5.8, E14).
+-- auto-flip (2.9), the end of the run (5.8), saved progress, Star Shards, leaderboards,
+-- Level Select (5.7, 5.8, E14), and the Skip and Hint products, hints, equipping
+-- cosmetics (trails are made here) and callouts (2.11, 5.9).
 -- Contract: PLAN.md section 5.3, script 2, and 5.4 (remotes).
--- Not built yet: shop, hints, cosmetics, callouts (M11).
 
 local CollectionService = game:GetService("CollectionService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +20,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
 local Data = require(script.Parent:WaitForChild("Data"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
 
 Shared.selfTest()
 Data.selfTest()
@@ -1177,16 +1179,19 @@ local function goToLevel(n: number, reason: string): boolean
 end
 
 -- The end of a run, at the Level 5 exit (PLAN.md 5.8): the time, everyone back in Day for
--- the sunrise, the Finish screen. Not built yet: Data.submitTime (M10).
-local function finishRun()
+-- the sunrise, the Finish screen. A Skip bought on Level 5 ends it as "Skipped", unranked.
+local function finishRun(skipped: boolean?)
 	local ms = math.floor((workspace:GetServerTimeNow() - (ReplicatedStorage:GetAttribute("RunStart") or 0)) * 1000)
+	if skipped then
+		ReplicatedStorage:SetAttribute("RunRanked", false)
+	end
 	local ranked = ReplicatedStorage:GetAttribute("RunRanked") == true
 	local mode = ReplicatedStorage:GetAttribute("Mode")
 	local list = Players:GetPlayers()
 	for _, player in list do
 		setWorld(player, "Day")
 	end
-	notify:FireAllClients("RunFinished", { ms = ms, ranked = ranked, mode = mode })
+	notify:FireAllClients("RunFinished", { ms = ms, ranked = ranked, mode = mode, skipped = skipped == true })
 	print(string.format("[Run] finished in %s (%s, %s)", Shared.formatTime(ms), mode, if ranked then "ranked" else "unranked"))
 
 	-- A ranked time goes on its board: solo by user id, duo by both ids, smaller first.
@@ -1323,6 +1328,19 @@ end
 -- present; after a 3 s toast the team moves there (PLAN.md E14, Q5).
 local requestLevel = remotes:WaitForChild("RequestLevel") :: RemoteEvent
 local moving = false
+
+-- "Moving to Level N" for MoveDelay seconds, then the fade and the move (Level Select, Skip).
+local function moveTeam(n: number, reason: string)
+	moving = true
+	notify:FireAllClients("Toast", { text = "Moving to Level " .. n })
+	task.delay(C.MoveDelay - C.RespawnFade, function()
+		notify:FireAllClients("Respawn", {})
+		task.wait(C.RespawnFade)
+		moving = false
+		goToLevel(n, reason)
+	end)
+end
+
 requestLevel.OnServerEvent:Connect(function(player, n)
 	if typeof(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > 5 or moving then
 		return
@@ -1334,15 +1352,146 @@ requestLevel.OnServerEvent:Connect(function(player, n)
 	if n > highest then
 		return
 	end
-	moving = true
-	notify:FireAllClients("Toast", { text = "Moving to Level " .. n })
 	print(string.format("[Level] %s picked level %d", player.Name, n))
-	task.delay(C.MoveDelay - C.RespawnFade, function()
-		notify:FireAllClients("Respawn", {})
-		task.wait(C.RespawnFade)
-		moving = false
-		goToLevel(n, "Select")
-	end)
+	moveTeam(n, "Select")
+end)
+
+----------------------------------------------------------------------------------------
+-- Skip, hints, cosmetics, callouts (PLAN.md 2.11, 5.4, 5.9; design/monetization.md)
+----------------------------------------------------------------------------------------
+
+-- Called by Shop when a Skip Level purchase arrives. Levels 1 to 4: the team moves on and
+-- everyone present gets the next level unlocked (E15). Level 5: the run ends as "Skipped".
+-- ponytail: while the team is already moving (or the level is completing) it returns false,
+-- so Roblox offers the receipt again later (on rejoin); queue it if players report it.
+local function skipLevel(player: Player): boolean
+	if moving or completing then
+		return false
+	end
+	local n = ReplicatedStorage:GetAttribute("Level") or 1
+	ReplicatedStorage:SetAttribute("RunRanked", false)
+	print(string.format("[Shop] %s skipped level %d", player.Name, n))
+	if n >= 5 then
+		completing = true -- the exit goes quiet, as after a finished run
+		finishRun(true)
+		return true
+	end
+	for _, other in Players:GetPlayers() do
+		if Data.get(other) then
+			other:SetAttribute("LevelReached", Data.unlockLevel(other, n + 1))
+		end
+	end
+	moveTeam(n + 1, "Skip")
+	return true
+end
+
+-- A hint shows the other world to this player only, with the text for their checkpoint.
+local hintUntil: { [Player]: number } = {}
+local function grantHint(player: Player)
+	hintUntil[player] = os.clock() + C.HintSeconds
+	local text = Shared.hintText(
+		ReplicatedStorage:GetAttribute("Level") or 0,
+		player:GetAttribute("CheckpointOrder") or 0,
+		ReplicatedStorage:GetAttribute("Mode") or "Solo"
+	)
+	notify:FireClient(player, "Hint", { seconds = C.HintSeconds, text = text })
+end
+
+Shop.init({ skipLevel = skipLevel, grantHint = grantHint })
+
+-- The Hint button: ignored while a hint shows; the free hint of this level if it is left;
+-- otherwise Roblox's purchase window for Hint (the grant comes with the receipt).
+local requestHint = remotes:WaitForChild("RequestHint") :: RemoteEvent
+requestHint.OnServerEvent:Connect(function(player)
+	if os.clock() < (hintUntil[player] or 0) then
+		return
+	end
+	if player:GetAttribute("FreeHints") == 1 then
+		player:SetAttribute("FreeHints", 0)
+		grantHint(player)
+	elseif C.Products.Hint ~= 0 then
+		MarketplaceService:PromptProductPurchase(player, C.Products.Hint)
+	else
+		warn("[Shop] the Hint product id is not set (Shared.C.Products.Hint)")
+		if RunService:IsStudio() then
+			notify:FireClient(player, "Toast", { text = "Hint purchase (no product id yet)" })
+		end
+	end
+end)
+
+-- A trail is seen by everyone, so the server makes it (design/art-audio.md section 10).
+local function applyTrail(player: Player)
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	for _, name in { "CosmeticTrail", "TrailTop", "TrailBottom" } do
+		local old = root:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+	end
+	local item = Shared.cosmetic("Trail", player:GetAttribute("EqTrail") or "None")
+	if not item or not item.colors then
+		return
+	end
+	local top = Instance.new("Attachment")
+	top.Name = "TrailTop"
+	top.Position = Vector3.new(0, 0.6, 0)
+	top.Parent = root
+	local bottom = Instance.new("Attachment")
+	bottom.Name = "TrailBottom"
+	bottom.Position = Vector3.new(0, -0.6, 0)
+	bottom.Parent = root
+	local trail = Instance.new("Trail")
+	trail.Name = "CosmeticTrail"
+	trail.Attachment0 = top
+	trail.Attachment1 = bottom
+	trail.Color = ColorSequence.new(item.colors[1], item.colors[2])
+	trail.Lifetime = 0.6
+	trail.MinLength = 0.1
+	trail.FaceCamera = true
+	trail.WidthScale = NumberSequence.new(1, 0)
+	trail.Transparency = NumberSequence.new(0.3, 1)
+	trail.LightEmission = 0.4
+	trail.Parent = root
+end
+
+-- Equip: the player attribute Eq<Slot> and the saved `equipped` follow a valid choice.
+-- Outline tints are drawn by every client's WorldClient from EqOutline.
+-- ponytail: flash and lantern looks are stored but not drawn yet; they need the templates
+-- in ReplicatedStorage.Cosmetics (art, M12).
+local equip = remotes:WaitForChild("Equip") :: RemoteEvent
+equip.OnServerEvent:Connect(function(player, slot, id)
+	if typeof(slot) ~= "string" or typeof(id) ~= "string" or not Shared.cosmetic(slot, id) then
+		return
+	end
+	if not Shop.canEquip(player, slot, id) then
+		return
+	end
+	player:SetAttribute("Eq" .. slot, id)
+	local data = Data.get(player)
+	if data then
+		data.equipped[slot] = id
+	end
+	if slot == "Trail" then
+		applyTrail(player)
+	end
+end)
+
+-- Callouts: "Switch!" or "Wait!" to everyone (the partner's banner, a bubble over the head).
+local callout = remotes:WaitForChild("Callout") :: RemoteEvent
+local lastCallout: { [Player]: number } = {}
+callout.OnServerEvent:Connect(function(player, kind)
+	if kind ~= "Switch" and kind ~= "Wait" then
+		return
+	end
+	local now = os.clock()
+	if now - (lastCallout[player] or -math.huge) < C.CalloutCooldown then
+		return
+	end
+	lastCallout[player] = now
+	callout:FireAllClients(player.UserId, kind)
 end)
 
 -- The boards in Workspace.Boards: the ten fastest ranked runs of each kind.
@@ -1404,6 +1553,14 @@ if RunService:IsStudio() then
 			goToLevel(n, "Select")
 		end
 	end)
+	-- A fake receipt (Studio cannot buy a product whose id is still 0): returns the decision.
+	local testBuy = Instance.new("RemoteFunction")
+	testBuy.Name = "TestBuy"
+	testBuy.Parent = remotes
+	testBuy.OnServerInvoke = function(player, key, purchaseId, userId)
+		local buyer = if typeof(userId) == "number" then userId else player.UserId
+		return tostring(Shop.grant(buyer, key, tostring(purchaseId)))
+	end
 end
 
 goToLevel(1, "Start") -- onPlayer restarts the run clock when the first player arrives
@@ -1429,6 +1586,9 @@ local function onCharacter(player: Player, character: Model)
 		(humanoid :: Humanoid).Died:Connect(function()
 			dropLantern(player)
 		end)
+	end
+	if character:WaitForChild("HumanoidRootPart", 5) then
+		applyTrail(player)
 	end
 
 	-- A new character (first spawn, or the Roblox menu's "Reset Character") is put on the
@@ -1459,12 +1619,24 @@ local function onPlayer(player: Player)
 	player:SetAttribute("SwitchMode", "Normal")
 	player:SetAttribute("LevelReached", 1)
 	player:SetAttribute("Shards", "")
+	for _, slot in Shared.Slots do
+		player:SetAttribute("Eq" .. slot, Shared.Cosmetics[slot][1].id)
+	end
 	task.spawn(function()
 		local data = Data.load(player)
-		if player.Parent then
-			player:SetAttribute("LevelReached", data.levelReached)
-			player:SetAttribute("Shards", shardsText(data))
+		if not player.Parent then
+			return
 		end
+		player:SetAttribute("LevelReached", data.levelReached)
+		player:SetAttribute("Shards", shardsText(data))
+		-- The saved looks, as long as they are still allowed.
+		for _, slot in Shared.Slots do
+			local id = data.equipped[slot]
+			if typeof(id) == "string" and Shared.cosmetic(slot, id) and Shop.canEquip(player, slot, id) then
+				player:SetAttribute("Eq" .. slot, id)
+			end
+		end
+		applyTrail(player)
 	end)
 
 	-- Each player gets a hidden SpawnLocation that follows their checkpoint, and Roblox
@@ -1521,5 +1693,7 @@ Players.PlayerRemoving:Connect(function(player)
 	zoneSince[player] = nil
 	pairOf[player] = nil
 	autoDenied[player] = nil
+	hintUntil[player] = nil
+	lastCallout[player] = nil
 	task.spawn(Data.release, player)
 end)
