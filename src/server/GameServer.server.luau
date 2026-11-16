@@ -350,21 +350,32 @@ local function makeEcho(player: Player, cf: CFrame, world: string): Model?
 		return nil
 	end
 	copy.Name = "Echo"
+	-- The copy's Humanoid turns the body parts' collisions back on once it is in Workspace
+	-- (found in Studio, 16 Nov 2026). With its state machine off it stops, but only after the
+	-- parts are set once more after parenting (tried both ways in the Command Bar).
+	local function walkThrough()
+		for _, inst in copy:GetDescendants() do
+			if inst:IsA("BasePart") then
+				inst.Anchored = true
+				inst.CanCollide = false
+				inst.CanTouch = false
+				inst.CanQuery = false
+			end
+		end
+	end
 	for _, inst in copy:GetDescendants() do
 		if inst:IsA("BasePart") then
-			inst.Anchored = true
-			inst.CanCollide = false
-			inst.CanTouch = false
-			inst.CanQuery = false
 			inst.Transparency = math.max(inst.Transparency, C.EchoTransparency)
 		elseif inst:IsA("Decal") then
 			inst.Transparency = math.max(inst.Transparency, C.EchoTransparency)
 		elseif inst:IsA("Humanoid") then
 			inst.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			inst.EvaluateStateMachine = false
 		elseif inst:IsA("BaseScript") or inst:IsA("ForceField") or inst:IsA("Sound") then
 			inst:Destroy()
 		end
 	end
+	walkThrough()
 	local outline = Instance.new("Highlight")
 	outline.Name = "WorldOutline"
 	outline.FillTransparency = 1
@@ -376,6 +387,7 @@ local function makeEcho(player: Player, cf: CFrame, world: string): Model?
 	copy:SetAttribute("OwnerUserId", player.UserId)
 	copy:PivotTo(cf)
 	copy.Parent = echoes
+	task.delay(0.2, walkThrough)
 	echo = copy
 	return copy
 end

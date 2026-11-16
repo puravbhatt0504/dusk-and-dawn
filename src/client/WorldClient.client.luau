@@ -330,7 +330,16 @@ local function trackGround()
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid and root and humanoid.FloorMaterial ~= Enum.Material.Air then
+	-- FloorMaterial still names the floor for a few frames after take-off, so the state is
+	-- checked too; without it the echo was left 8 studs up (M4Check, 16 Nov 2026).
+	local state = humanoid and humanoid:GetState()
+	if
+		humanoid
+		and root
+		and humanoid.FloorMaterial ~= Enum.Material.Air
+		and state ~= Enum.HumanoidStateType.Jumping
+		and state ~= Enum.HumanoidStateType.Freefall
+	then
 		lastGroundCFrame = (root :: BasePart).CFrame
 		lastGroundWorld = world
 	end

@@ -12,11 +12,18 @@ local DataStoreService = game:GetService("DataStoreService")
 
 local Data = {}
 
-local store = DataStoreService:GetDataStore("PlayerData_v1")
-local boards = {
-	Solo = DataStoreService:GetOrderedDataStore("SoloTimes_v1"),
-	Duo = DataStoreService:GetOrderedDataStore("DuoTimes_v1"),
-}
+-- In a place that was never published, asking for a store errors (found in Studio, 16 Nov
+-- 2026). Then nothing is saved: every load is `_failed` and the boards stay empty.
+local store, boards = nil, {}
+local storesOk, storesProblem = pcall(function()
+	store = DataStoreService:GetDataStore("PlayerData_v1")
+	boards.Solo = DataStoreService:GetOrderedDataStore("SoloTimes_v1")
+	boards.Duo = DataStoreService:GetOrderedDataStore("DuoTimes_v1")
+end)
+if not storesOk then
+	store, boards = nil, {}
+	warn("[Data] no DataStores here, nothing will be saved: " .. tostring(storesProblem))
+end
 
 local loaded: { [any]: { [string]: any } } = {} -- by Player
 
@@ -45,9 +52,11 @@ end
 function Data.load(player: Player): { [string]: any }
 	local data = defaults()
 	local ok, saved = pcall(function()
-		return store:GetAsync(keyOf(player))
+		return (store :: any):GetAsync(keyOf(player))
 	end)
-	if not ok then
+	if not store then
+		data._failed = true
+	elseif not ok then
 		data._failed = true
 		warn("[Data] load failed for " .. player.Name .. ": " .. tostring(saved) .. " (this session will not be saved)")
 	elseif type(saved) == "table" then
@@ -69,7 +78,7 @@ function Data.save(player: Player): boolean
 		return false
 	end
 	local ok, problem = pcall(function()
-		store:SetAsync(keyOf(player), data)
+		(store :: any):SetAsync(keyOf(player), data)
 	end)
 	if not ok then
 		warn("[Data] save failed for " .. player.Name .. ": " .. tostring(problem))
@@ -118,6 +127,9 @@ end
 -- Keeps the faster time for this key. true when ms beat the stored time (or none existed).
 function Data.submitTime(kind: string, key: string, ms: number): boolean
 	local board = boards[kind]
+	if not board then
+		return false
+	end
 	local better = false
 	local ok, problem = pcall(function()
 		board:UpdateAsync(key, function(old)
@@ -138,6 +150,9 @@ end
 -- The fastest n times, fastest first.
 function Data.top(kind: string, n: number): { { key: string, ms: number } }
 	local out = {}
+	if not boards[kind] then
+		return out
+	end
 	local ok, pages = pcall(function()
 		return boards[kind]:GetSortedAsync(true, n)
 	end)
