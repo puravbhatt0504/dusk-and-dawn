@@ -1,0 +1,164 @@
+-- SetupPlace: NOT a game script. Paste the whole file into Studio's Command Bar (edit mode)
+-- and press Enter. It creates the place objects the game scripts expect: remotes, skies,
+-- lighting objects and fixed values, sounds and the HUD. It grows with each milestone
+-- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast).
+-- Contract: PLAN.md 5.1, 5.2, 5.4; design/art-audio.md 3.1, 3.3, 9.1, 9.2.
+-- Safe to run again: it reuses what is there and never clears a SoundId.
+-- Not done here: MaterialService (PLAN.md Q14 decides it), the Day lighting preset
+-- (WorldClient applies it when the game starts) and the scripts themselves.
+
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local StarterGui = game:GetService("StarterGui")
+
+-- Find the child with this name, or make it.
+local function ensure(parent, className, name)
+	local found = parent:FindFirstChild(name)
+	if found and found.ClassName ~= className then
+		found.Parent = nil
+		found = nil
+	end
+	if not found then
+		found = Instance.new(className)
+		found.Name = name
+		found.Parent = parent
+	end
+	return found
+end
+
+-- Lighting already has objects of these classes in most templates: reuse and rename them.
+local function ensureEffect(className, name)
+	local found = Lighting:FindFirstChild(name) or Lighting:FindFirstChildOfClass(className)
+	if not found then
+		found = Instance.new(className)
+		found.Parent = Lighting
+	end
+	found.Name = name
+	return found
+end
+
+-- Remotes (PLAN.md 5.4)
+local remotes = ensure(ReplicatedStorage, "Folder", "Remotes")
+for _, name in { "RequestSwitch", "SwitchDenied", "RequestReset", "Notify" } do
+	ensure(remotes, "RemoteEvent", name)
+end
+
+-- Skies (art-audio 3.3). Both wait in ReplicatedStorage.Skies; WorldClient moves one into Lighting.
+local skies = ensure(ReplicatedStorage, "Folder", "Skies")
+for _, child in Lighting:GetChildren() do
+	if child:IsA("Sky") then
+		if child.Name == "DaySky" or child.Name == "NightSky" then
+			child.Parent = skies
+		else
+			child.Parent = nil
+			print("[SetupPlace] removed the template sky: " .. child.Name)
+		end
+	end
+end
+local daySky = ensure(skies, "Sky", "DaySky")
+daySky.SunAngularSize = 28
+daySky.MoonAngularSize = 11
+daySky.StarCount = 0
+daySky.CelestialBodiesShown = true
+local nightSky = ensure(skies, "Sky", "NightSky")
+nightSky.SunAngularSize = 21
+nightSky.MoonAngularSize = 22
+nightSky.StarCount = 3000
+nightSky.CelestialBodiesShown = true
+
+-- Lighting, fixed values (art-audio 3.1)
+-- Lighting.Technology cannot be set from a script or the Command Bar (tried 15 Nov 2026).
+-- It is checked from the saved file instead: python -I src/tools/read_rbxl.py DuskAndDawn.rbxl
+Lighting.GlobalShadows = true
+Lighting.ShadowSoftness = 0.2
+Lighting.Ambient = Color3.fromHex("2A2840")
+Lighting.EnvironmentDiffuseScale = 0.5
+Lighting.EnvironmentSpecularScale = 0.5
+Lighting.ExposureCompensation = 0
+ensureEffect("Atmosphere", "Atmosphere").Offset = 0.25
+ensureEffect("BloomEffect", "Bloom").Enabled = true
+local colorCorrection = ensureEffect("ColorCorrectionEffect", "ColorCorrection")
+colorCorrection.Enabled = true
+colorCorrection.Brightness = 0
+
+-- Sounds (PLAN.md 2.12). The SoundIds stay empty until tracks are chosen (PLAN.md Q2).
+for _, name in { "MusicDay", "MusicNight" } do
+	local sound = ensure(SoundService, "Sound", name)
+	sound.Looped = true
+	sound.Volume = 0
+end
+ensure(SoundService, "Sound", "SfxSwitchDay").Volume = 0.7
+ensure(SoundService, "Sound", "SfxSwitchNight").Volume = 0.7
+ensure(SoundService, "Sound", "SfxDenied").Volume = 0.4
+
+-- HUD (art-audio 9.1 and 9.2)
+local INK = Color3.fromHex("1E1B2E")
+local PAPER = Color3.fromHex("FFF8EC")
+
+local hud = ensure(StarterGui, "ScreenGui", "HUD")
+hud.ResetOnSpawn = false
+hud.IgnoreGuiInset = true
+
+-- The panel look every HUD label and button shares.
+local function panel(gui, textSize)
+	gui.BackgroundColor3 = INK
+	gui.BackgroundTransparency = 0.15
+	gui.BorderSizePixel = 0
+	gui.Font = Enum.Font.FredokaOne
+	gui.TextSize = textSize
+	gui.TextColor3 = PAPER
+	ensure(gui, "UICorner", "UICorner").CornerRadius = UDim.new(0, 12)
+	local stroke = ensure(gui, "UIStroke", "UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = PAPER
+	stroke.Transparency = 0.7
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+end
+
+-- A full-screen colour sheet that starts invisible and never takes clicks.
+local function sheet(name, zIndex)
+	local frame = ensure(hud, "Frame", name)
+	frame.AnchorPoint = Vector2.new(0, 0)
+	frame.Position = UDim2.new(0, 0, 0, 0)
+	frame.Size = UDim2.new(1, 0, 1, 0)
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Active = false
+	frame.ZIndex = zIndex
+	return frame
+end
+
+sheet("Flash", 50) -- switch flash, coloured by WorldClient
+sheet("Fade", 60).BackgroundColor3 = INK -- respawn fade, driven by HUDClient
+
+local denied = ensure(hud, "TextLabel", "Denied")
+denied.AnchorPoint = Vector2.new(0.5, 0.5)
+denied.Position = UDim2.new(0.5, 0, 0.62, 0)
+denied.Size = UDim2.new(0, 360, 0, 44)
+denied.Text = ""
+denied.Visible = false
+panel(denied, 24)
+
+-- Toast (M5): starts hidden and fully see-through; HUDClient fades it in and out.
+local toast = ensure(hud, "TextLabel", "Toast")
+toast.AnchorPoint = Vector2.new(0.5, 0)
+toast.Position = UDim2.new(0.5, 0, 0, 72)
+toast.Size = UDim2.new(0, 420, 0, 44)
+toast.Text = ""
+toast.Visible = false
+panel(toast, 22)
+toast.BackgroundTransparency = 1
+toast.TextTransparency = 1
+toast.UIStroke.Transparency = 1
+
+local resetButton = ensure(hud, "TextButton", "ResetButton")
+resetButton.AnchorPoint = Vector2.new(1, 0)
+resetButton.Position = UDim2.new(1, -16, 0, 176)
+resetButton.Size = UDim2.new(0, 88, 0, 44)
+resetButton.Text = "Reset"
+resetButton.AutoButtonColor = true
+panel(resetButton, 20)
+
+game:GetService("ChangeHistoryService"):SetWaypoint("Setup place")
+print("[SetupPlace] done: 4 Remotes, Skies, Lighting, 5 Sounds and StarterGui.HUD (Flash, Fade, Denied, Toast, ResetButton) are in place")

@@ -1,0 +1,404 @@
+-- WorldClient (LocalScript) -> StarterPlayer.StarterPlayerScripts.WorldClient
+-- Milestones M1 to M4: switch between Day and Night on this player's own screen, ask the
+-- server to agree, refuse blocked switches, play the switch effects, outline players who
+-- are in the other world, and track the last ground spot for the echo.
+-- Contract: PLAN.md sections 2.1 to 2.5, 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
+-- Not built yet: lantern (M7), jump-flip (M8).
+
+local ContextActionService = game:GetService("ContextActionService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
+local C = Shared.C
+local player = Players.LocalPlayer
+
+-- An object the place must contain. Stops this script with a clear message if it is missing.
+local function need(parent: Instance, name: string): any
+	local found = parent:WaitForChild(name, 10)
+	if not found then
+		error(
+			"[WorldClient] "
+				.. parent:GetFullName()
+				.. "."
+				.. name
+				.. " is missing. Run src/tools/SetupPlace.luau in Studio's Command Bar.",
+			0
+		)
+	end
+	return found
+end
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+local levels = workspace:WaitForChild("Levels")
+
+local remotes = need(ReplicatedStorage, "Remotes")
+local requestSwitchRemote: RemoteEvent = need(remotes, "RequestSwitch")
+local switchDeniedRemote: RemoteEvent = need(remotes, "SwitchDenied")
+
+local skies = need(ReplicatedStorage, "Skies")
+local skyOf = { Day = need(skies, "DaySky"), Night = need(skies, "NightSky") }
+
+-- The four objects whose properties make up a world's lighting preset (C.Lighting).
+local lit: { [string]: Instance } = {
+	Lighting = Lighting,
+	Atmosphere = need(Lighting, "Atmosphere"),
+	Bloom = need(Lighting, "Bloom"),
+	ColorCorrection = need(Lighting, "ColorCorrection"),
+}
+
+local music: { [string]: Sound } = { Day = need(SoundService, "MusicDay"), Night = need(SoundService, "MusicNight") }
+local chime: { [string]: Sound } =
+	{ Day = need(SoundService, "SfxSwitchDay"), Night = need(SoundService, "SfxSwitchNight") }
+local sfxDenied: Sound = need(SoundService, "SfxDenied")
+
+local hud = need(player:WaitForChild("PlayerGui"), "HUD")
+local flash: Frame = need(hud, "Flash")
+local deniedLabel: TextLabel = need(hud, "Denied")
+
+local FLASH_COLOR = { Day = Color3.fromHex("FFE9A8"), Night = Color3.fromHex("5CE1E6") }
+local DENIED_RED = Color3.fromHex("FF5A5A")
+local DENIED_TEXT = {
+	Cooldown = "Too fast",
+	Lantern = "Holding the lantern",
+	Auto = "The clock decides",
+	JumpOnly = "Jump to switch",
+}
+local FIELD_OF_VIEW = 70
+local INSTANT = TweenInfo.new(0)
+local LIGHTING_TWEEN = TweenInfo.new(C.LightingTween, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+local MUSIC_TWEEN = TweenInfo.new(C.MusicCrossfade, Enum.EasingStyle.Linear)
+
+-- Every part that belongs to only one world, and how it was built.
+-- ponytail: read once at start. Parts added later (echo, streamed parts) are not picked up;
+-- add a DescendantAdded hook when a later milestone needs it.
+local worldParts: { [BasePart]: string } = {}
+local built: { [BasePart]: { any } } = {}
+for _, inst in levels:GetDescendants() do
+	if inst:IsA("BasePart") then
+		local partWorld = Shared.partWorld(inst)
+		if partWorld ~= "Both" then
+			worldParts[inst] = partWorld
+			built[inst] = { inst.Transparency, inst.CanTouch }
+			Shared.rememberPart(inst)
+		end
+	end
+end
+
+-- Show or hide one part on this client only. CanQuery is left alone (PLAN.md 2.1).
+-- ponytail: parts only. Decals, lights and guis inside a hidden part are handled when a level needs them.
+local function setVisible(part: BasePart, on: boolean)
+	local original = built[part]
+	part.Transparency = if on then original[1] else 1
+	part.CanCollide = on and Shared.isSolid(part)
+	part.CanTouch = on and original[2]
+end
+
+-- Flash, chime and a small camera pulse (art-audio section 5, steps S1 to S3).
+local function playSwitchFx(newWorld: string)
+	flash.BackgroundColor3 = FLASH_COLOR[newWorld]
+	flash.BackgroundTransparency = 0.4
+	TweenService:Create(flash, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 1,
+	}):Play()
+
+	chime[newWorld].TimePosition = 0
+	chime[newWorld]:Play()
+
+	local camera = workspace.CurrentCamera
+	if camera then
+		local out = TweenService:Create(camera, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			FieldOfView = FIELD_OF_VIEW + 6,
+		})
+		out.Completed:Once(function(state)
+			if state == Enum.PlaybackState.Completed then
+				TweenService
+					:Create(camera, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+						FieldOfView = FIELD_OF_VIEW,
+					})
+					:Play()
+			end
+		end)
+		out:Play()
+	end
+end
+
+-- Red flash, thunk and a reason shown for 1 second (art-audio section 5, steps D1 to D3).
+local deniedCount = 0
+local function showDenied(text: string)
+	flash.BackgroundColor3 = DENIED_RED
+	flash.BackgroundTransparency = 0.6
+	TweenService:Create(flash, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 1,
+	}):Play()
+
+	sfxDenied.TimePosition = 0
+	sfxDenied:Play()
+
+	print("[Denied] " .. text)
+	deniedCount += 1
+	local mine = deniedCount
+	deniedLabel.Text = text
+	deniedLabel.TextTransparency = 0
+	deniedLabel.Visible = true
+	task.delay(0.8, function()
+		if mine == deniedCount then
+			TweenService:Create(deniedLabel, TweenInfo.new(0.2), { TextTransparency = 1 }):Play()
+		end
+	end)
+	task.delay(1, function()
+		if mine == deniedCount then
+			deniedLabel.Visible = false
+		end
+	end)
+end
+
+local world: string? = nil
+
+-- How one other player looks on this screen (PLAN.md 2.10): in my world, normal; in the
+-- other world, see-through with an outline in their world's colour. Body colours and
+-- clothes are never changed.
+local OUTLINE_COLOR = { Day = C.OutlineDay, Night = C.OutlineNight }
+
+local function refreshOutline(other: Player)
+	local character = other.Character
+	if other == player or not character then
+		return
+	end
+	local otherWorld = other:GetAttribute("World")
+	local apart = OUTLINE_COLOR[otherWorld] ~= nil and otherWorld ~= world
+	for _, inst in character:GetDescendants() do
+		if inst:IsA("BasePart") then
+			inst.LocalTransparencyModifier = if apart then C.OtherWorldTransparency else 0
+		end
+	end
+	local outline = character:FindFirstChild("WorldOutline") :: Highlight?
+	if apart then
+		if not outline then
+			outline = Instance.new("Highlight")
+			outline.Name = "WorldOutline"
+			outline.FillTransparency = 1
+			outline.OutlineTransparency = 0
+			outline.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			outline.Parent = character
+		end
+		outline.OutlineColor = OUTLINE_COLOR[otherWorld]
+	elseif outline then
+		outline:Destroy()
+	end
+end
+
+local function refreshOutlines()
+	for _, other in Players:GetPlayers() do
+		refreshOutline(other)
+	end
+end
+
+-- Make this client show `newWorld`. With `animate` the lighting and music glide and the
+-- switch effects play; without it everything snaps (first load, or a refused switch).
+local function applyWorld(newWorld: string, animate: boolean)
+	if newWorld == world then
+		return
+	end
+	world = newWorld
+
+	-- Parts first, then gravity, so a player in the air never sees a half-switched world.
+	for part, partWorld in worldParts do
+		setVisible(part, partWorld == newWorld)
+	end
+	workspace.Gravity = if newWorld == "Day" then C.GravityDay else C.GravityNight
+
+	-- The clock and the sky change at once, under the flash; the rest is tweened.
+	local preset = C.Lighting[newWorld]
+	Lighting.ClockTime = preset.ClockTime
+	skyOf[newWorld].Parent = Lighting
+	skyOf[Shared.other(newWorld)].Parent = skies
+	-- A zero-length tween, not a plain assignment: it replaces any tween still running
+	-- on the same property, so a snap back cannot be overwritten by an older glide.
+	for name, object in lit do
+		TweenService:Create(object, if animate then LIGHTING_TWEEN else INSTANT, preset[name]):Play()
+	end
+	for trackWorld, sound in music do
+		TweenService:Create(sound, if animate then MUSIC_TWEEN else INSTANT, {
+			Volume = if trackWorld == newWorld then C.MusicVolume else 0,
+		}):Play()
+	end
+
+	refreshOutlines()
+	if animate then
+		playSwitchFx(newWorld)
+	end
+	print(string.format("[World] %s, gravity %.1f", newWorld, workspace.Gravity))
+end
+
+applyWorld("Day", false)
+
+-- Keep other players' outlines right when they switch, respawn or put on new parts.
+local function watchPlayer(other: Player)
+	if other == player then
+		return
+	end
+	local function watchCharacter(character: Model)
+		refreshOutline(other)
+		character.DescendantAdded:Connect(function(inst)
+			if inst:IsA("BasePart") then
+				refreshOutline(other)
+			end
+		end)
+	end
+	other:GetAttributeChangedSignal("World"):Connect(function()
+		refreshOutline(other)
+	end)
+	other.CharacterAdded:Connect(watchCharacter)
+	if other.Character then
+		watchCharacter(other.Character)
+	end
+end
+Players.PlayerAdded:Connect(watchPlayer)
+for _, other in Players:GetPlayers() do
+	watchPlayer(other)
+end
+
+-- Both tunes always play, in step; only their volumes change. The first one fades in.
+for _, sound in music do
+	sound.Looped = true
+	sound:Play()
+end
+music.Day.Volume = 0
+TweenService:Create(music.Day, TweenInfo.new(1.5, Enum.EasingStyle.Linear), { Volume = C.MusicVolume }):Play()
+task.spawn(function()
+	while true do
+		task.wait(10)
+		if math.abs(music.Day.TimePosition - music.Night.TimePosition) > 0.1 then
+			music.Night.TimePosition = music.Day.TimePosition
+		end
+	end
+end)
+
+-- Where the player last stood on solid ground, and in which world (PLAN.md 2.5). It goes
+-- to the server with every switch request, so a solo player's echo is left there.
+local lastGroundCFrame: CFrame? = nil
+local lastGroundWorld: string? = nil
+local function trackGround()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if humanoid and root and humanoid.FloorMaterial ~= Enum.Material.Air then
+		lastGroundCFrame = (root :: BasePart).CFrame
+		lastGroundWorld = world
+	end
+end
+RunService.Heartbeat:Connect(trackGround)
+
+-- The player asks to switch. The client switches at once so it feels instant, then tells
+-- the server, which either agrees or refuses (PLAN.md 2.2).
+local lastSwitchTime = -math.huge
+local function requestSwitch(cause: string)
+	local now = os.clock()
+	if now - lastSwitchTime < C.SwitchCooldown then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local target = Shared.other(world :: string)
+	if Shared.wouldBlock((root :: BasePart).CFrame, target) then
+		showDenied("Can't switch here") -- the cooldown does not start (PLAN.md 2.3)
+		return
+	end
+	lastSwitchTime = now
+	local groundCFrame, groundWorld = lastGroundCFrame, lastGroundWorld -- from before the switch
+	applyWorld(target, true)
+	requestSwitchRemote:FireServer(cause, groundCFrame, groundWorld)
+end
+
+-- The server refused: go back to the world it says we are in.
+local function onDenied(reason: string, serverWorld: string)
+	applyWorld(serverWorld, false)
+	showDenied(DENIED_TEXT[reason] or "Can't switch here")
+end
+switchDeniedRemote.OnClientEvent:Connect(onDenied)
+
+-- The server changed our world (its answer to a request, or later a respawn or the clock).
+-- ponytail: with a ping above the 0.5 s cooldown, the answer to an earlier press can arrive
+-- after a later press and flicker the world once. Count unanswered requests if that shows up.
+local function onWorldAttr()
+	local serverWorld = player:GetAttribute("World")
+	if serverWorld == "Day" or serverWorld == "Night" then
+		applyWorld(serverWorld, true)
+	end
+end
+player:GetAttributeChangedSignal("World"):Connect(onWorldAttr)
+
+-- Keyboard E, gamepad Y and a touch button all call the same function.
+ContextActionService:BindAction("SwitchWorld", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		requestSwitch("Key")
+	end
+end, true, Enum.KeyCode.E, Enum.KeyCode.ButtonY)
+ContextActionService:SetTitle("SwitchWorld", "Switch")
+ContextActionService:SetPosition("SwitchWorld", UDim2.new(1, -200, 1, -150))
+
+-- Studio only, for testing.
+if RunService:IsStudio() then
+	-- Test hook: changing this attribute acts like pressing E (src/tools/M2Check.luau uses it).
+	player:GetAttributeChangedSignal("TestSwitch"):Connect(function()
+		requestSwitch("Key")
+	end)
+
+	-- Jump meter: prints every jump, for the rulers in PLAN.md 3.1 and milestone M8.
+	local jump: { root: BasePart, from: Vector3, time: number, world: string, peakY: number }? = nil
+
+	local function watch(character: Model)
+		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+		local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+		humanoid.StateChanged:Connect(function(_, state)
+			if state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall then
+				if not jump then
+					jump = {
+						root = root,
+						from = root.Position,
+						time = os.clock(),
+						world = world :: string,
+						peakY = root.Position.Y,
+					}
+				end
+			elseif jump and (state == Enum.HumanoidStateType.Landed or state == Enum.HumanoidStateType.Dead) then
+				local airTime = os.clock() - jump.time
+				if state == Enum.HumanoidStateType.Landed and airTime > 0.2 then
+					local position = root.Position
+					print(
+						string.format(
+							"[Jump] %s -> %s  height %.2f  air %.2f s  distance %.2f  landed %+.2f",
+							jump.world,
+							world :: string,
+							jump.peakY - jump.from.Y,
+							airTime,
+							((position - jump.from) * Vector3.new(1, 0, 1)).Magnitude,
+							position.Y - jump.from.Y
+						)
+					)
+				end
+				jump = nil
+			end
+		end)
+	end
+
+	RunService.Heartbeat:Connect(function()
+		if jump then
+			jump.peakY = math.max(jump.peakY, jump.root.Position.Y)
+		end
+	end)
+	if player.Character then
+		watch(player.Character)
+	end
+	player.CharacterAdded:Connect(watch)
+end

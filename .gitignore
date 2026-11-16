@@ -1,0 +1,8 @@
+# Roblox Studio lock and autosave files
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxl.bak
+
+# Python
+__pycache__/
+*.pyc

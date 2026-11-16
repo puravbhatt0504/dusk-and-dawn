@@ -1,0 +1,947 @@
+# PLAN.md: Dusk & Dawn (working title)
+
+This file is the source of truth. The level, art/audio, monetization and checklist documents must not contradict it. If one of them needs a change here, write the change as an open question in section 9 instead of quietly doing something different.
+
+Words used throughout:
+
+- **Stud**: the Roblox unit of length. All lengths here are in studs.
+- **World**: either `Day` (Solara) or `Night` (Lunara). Every player is in exactly one world at a time.
+- **Server**: the Roblox computer that runs the game for everyone. **Client**: one player's own device.
+- **Authoritative**: the server's copy of a value is the one that counts. The client may show a value early, but the server decides.
+- **Tag**: a label added to a part with Studio's Tag Editor (CollectionService). **Attribute**: a named value added to a part in the Properties window under "Attributes".
+- **Echo**: the translucent copy of a solo player that stays behind in the world they just left.
+- **Signal**: a name (text) that links plates to the things they move. When every plate with that name is pressed, the signal is "on".
+- **Check:** at the end of an item, a test that can fail. If the check fails, the item is not done.
+
+---
+
+## 1. Vision
+
+The eclipse over the Split Kingdom got stuck, and the sun and the moon each kept half the sky. You are a Lantern Keeper who can step between golden Solara and starlit Lunara at will, and every island is a puzzle that only makes sense when you use both halves. Alone, you leave an echo of yourself behind to hold the door; with a friend, you split up across the two worlds and shout "Switch!" at the perfect moment. Climb to the Eclipse Tower, carry the last lantern to the top, and watch the sun rise again.
+
+Design pillars (when two ideas conflict, the higher pillar wins):
+
+1. **The switch is the game.** Every beat is about when and where to switch. Nothing is added that does not use the switch.
+2. **Never stuck, never punished.** Hazards cost a few seconds, not progress. Every place has a reset path. Nobody is stuck behind a paywall.
+3. **Solo is complete, duo is a party.** Every puzzle is solvable by one player plus their echo. A friend replaces the echo and makes it faster and funnier.
+4. **Premium in the first minute.** One chunky low-poly style, two strong palettes, a switch that feels great (flash, chime, camera pulse, music crossfade).
+5. **Beginner-buildable.** Levels are built by placing parts and tagging them. No level needs new code.
+
+---
+
+## 2. Locked rules
+
+Each rule has examples (`situation -> result`), edge cases, and a check. "Solid" means a player can stand on it and cannot walk through it.
+
+### 2.1 Worlds and parts
+
+- A part tagged `DayOnly` is visible and solid only for players currently in Day. A part tagged `NightOnly` is visible and solid only for players in Night. A part with neither tag is in **Both** worlds.
+- A tag on a Model applies to every part inside it.
+- Hiding is done on each client, locally. Hidden means: Transparency 1, CanCollide false, CanTouch false, and any Decal, Texture, ParticleEmitter, Beam, light, BillboardGui, SurfaceGui and ProximityPrompt inside it is turned off. `CanQuery` is left as built: the blocking test (2.3) finds the destination world's parts, which are hidden at that moment, with `GetPartBoundsInBox`, and that query skips any part whose CanQuery is false. Setting it false on hidden parts would make blocking never trigger (verify V6).
+- The server never hides anything. On the server every part is visible and solid (trap (a)). So every server-side interaction checks the player's authoritative world (section 2.4).
+
+Examples:
+- Player A in Day, player B in Night, bridge tagged `DayOnly` -> A sees and walks on the bridge; B sees nothing there and falls through.
+- Part tagged both `DayOnly` and `NightOnly` -> builder mistake; the code treats it as `Day` and prints a warning `"[World] part X has both tags"` in the Output window.
+- Untagged part inside a Model tagged `NightOnly` -> `Night`.
+
+Check: in a 2-player Studio test (Test tab -> Clients and Servers -> 2 players), with player 1 in Day and player 2 in Night, a `DayOnly` part is visible on player 1's window and invisible on player 2's window at the same time, and player 2 falls through it.
+
+### 2.2 The switch
+
+- Inputs: keyboard `E`, gamepad `ButtonY`, and a touch button (created by ContextActionService). All three call the same function.
+- On a switch: the world flips, gravity changes (section 3.1), the lighting changes, the music crossfades, and the player sees a flash, hears a chime and gets a small camera pulse (camera field of view 70 -> 76 -> 70 over 0.25 s).
+- Switching mid-air is allowed. Your speed is kept; only gravity changes. This is the signature move.
+- Cooldown: 0.5 s between switches by key.
+- The client switches at once (so it feels instant), then tells the server. The server either agrees (sets the player's `World` attribute) or refuses and the client snaps back.
+
+Examples:
+- In Day, standing still, press E -> you are in Night within one frame; server attribute `World` becomes `"Night"` within about 0.2 s.
+- Press E twice within 0.3 s -> first press switches; second press does nothing (no flash, no sound) because of the cooldown.
+- Jump in Day, press E at the top of the jump -> you fall slower (Night gravity) and land further away.
+- Holding the lantern, press E -> refused, "can't switch" flash with text "Holding the lantern".
+
+Check: pressing E 10 times quickly in 2 seconds produces at most 4 switches (2 s / 0.5 s cooldown), counted in the Output window by a print in the server's switch function.
+
+### 2.3 Blocking
+
+- Before switching, the client tests a box around the character against solid parts of the **destination** world. If anything solid overlaps, the switch is refused with a small "can't switch here" flash (red-tinted 0.2 s flash plus a soft "thunk" sound). Nothing else happens; the world does not change and the cooldown does not start.
+- Box: size `(2, 4.6, 1.2)` studs, centred on the HumanoidRootPart (the invisible centre block of every character). This box starts about 0.7 studs above the floor so the floor you stand on never blocks you. Mark: **verify in Studio** (section 9).
+- Only parts inside `Workspace.Levels` are tested. Players, echoes and the lantern never block.
+- A part counts as solid if its CanCollide was true when the level was built (the client remembers the original value before hiding anything).
+
+Examples:
+- In Day, standing where a `NightOnly` wall is -> press E -> refused, "can't switch here".
+- In Day, standing on a `DayOnly` platform with empty air below in Night -> press E -> allowed; you fall.
+- In Day, a `NightOnly` platform top is exactly at your feet level -> allowed (box starts 0.7 above the feet).
+- In Day, a `NightOnly` part with CanCollide false (for example a glowing mushroom cap meant to be decoration) overlaps you -> allowed.
+
+Check: stand inside the volume of a `NightOnly` 8x10x8 block while in Day, press E 5 times -> 5 "can't switch here" flashes, `World` attribute stays `"Day"` on the server.
+
+### 2.4 Authoritative world on the server
+
+- The server stores each player's world in the player attribute `World` (`"Day"` or `"Night"`). Only the server writes it.
+- Every server interaction asks "does this thing exist in this player's world?" using `Shared.visibleIn(thing, world)`:
+  - Plates, hazards, checkpoints, exits and star shards count a player only if `visibleIn` is true.
+  - The echo counts for the world stored on the echo (attribute `World` on the echo model).
+- Pedestals and the lantern are always Both (builder rule) so anyone can use them.
+
+Examples:
+- Player in Night touches a `DayOnly` hazard (the server still sees it as solid and touchable) -> nothing happens.
+- Echo standing in Day on a `DayOnly` plate -> plate is pressed.
+- Echo standing in Day on a `NightOnly` plate -> not pressed.
+
+Check: in a 2-player test, player in Night walks through a `DayOnly` hazard (it is invisible to them) 3 times -> they are never sent to a checkpoint.
+
+### 2.5 The echo (solo mode only)
+
+- When a solo player switches, the server removes any old echo, then may create a new echo in the world just left.
+- The echo appears at the **last spot where the player stood on solid ground**, but only if that ground was in the world being left. Otherwise no echo is made.
+  - The client tracks `lastGroundCFrame` and `lastGroundWorld` every frame while the character's FloorMaterial is not Air, and sends them with the switch request (the values from before the switch). `lastGroundWorld` is the player's own world on that frame, so a Both floor counts as the world you were standing in. Example: standing on a Both floor in Day, press E -> `lastGroundWorld = "Day"`, echo on that floor in Day.
+  - The server uses that spot only if it is within 40 studs of the player's current position; otherwise it uses the player's current position.
+- The echo is a copy of the player's avatar, frozen in a standing pose: all parts Anchored, CanCollide false, CanTouch false, CanQuery false, Transparency 0.5 (or higher if a part was already more transparent), plus a Highlight outline in its world's colour. It never blocks anyone and never triggers hazards.
+- The echo presses plates exactly like a player in its world would (same box test, section 3.4).
+- Only one echo exists at a time.
+- The echo is removed when: the player switches again (replaced), presses Reset, the team changes level, the server becomes duo (a second player joins), or the player respawns into the echo's world.
+- No new echo is made inside a zone with `SwitchMode` `"Linked"` or `"AutoFlip"`, or for a forced flip (jump-flip or auto-flip). An echo made before entering such a zone stays where it is.
+- No echoes ever exist in duo mode.
+
+Examples:
+- Solo, standing on a Day plate, press E -> you go to Night; an echo appears on the Day plate; the plate is pressed.
+- Solo, stand on a Day plate, jump, switch at the top of the jump -> echo appears on the plate (last ground was the plate, in Day, the world being left).
+- Solo, grounded in Day at spot A, jump, switch to Night (echo made in Day at A), still in the air switch back to Day -> the Day echo is removed (you are back in Day); last ground was in Day, not Night, so no Night echo is made. Result: no echo.
+- Solo, in Night with an echo in Day, press E -> the Day echo is removed (you are now in Day) and a Night echo appears where you stood.
+- Solo, echo in Night, you hit a hazard and respawn at a checkpoint with `StartWorld` `"Day"` -> the echo stays (it is in the other world).
+- Solo, echo in Night, you respawn at a checkpoint with `StartWorld` `"Night"` -> the echo is removed.
+
+Check: in a 1-player test, `#workspace.Echoes:GetChildren()` is never above 1 after 20 switches done in random places (print it after every switch).
+
+### 2.6 Hazards and checkpoints
+
+- A part tagged `Hazard` sends any player (in a world where it exists) back to their checkpoint. No lives, no game over, no death animation: screen fades to black for 0.3 s, the player is moved, velocity set to zero, then fade back.
+- Falling below the level's `KillY` height does the same.
+- A part tagged `Checkpoint` with attribute `Order` saves your place when you touch it, but only if its `Order` is higher than your current checkpoint's `Order` in this level. Checkpoints never move you backwards.
+- Each player has their own checkpoint.
+- Respawning puts you in the checkpoint's `StartWorld` (default `"Day"`), 3 studs above its top, facing the checkpoint's front (its LookVector).
+- In lantern levels, normal checkpoints are not allowed after the first pedestal (builder rule). There, pedestals are the checkpoints (section 2.7).
+- The Reset button (and the Roblox menu's own "Reset Character") send you to your checkpoint too. Reset also removes your echo and returns the lantern to its last pedestal if you were holding it.
+
+Examples:
+- In Day, touch a sentry light beam tagged `DayOnly` + `Hazard` -> fade, back at checkpoint Order 2, world set to that checkpoint's `StartWorld`.
+- In Night, walk through the same beam -> nothing (it does not exist in Night).
+- Touch checkpoint Order 3, then walk back and touch checkpoint Order 2 -> your checkpoint stays 3.
+- Hazard touched twice within 1 s (two body parts) -> only one respawn (1 s debounce per player).
+
+Check: touch a Day hazard 5 times in Day -> 5 respawns at the right checkpoint; touch it 5 times in Night -> 0 respawns.
+
+### 2.7 The lantern (Levels 3 and 5)
+
+- One Model tagged `Lantern` per lantern level. It starts on the `Pedestal` with the lowest `Order`, and `LastPedestal` starts as that pedestal (also after `resetLevel`). Every lantern part is CanCollide false, CanTouch false, CanQuery false and Massless, so it never blocks or trips anyone.
+- Parts tagged `Pedestal` exist in Both worlds (never tag them `DayOnly`/`NightOnly`). Each pedestal has a ProximityPrompt made by the server: key `F` (keyboard), `ButtonX` (gamepad), tap on touch, `RequiresLineOfSight = false` (a hidden other-world part between the player and the pedestal must not hide the prompt). Its text reads "Take lantern" when the lantern is on it and "Place lantern" when it is empty.
+- Take: any player within the prompt's range (`PromptRange`, section 3.2), not already holding it, can take it from a pedestal. The lantern is welded to the holder's RightHand.
+- Place: the holder can place it on `LastPedestal`, or on an empty pedestal whose `Order` is higher than `LastPedestal`'s. The lantern only moves forward: on a lower pedestal the "Place lantern" prompt is hidden and the server refuses the request. Example: taken from P5 -> can be placed on P5 or P6, never on P4. This keeps `LastPedestal` equal to the highest placed pedestal, so Reset always brings the player to where the lantern is (no softlock behind a closed gate). Placing it on a pedestal makes that pedestal the **checkpoint for every player in the level** (if its `Order` is higher than their current one). That pedestal becomes `LastPedestal`.
+- The lantern can only leave a hand onto a pedestal. There is no throwing and no dropping.
+- **The holder cannot switch by key.** Forced flips still flip the holder: a Level 4 partner's linked switch, a jump-flip, and Level 5's auto-flip.
+- If the holder hits a hazard, falls below `KillY`, presses Reset, or leaves the server, the lantern returns to `LastPedestal`, and the holder respawns at their checkpoint (which is that pedestal or earlier).
+- An `Exit` with `NeedsLantern = true` only counts when touched by the holder.
+
+Examples:
+- Solo, lantern on pedestal P1, carry it through a Day stretch to P2, place it, walk to a Day plate next to P2, press E -> echo holds the Day plate (which opens a Night gate), walk back to P2 in Night, take the lantern, carry it through the Night stretch.
+- Duo, A holds the lantern in Day, B in Night stands on a `NightOnly` plate whose Signal opens a `DayOnly` gate -> A walks through. A can never pass a `NightOnly` stretch without first placing the lantern on a pedestal, switching, and taking it again (or handing it to B there). Level writers must place a pedestal at every world change on the lantern route (section 6).
+- Holder hits a hazard -> lantern appears back on `LastPedestal`; toast "The lantern returned to its pedestal".
+- Both players trigger "Take lantern" in the same frame -> the server handles one first; that player gets it; the other's request does nothing.
+
+Check: holding the lantern, press E 3 times -> 3 "Holding the lantern" flashes and `World` unchanged; hit a hazard -> lantern is on `LastPedestal` within 1 s and `HoldingLantern` attribute is false.
+
+### 2.8 Linked switching (Level 4, Seesaw)
+
+- A part tagged `Zone` with attribute `SwitchMode = "Linked"` marks the linked area (an invisible box, CanCollide false).
+- **Duo, both players inside the same Linked zone ("paired"):** either player's key swaps **both** players' worlds. The server checks both players for blocking; if either is blocked, neither switches and both see the "can't switch here" flash. Cooldown 0.5 s is shared by the pair.
+  - When a pair forms and both are in the same world, the server flips the player who entered last, if not blocked; if blocked, it retries every 0.2 s until it succeeds. From then on they stay in opposite worlds, because every swap flips both.
+  - A thin cosmetic chain (a Beam between the two characters, no physics) is drawn while paired.
+  - The player who pressed the key sees the swap at once; the partner's client swaps only when the server sets the partner's `World` (about 0.05 to 0.15 s later, verify V28). Level 4's stone sizes allow for that delay.
+  - Leaving the zone (walking out, falling out, or respawning at a checkpoint outside it) breaks the pair at the next zone check (`ZoneHz`); entering again forms it with the rule above. Nothing is forced on a player who leaves a zone: they keep their world.
+- **Solo, or a duo player alone in the zone: "jump-flip".** The switch key is disabled. Every jump (the Humanoid entering the Jumping state, not walking off a ledge) flips your world at the moment you leave the ground. Jump-flip cooldown 0.2 s, which also stops a repeated Jumping state from flipping twice in one take-off (verify V7). If blocked, the jump happens but the flip does not (flash shown). No echo is made. `StarterPlayer.AutoJumpEnabled = false` (section 5.1), so a phone never jumps, and flips, on its own.
+  - Why this variant: it keeps the Seesaw feel (you do not choose your world, the rhythm does) and needs about 10 lines of client code reusing the normal switch request.
+- Because a jump-flip changes the world at take-off, the whole jump uses the landing world's gravity: a jump into Night covers up to 17.6 studs, a jump into Day up to 8.8 studs (section 3.1).
+
+Examples:
+- Duo paired, A in Day, B in Night, B presses E -> A is now in Night and B in Day, both get the switch effects.
+- Duo paired, A holds the lantern and presses E -> refused for A ("Holding the lantern"); B presses E -> both swap, including A.
+- Duo paired, B leaves the zone (respawns at a checkpoint outside it) -> A immediately becomes jump-flip; B uses normal switching outside.
+- Solo in the Linked zone, standing on a Day platform, jump -> you are in Night as you take off, and land on the Night platform up to 12 studs away (safe gap).
+- Solo in the zone, press E -> nothing switches; small flash "Jump to switch".
+
+Check: 2-player test in a Linked zone, A presses E 5 times (0.6 s apart) -> after each press, `A.World ~= B.World` and both changed. 1-player test in the zone, 10 jumps -> exactly 10 world flips.
+
+### 2.9 Auto-flip (Level 5 top section)
+
+- A `Zone` with `SwitchMode = "AutoFlip"` marks it. Inside, the key is disabled ("The clock decides" flash) and no echoes are made.
+- The phase is computed from the shared server clock: `Day` when `floor(serverTime / 6) % 2 == 0`, otherwise `Night`. Server and clients compute the same phase from `workspace:GetServerTimeNow()`, so the giant clock needs no messages.
+- At each phase change, every player inside the zone is set to the phase's world. A player who would be blocked is skipped, sees the flash, and is set to the phase world at the next 0.2 s check where they are not blocked. Only solid parts block (2.3); hazards never refuse a flip, so a player standing in a hazard of the new world is hit.
+- When a player enters the zone, they are set to the current phase at once (if not blocked).
+- 1.0 s before each flip: a tick sound plays and the clock hand glows (both done on each client by `spinClocks`, section 5.3).
+- Holding the lantern does not stop auto-flips.
+
+Examples:
+- serverTime 5.9 -> phase Day; 6.0 -> Night; 12.0 -> Day.
+- Player enters the zone in Day at serverTime 7.0 (phase Night) -> switched to Night immediately.
+- At a flip, player stands where a Night-only pillar is -> stays in Day, flash; steps out 0.5 s later -> switched to Night.
+
+Check: stand still in the zone on a Both platform for 60 s -> exactly 10 flips, each within 0.25 s of a multiple of 6 s of server time (print serverTime at each flip).
+
+### 2.10 Other-world players and outlines
+
+- A player in the other world from you is drawn with their body at LocalTransparencyModifier 0.75 (see-through, same colours and clothes) plus a Highlight outline: gold `#FFC83D` if they are in Day, blue `#4DA3FF` if they are in Night. Highlight settings: FillTransparency 1 (or the outline-tint cosmetic, section 5.9), OutlineTransparency 0, DepthMode AlwaysOnTop.
+- A player in your own world is drawn normally, no Highlight.
+- Body part colours are never changed. The game is R15 only.
+- Players never collide with each other (collision group `Characters` does not collide with itself), so being in different worlds never causes bumping.
+- The echo always has a Highlight in its world colour, and is visible to its owner from either world.
+
+Check: 2-player test, A switches 4 times -> on B's screen A's Highlight appears and disappears 4 times, and A's shirt colour is the same before and after.
+
+### 2.11 Callouts
+
+- Two buttons: "Switch!" (keyboard `Q`, gamepad `DPadLeft`) and "Wait!" (keyboard `R`, gamepad `DPadRight`).
+- Pressing one shows a speech bubble above your head and a banner on your partner's screen for 2 s, with a sound. Cooldown 1.5 s per player.
+- Solo: the buttons are hidden.
+
+Check: pressing Q 5 times in 2 s shows the banner on the partner's screen at most 2 times.
+
+### 2.12 Music and switch effects
+
+- Two Sounds, `MusicDay` (flute and guitar) and `MusicNight` (music box), same tune, same length, same tempo, both always playing and looping. Switching crossfades volumes over 0.6 s (the one you leave goes to 0, the other to 0.5). Every 10 s the client copies `MusicDay.TimePosition` to `MusicNight` if they drift more than 0.1 s apart.
+- Switch flash: full-screen frame, gold `#FFE9A8` into Day or cyan `#5CE1E6` into Night, Transparency 0.4 -> 1 over 0.3 s.
+- Chime: `SfxSwitchDay` or `SfxSwitchNight`.
+
+Check: after 20 switches, the difference between the two TimePositions is under 0.15 s (print it).
+
+### 2.13 Mischief (pranks and party effects)
+
+Small, silly effects bought with **Mischief Tokens** (5.9). Built in milestone M13, after the core game works.
+
+- **The one rule: a prank only changes how a character looks or sounds.** It never changes anyone's world, position, speed, gravity, controls, camera or screen, apart from one small banner. A prank can never cause a fall (pillar 2).
+- **Pranks (duo only, aimed at your partner):**
+
+| Id | Tokens | What the partner gets | Lasts |
+|---|---|---|---|
+| `RainCloud` | 1 | a small grumpy cloud that rains over their head | 30 s |
+| `SqueakyShoes` | 1 | every jump and landing squeaks, heard by both players | 30 s |
+| `BackSign` | 1 | a sign on their back with one of 6 fixed texts: "My fault!", "Carry me", "I pressed E too early", "Professional faller", "Switch?!", "Best partner ever" | 60 s |
+| `Sunbeam` | 1 | the kind one: golden sparkles and the banner "You're the best!" | 30 s |
+| `BigHead` | 2 | head 1.75 times bigger (verify V30) | 30 s |
+| `SadTrombone` | 2 | the next 3 times they fall in this level, a trombone plays and both see "womp womp" | until used or the level ends |
+| `OutfitSwap` | 3 | the two players swap looks (verify V30) | 60 s |
+
+- **Party effects (solo or duo, on yourself):** `PartyPopper` (1 token, confetti and a cheer around you) and `Fireworks` (2 tokens, 5 s of fireworks above you).
+- **Consent:** a prank reaches the partner only if the two are Roblox friends, or the partner turned on "Pranks from anyone" in the menu. Every player also has a "Pranks" on/off switch (default on). If the partner cannot be pranked, the button is greyed with "Partner has pranks off" and no token is spent.
+- **Limits:** 20 s cooldown per sender (`PrankCooldown`). One prank at a time per target; a new one replaces the old one. A token is spent only when the effect is applied. Sign texts are fixed, never typed, so there is nothing to moderate.
+- **Prank back:** the target sees a banner "<name> sent you a Rain Cloud" with a "Prank back" button for 10 s (`PrankBackWindow`). It sends the same prank back for the same tokens and ignores the cooldown once.
+- **Free tokens:** 3 on first join and 1 per Star Shard (8 in total), so everyone can try a prank without paying.
+
+Examples:
+- Duo, friends, A has 2 tokens, sends `RainCloud` -> A has 1 token; a cloud follows B for 30 s on both screens; B sees the banner with "Prank back".
+- A sends another prank 5 s later -> refused, "Wait 15 s", no token spent.
+- B has "Pranks" off -> A's prank buttons are greyed; pressing one does nothing.
+- Solo player presses `RainCloud` -> greyed ("Needs a partner"); `PartyPopper` works.
+- B falls 3 times with `SadTrombone` active -> trombone 3 times; the fourth fall is silent.
+- A sends `BigHead` while B is mid-jump in Level 4 -> B's jump, world and landing are unchanged.
+
+Check: in a 2-player test between friends, each of the 7 pranks shows on both screens, ends after its time, spends the right tokens, and the target's `World`, position and `SwitchMode` are the same the frame before and after it is applied. With the target's "Pranks" switch off, 5 presses spend 0 tokens.
+
+---
+
+## 3. Constants
+
+All of these live in `Shared.C` (section 5.3). Other documents use these names and numbers. Values marked **MEASURE** must be measured in Studio in milestone 1 and this table updated; level documents must then use the measured "safe" values.
+
+### 3.1 Movement and the jump mode (trap (b))
+
+Decision: **use JumpPower, not JumpHeight.** In StarterPlayer set `CharacterUseJumpPower = true`, `CharacterJumpPower = 50`, `CharacterWalkSpeed = 16`.
+
+Why: with JumpPower the take-off speed is fixed (50 studs per second), so lower gravity gives a higher and longer jump. With JumpHeight, Roblox recalculates the take-off speed from gravity to keep the height the same, so Night jumps would not get higher. **Verify in Studio** (section 9, item V1).
+
+Formulas, with `v` = JumpPower (take-off speed), `g` = gravity, `s` = WalkSpeed:
+- Jump height `H = v² / (2g)`
+- Air time on flat ground `T = 2v / g`
+- Longest gap on flat ground `D = s × T`
+- Safe gap (what level designers use) `= floor(0.75 × D)`
+- Impossible gap (what designers use when a gap must NOT be crossable in that world) `>= ceil(D) + 2`
+
+| Name | Day (Solara) | Night (Lunara) | Status |
+|---|---|---|---|
+| `GravityDay` / `GravityNight` | 196.2 (Roblox default) | 98.1 (half) | set by client on `workspace.Gravity` |
+| `JumpPower` | 50 | 50 | same in both |
+| `WalkSpeed` | 16 | 16 | same in both |
+| Jump height H | **7.27** (formula said 6.37) | **14.65** (formula said 12.74) | measured 14 Nov 2026, standard avatar (the large one: 7.27 and 14.42) |
+| Air time T | **0.55 s** (formula 0.51) | **1.10 s** (formula 1.02) | measured, standard avatar (large: 0.53 and 1.08) |
+| Longest gap D | **8.8** (formula 8.15) | **17.6** (formula 16.31) | measured, standard avatar (large: 8.53 and 17.33) |
+| Safe gap | **6** | **12** | use these (unchanged) |
+| Impossible gap | **>= 11** | **>= 20** (was 19) | use these |
+| Ledge a level may require you to climb | **5** | **11** | use these (unchanged). Reached from any jump distance up to 8 (Day) and 12 (Night) |
+| Highest ledge reached, standard avatar (`HipHeight` 2) | **9**, fails 10 | **16**, fails 17 and 18 | measured. Above 8 (Day) or 12 (Night) the jump must start well before the wall: 4 studs for Day 9, 5 for Night 13 to 15, 9 for Night 16 |
+| Highest ledge reached, large avatar (`HipHeight` 3.59) | **10**, fails 11 and 12 | **18**, fails 19 and 20 | measured |
+| Wall that stops you | **>= 11** tall (was 9) | **>= 18** tall (was 16) | use these. Avatar size is locked (Q15, decided), so this is the standard avatar's first failure (10 and 17) plus 1. To be confirmed with the lock switched on (V33). With no lock it would be 12 and 20 |
+
+A character gets onto ledges higher than its jump. The results fit "jump height + `HipHeight`": 9.27 (standard) and 10.86 (large) in Day, 16.65 and 18.0 in Night. This is a fit to these measurements, not something read from Roblox docs.
+
+The formulas above under-read by about 14%: the measured heights match a take-off speed of about 53.3, not 50 (inferred from the measurements, not read from Roblox docs). Use the measured values.
+
+Mid-air switch numbers (take-off and landing at the same height, switch near the top of the jump), measured:
+- Jump in Day, switch to Night 0.25 s after take-off: air 0.63 s, distance **10.13** (formula said 9.8). Safe: **7**.
+- Jump in Night, switch to Day 0.51 s after take-off: air 0.92 s, distance **14.67** (formula said 13.9). Safe: **10**. You go higher than a Day jump but land on a Day-only platform.
+- Switching at take-off gives the full flight of the new world (Night 17.6, Day 8.8). This was not measured as a switch; it is the plain flat jump of that world.
+
+Measurement results (milestone 1, 14 November 2026, ruler course from `src/tools/BuildM1Course.luau`):
+- Gaps, Day: 6 cleared; 8 cleared by 0.2; 10 missed by 0.4; 12 missed. Night: 6, 8, 10, 12, 15 cleared; 17 cleared by 0.0; 19 missed by 0.9. Each jump started 0.3 to 0.5 studs before the edge, so a perfect jump goes that much further: 10 in Day and 19 in Night are borderline, not impossible.
+- Ledges, second run with ledges 8 to 10 and 14 to 17 added, jumps started 2 and 4 studs before the wall in Day and 2, 5 and 9 in Night, two tries each:
+  - Standard avatar (`LoadCharacterAppearance = false`, `HipHeight` 2, flat jump 7.27 Day and 14.65 Night): Day 5 to 8 reached at both distances; 9 reached only from 4; 10 failed. Night 11 and 12 reached at all three distances; 13, 14, 15 failed from 2 and were reached from 5 and 9; 16 reached only from 9 and 11; 17 and 18 failed from 2, 5, 9 and 11.
+  - Large avatar: Day 7 to 10 reached, 11 and 12 failed. Night 13 to 17 reached; 18 reached only from 9; 19 and 20 failed from 5, 9 and 11.
+- Gaps again with the standard avatar, jumping exactly at the edge, two tries each: Day 8 made (landed 0.7 to 0.8 past the far edge), Day 10 missed by 1.3; Night 17 made (0.6 past), Night 19 missed by 1.1. Flat-ground distance: 8.8 in Day, 17.6 in Night.
+- The 10-stud gap (M1 check): Day fell short twice, Night landed twice.
+- How it was measured: jumps were triggered by commands (`Humanoid:MoveTo` then `ChangeState(Jumping)`), not key presses; one try per ruler gap, two per other item; height, time and distance are of the root part from the jump command to landing. Avatar: a large custom R15, `HipHeight` 3.59 (a standard one is about 2).
+- Known gaps in this measurement: (1) every jump was triggered by a command, none by a real key press; (2) only two avatar sizes were tried; (3) the `[Jump]` meter in WorldClient under-reads with both avatars (4.14 against a real 7.27 in Day: it starts counting well after take-off), so do not use its numbers until it is fixed.
+
+**The five level documents were updated to this table on 14 November 2026** (one writer per level, then an independent checker; each file ends with a change log). Main changes: Level 1 `TallStep` 9 to 11, with everything after it raised 2; Level 2 `ShardLedge` 9 to 11 and its nook hedges to 22; Level 3 gate-side walls to 38; Level 4 gets a new 11-tall `L4_RimWall` in front of the Rim, which stays 8; Level 5 `L5_Seesaw_R3` moved 1 stud. Still open after the check: Q16 (statue shortcut in Level 2), Q17 (thin landing margins on the Seesaw stones), and V33, on which every 11 and 18 wall depends. Mid-air switch timings in the level documents are worked out from the measured jumps, not measured; only the two "switch at the top" distances above are measured.
+
+In milestone M8 also run the Seesaw ruler in `design/levels/level-4-seesaw.md` section 6 (jump-flip and pair-swap travel).
+
+### 3.2 Gameplay constants
+
+| Name | Value | Meaning |
+|---|---|---|
+| `SwitchCooldown` | 0.5 s | between key switches (server allows 0.4 s to absorb lag) |
+| `JumpFlipCooldown` | 0.2 s | between jump-flips |
+| `BlockBoxSize` | (2, 4.6, 1.2) | blocking test box, centred on HumanoidRootPart. MEASURE |
+| `EchoTransparency` | 0.5 | echo body transparency |
+| `EchoMaxDistance` | 40 | max distance from the player to the reported ground spot |
+| `MaxEchoes` | 1 | per server |
+| `FlipInterval` | 6 s | auto-flip period (one world lasts 6 s, full cycle 12 s) |
+| `FlipWarning` | 1.0 s | tick sound and clock glow before a flip |
+| `HintSeconds` | 10 s | how long a hint shows the other world |
+| `FreeHintsPerLevel` | 1 | per player, per level, per visit (not saved) |
+| `HintGhostTransparency` | 0.7 | other-world parts during a hint |
+| `HazardDebounce` | 1.0 s | per player |
+| `RespawnFade` | 0.3 s | fade out, move, fade in |
+| `RespawnHeight` | 3 | studs above the checkpoint's top |
+| `ResetCooldown` | 2 s | Reset button |
+| `PlateHz` | 10 | plate checks per second (server) |
+| `ZoneHz` | 5 | zone checks per second (server) |
+| `PlateReach` | 6 | studs above a plate's top that still count as standing on it |
+| `PlateMargin` | 1 | studs outside a plate's edge that still count. An echo is left at the take-off spot, which is the plate's edge when you run and jump off it (Level 1 Beat 5) |
+| `CalloutCooldown` | 1.5 s | per player |
+| `CalloutShowTime` | 2 s | banner duration |
+| `MusicCrossfade` | 0.6 s | |
+| `MusicVolume` | 0.5 | volume of the active track |
+| `LightingTween` | 0.4 s | lighting change on switch |
+| `FlashTime` | 0.3 s | |
+| `CameraPulseFov` | +6 for 0.25 s | from 70 |
+| `LevelCompleteDelay` | 2.5 s | celebration before teleport to next level |
+| `SkipShowAfter` | 180 s | Skip button appears in the menu only after the team has been in the level this long |
+| `AutosaveEvery` | 120 s | |
+| `BoardRefresh` | 60 s | leaderboard refresh |
+| `PlayersRespawnTime` | 1 s | `Players.RespawnTime` for Roblox's own reset |
+| `ProximityKey` | F / ButtonX | lantern prompts (E is taken by the switch) |
+| `PromptRange` | 10 | studs, lantern prompt `MaxActivationDistance` (verify V29) |
+| `PrankCooldown` | 20 s | per sender, between pranks (2.13) |
+| `PrankBackWindow` | 10 s | how long the "Prank back" button shows |
+| `FreeTokensOnJoin` / `FreeTokensPerShard` | 3 / 1 | free Mischief Tokens |
+| `BigHeadScale` | 1.75 | head scale during `BigHead` |
+
+### 3.3 Checkpoint behaviour
+
+| Rule | Value |
+|---|---|
+| Order numbering | integers, unique within a level, start at 0 (level start) |
+| Advance | only to a higher Order |
+| Pedestals | count as checkpoints only when the lantern is placed on them, for all players |
+| Respawn world | the checkpoint's `StartWorld`; inside a paired Linked zone, the opposite of your partner's world |
+| On level change | everyone's checkpoint becomes Order 0 of the new level |
+
+### 3.4 Part size conventions
+
+| Item | Size (X × Y × Z) | Notes |
+|---|---|---|
+| Move snap / rotate snap | 1 stud / 15° | Studio Model tab |
+| Standard platform | 8 × 2 × 8 | top surface is what matters |
+| Smallest landing platform | 4 × 2 × 4 (Day), 6 × 2 × 6 (Night, floatier landings) | |
+| Path width | >= 6 | |
+| Headroom where you jump | >= 8 in Day, >= 20 in Night | Night head reach 14.65 + 5. The Day figure was not re-derived and looks too low by the same sum (7.27 + 5 = 13): V34 |
+| Plate | 6 × 1 × 6 | half-sunk: centre y = floor top, so its top is 0.5 above the floor (a plate resting on the floor would reach into the blocking box, 2.3). Counts a body whose centre is over the plate or within 1 stud of its edge (`PlateMargin`), and up to 6 above its top |
+| Checkpoint pad | 8 × 1 × 8 | `CanCollide = false` (it works by touch). Rotate it so its front (LookVector) faces along the route: Orientation Y = -90 faces east (+X). Verify V23 |
+| Pedestal | 4 × 4 × 4 | lantern sits on top; same Orientation rule as a checkpoint pad. A respawn lands you on its top |
+| Hazard sea or plane | any | `CanCollide = false`, `CanTouch = true` |
+| Ramp | WedgePart, Size (width, rise, run), for example (12, 20, 40) | the slope runs along the part's own Z axis, so rotate it about Y until the high end points along the route (for a climb toward +X start with Orientation Y = 90 and check which end is high, V26) |
+| Lantern | about 2 × 3 × 2 | |
+| Switch-safe spot | 2 studs clear of other-world solid parts on every side | where a level expects you to switch |
+| Sentry beam | 2 × 2 × length | Hazard + DayOnly, CanCollide false |
+| KillY | 40 below the lowest part top in the level, counting a hazard sea | level attribute. Example: sea top y -10 -> KillY -50; no sea, lowest floor top y 0 -> KillY -40 |
+| Level origin | Level n built around X = (n − 1) × 600, Z = 0 | so levels never overlap. The origin is the floor top directly under the centre of the Order 0 checkpoint pad, so that floor top is y 0 and the pad centre is y 0.5 |
+
+### 3.5 Palette (locked hex codes)
+
+| Name | Hex | Use |
+|---|---|---|
+| `SolaraGold` | `#F2B53A` | main Day colour |
+| `SolaraTeal` | `#2BB3A3` | Day accent (water, roofs) |
+| `SolaraCream` | `#FFF4D6` | Day light surfaces |
+| `SolaraEmber` | `#E07A2E` | Day shadows, wood |
+| `LunaraIndigo` | `#2A2466` | main Night colour |
+| `LunaraCyan` | `#5CE1E6` | Night glow accent |
+| `LunaraViolet` | `#6C4AB6` | Night secondary |
+| `LunaraStar` | `#E8F0FF` | Night highlights |
+| `OutlineDay` | `#FFC83D` | Highlight for Day players and echoes |
+| `OutlineNight` | `#4DA3FF` | Highlight for Night players and echoes |
+| `DeniedRed` | `#FF5A5A` | "can't switch" flash tint |
+| `UiInk` | `#1E1B2E` | UI text and panels |
+| `UiPaper` | `#FFF8EC` | UI text on dark |
+
+UI font: one font everywhere, `FredokaOne` (verify it is in Studio's font list, V18; fallback `GothamBold`).
+
+### 3.6 Lighting starting values
+
+Applied locally on switch by tweening over 0.4 s, except `ClockTime` and the Sky, which change at once under the flash (a tween from 14.5 to 0 would pass through sunrise colours). `art-audio.md` may tune these numbers but must keep one preset per world and the same property list. The properties that never change (Technology, `Ambient #2A2840` and others) are in `design/art-audio.md` 3.1; `#2A2840` is the one colour outside 3.5, allowed only for `Lighting.Ambient`. The only lighting change outside a switch is the ending sunrise (`playSunrise`, 5.3).
+
+| Property | Day | Night |
+|---|---|---|
+| `Lighting.ClockTime` | 14.5 | 0 |
+| `Lighting.Brightness` | 2.5 | 1.2 |
+| `Lighting.OutdoorAmbient` | `#B8A070` | `#3A3A8C` |
+| `Atmosphere.Density / Haze / Glare` | 0.30 / 1.0 / 0.3 | 0.35 / 1.5 / 0 |
+| `Atmosphere.Color / Decay` | `#FFE2A8` / `#F2B53A` | `#4B3FA8` / `#2A2466` |
+| `BloomEffect.Intensity / Size / Threshold` | 0.6 / 24 / 1.2 | 1.0 / 32 / 0.9 |
+| `ColorCorrectionEffect.Saturation / Contrast / TintColor` | 0.15 / 0.05 / `#FFF4E0` | 0.10 / 0.10 / `#D8E4FF` |
+| Sky | `ReplicatedStorage.Skies.DaySky` | `ReplicatedStorage.Skies.NightSky` |
+
+Check for section 3: a print of every `Shared.C` value at server start matches this section line by line (the checklist document lists them).
+
+---
+
+## 4. Solo and duo modes
+
+### 4.1 How the mode is decided
+
+- Max players per server: 2 (Game Settings -> Places). No lobby, no teleporting between places.
+- `mode = (#Players:GetPlayers() == 1) and "Solo" or "Duo"`, recomputed whenever a player joins or leaves. Stored in `ReplicatedStorage` attribute `Mode`.
+- The team is always on one level, stored in `ReplicatedStorage` attribute `Level` (1 to 5). A new server starts at Level 1.
+
+Examples: 1 player -> `"Solo"`; second joins -> `"Duo"`; one leaves -> `"Solo"`.
+
+### 4.2 Edge cases (each has a result)
+
+| # | Situation | Result |
+|---|---|---|
+| E1 | Solo, switch while grounded | Echo at your feet in the world you left. |
+| E2 | Solo, switch mid-air, last ground was in the world you are leaving | Echo at the last ground spot (example: jump off a plate, switch, echo stands on the plate). |
+| E3 | Solo, second mid-air switch before landing | Old echo removed; no new echo (last ground is not in the world you are leaving). |
+| E4 | Solo, switch inside a Linked or AutoFlip zone | Impossible by key; forced flips make no echo; any echo made earlier stays. |
+| E5 | Second player joins mid-level | Mode becomes Duo. The solo player's echo is removed at once (a plate it held is released). The joiner spawns at the existing player's current checkpoint, in that checkpoint's `StartWorld`. The run becomes unranked. Toast to both: "A Keeper joined! Echoes are off." |
+| E6 | Joiner arrives while the existing player is paired-capable in a Linked zone | Joiner spawns at the checkpoint (inside or outside the zone). Pairing happens only when both are inside the same zone. |
+| E7 | A player leaves mid-level | Mode becomes Solo. Anything they held is released (plates unpressed; a gate they held closes unless it has `Latch`). If they held the lantern, it returns to `LastPedestal`. The remaining player keeps their checkpoint and world. Their next switch can make an echo. If they were in a Linked zone, they switch to jump-flip at once. The run becomes unranked. Toast: "Your partner left. Echo is back." |
+| E8 | Both players at different checkpoints | Allowed. Each respawns at their own checkpoint. Plates count both players wherever they are. When either touches the level `Exit`, both are teleported to the next level after 2.5 s. |
+| E9 | Lantern holder leaves the server | Lantern returns to `LastPedestal` within 1 s. Pedestal checkpoints are unchanged. |
+| E10 | Lantern holder hits a hazard or resets | Lantern returns to `LastPedestal`; holder respawns at their checkpoint. |
+| E11 | Solo player places the lantern, runs ahead, dies | Respawns at the latest pedestal (no normal checkpoints exist after the first pedestal), which is where the lantern is. No softlock. |
+| E12 | Duo, both press E at the same moment outside a Linked zone | Each switches their own world independently. |
+| E13 | Duo paired in Linked zone, both press E within 0.5 s | First press swaps both; second is inside the shared cooldown and is ignored. |
+| E14 | Duo, one player picks Level Select | Both are moved to the chosen level start after a 3 s toast "Moving to Level N". Allowed levels: up to the highest `levelReached` of any player present. Run becomes unranked unless the choice is Level 1. |
+| E15 | Skip bought in duo | Toast to both "Moving to Level N", then after 3 s both players move to the next level. The run becomes unranked. The buyer gets the Skip; the partner gets the level unlocked too. |
+| E16 | A gate closes on a player | The moving part pushes them; if pushed off the map, normal KillY respawn. |
+| E17 | Solo, the echo is the only thing holding a gate open and the player resets | Echo removed, gate closes, player at checkpoint. Builder rule (section 4.3) guarantees the puzzle can be redone from the checkpoint. |
+| E18 | Duo, the plate holder is left behind a non-latched gate after the lantern passes | Catch-up: once the holder places the lantern on the next pedestal, every player's checkpoint is that pedestal (2.7), so the plate holder steps off and presses Reset and appears there. Reset never costs anything but time. |
+
+### 4.3 No softlock rule (trap (c))
+
+Every beat in every level document must state its reset path. The universal ones:
+
+1. **Reset button** (top-right, always visible, 2 s cooldown) -> checkpoint, echo removed, lantern back to `LastPedestal` if held.
+2. **Roblox menu "Reset Character"** -> same result after 1 s.
+3. **Latch rule:** a Mover with `Latch = true` may only ever open a path (never close one), so latching can never trap anyone.
+4. **Cold-start rule:** from every checkpoint, with no echo and all non-latched Movers at rest, a solo player must be able to make forward progress. Level documents list this per checkpoint.
+5. **Lantern rule:** in a lantern level, no plain `Checkpoint` after the first `Pedestal`.
+
+Check: for every checkpoint in every level, the checklist document has a line "Reset here, solo, cold start, reach next checkpoint: pass/fail".
+
+---
+
+## 5. Technical contract
+
+### 5.1 Studio settings (set once)
+
+| Where | Setting | Value |
+|---|---|---|
+| Game Settings -> Avatar | Avatar type | R15 only |
+| Avatar Settings window (File menu or Avatar tab) -> General | Preset | Consistent Gameplay ("sets all avatars to the same height with the same box collider", Roblox docs read 14 Nov 2026). Decision Q15; check V33 |
+| Game Settings -> Places | Max players | 2 |
+| Game Settings -> Security | Enable Studio Access to API Services | On (for saving in Studio tests) |
+| Game Settings -> Monetization | Private servers | On, price Free |
+| Workspace | StreamingEnabled | false |
+| Workspace | Gravity | 196.2 |
+| StarterPlayer | CharacterUseJumpPower / CharacterJumpPower / CharacterWalkSpeed | true / 50 / 16 |
+| StarterPlayer | AutoJumpEnabled | false (phones must not jump by themselves; a jump flips the world in Level 4. Verify V25) |
+| Lighting, Atmosphere, Bloom, ColorCorrection, MaterialService | fixed properties | the "Set once" table in `design/art-audio.md` 3.1 |
+| Players | RespawnTime | 1 |
+| Collision groups | `Characters` | does not collide with `Characters` |
+
+### 5.2 Studio Explorer tree
+
+```
+Workspace
+  Levels (Folder)
+    Level1 (Folder)  attributes: LevelIndex=1, Title="First Light", KillY=-50
+    Level2 (Folder)  ... Level5 (Folder)
+  Echoes (Folder)            -- server puts the echo here
+  Boards (Folder)            -- SoloBoard and DuoBoard parts with a SurfaceGui each
+  SpawnLocation              -- at Level1 Checkpoint Order 0, Neutral = true
+Lighting
+  Atmosphere, Bloom (BloomEffect), ColorCorrection (ColorCorrectionEffect)
+ReplicatedStorage
+  Shared (ModuleScript)
+  Remotes (Folder)
+    RequestSwitch, SwitchDenied, Callout, RequestReset, RequestLevel,
+    RequestHint, Equip, Mischief, Notify   (all RemoteEvent)
+  Skies (Folder): DaySky (Sky), NightSky (Sky)
+  Cosmetics (Folder): trail and flash templates, named by cosmetic id
+ServerScriptService
+  GameServer (Script)
+  Data (ModuleScript)
+  Shop (ModuleScript)
+SoundService
+  MusicDay, MusicNight, SfxSwitchDay, SfxSwitchNight, SfxDenied,
+  SfxTick, SfxCheckpoint, SfxPlate, SfxCallout, SfxShard, SfxLevelDone (Sound)
+StarterPlayer
+  StarterPlayerScripts
+    WorldClient (LocalScript)
+StarterGui
+  HUD (ScreenGui, ResetOnSpawn=false, IgnoreGuiInset=true)
+    HUDClient (LocalScript)
+    Flash (Frame), Fade (Frame), Denied (TextLabel), Toast (TextLabel),
+    Timer (TextLabel), WorldBadge (ImageLabel), ControlNote (TextLabel),
+    CalloutSwitch (TextButton), CalloutWait (TextButton), CalloutBanner (TextLabel),
+    ResetButton (TextButton), HintButton (TextButton), MenuButton (TextButton),
+    HintNow (BindableEvent: HUDClient fires it, WorldClient listens and calls showHint),
+    Menu (Frame): TabLevels, TabShop, TabWardrobe (TextButtons),
+                  Levels (Frame with Level1..Level5 TextButtons), SkipButton,
+                  Shop (Frame with one TextButton per pass, named by pass key),
+                  Wardrobe (Frame with Flash, Outline, Trail, Lantern rows), CloseButton
+    Finish (Frame): TimeLabel, RankLabel, AgainButton
+```
+
+### 5.3 Scripts (6)
+
+| # | Disk path | Explorer location | Type | Runs on |
+|---|---|---|---|---|
+| 1 | `src/shared/Shared.luau` | ReplicatedStorage.Shared | ModuleScript | both |
+| 2 | `src/server/GameServer.server.luau` | ServerScriptService.GameServer | Script | server |
+| 3 | `src/server/Data.luau` | ServerScriptService.Data | ModuleScript | server |
+| 4 | `src/server/Shop.luau` | ServerScriptService.Shop | ModuleScript | server |
+| 5 | `src/client/WorldClient.client.luau` | StarterPlayer.StarterPlayerScripts.WorldClient | LocalScript | client |
+| 6 | `src/client/HUDClient.client.luau` | StarterGui.HUD.HUDClient | LocalScript | client |
+
+To install: create the object in Studio at the Explorer location with the exact name and type, open it, select all, paste the file's contents.
+
+#### 1. Shared (ModuleScript)
+
+| Function | Input -> output example |
+|---|---|
+| `Shared.C` (table) | `Shared.C.SwitchCooldown` -> `0.5`; `Shared.C.Products.SkipLevel` -> product id number |
+| `Shared.partWorld(inst: Instance): "Day" \| "Night" \| "Both"` | part tagged `DayOnly` -> `"Day"`; untagged part in Model tagged `NightOnly` -> `"Night"`; untagged part in untagged folder -> `"Both"`. Stops looking at `Workspace.Levels`. |
+| `Shared.visibleIn(inst: Instance, world: string): boolean` | (`DayOnly` part, `"Night"`) -> `false`; (`DayOnly` part, `"Day"`) -> `true`; (untagged, `"Night"`) -> `true` |
+| `Shared.other(world: string): string` | `"Day"` -> `"Night"`; `"Night"` -> `"Day"` |
+| `Shared.rememberPart(part: BasePart)` | stores `part.CanCollide` the first time it is called for that part; later calls do nothing |
+| `Shared.isSolid(part: BasePart): boolean` | remembered value if any, else `part.CanCollide` |
+| `Shared.wouldBlock(rootCFrame: CFrame, world: string): boolean` | root at (0,3,0), a `NightOnly` CanCollide part 4×10×4 at (0,3,0): (cf, `"Night"`) -> `true`, (cf, `"Day"`) -> `false`. Nothing nearby -> `false`. Uses `workspace:GetPartBoundsInBox` with `BlockBoxSize`, including only descendants of `Workspace.Levels`, then keeps parts where `visibleIn(part, world) and isSolid(part)`. |
+| `Shared.flipPhase(t: number): string` | `0` -> `"Day"`; `5.99` -> `"Day"`; `6.1` -> `"Night"`; `12` -> `"Day"` |
+| `Shared.secondsToFlip(t: number): number` | `5.5` -> `0.5`; `6` -> `6` |
+| `Shared.formatTime(ms: number): string` | `83456` -> `"1:23.45"`; `5000` -> `"0:05.00"`; `3725999` -> `"62:05.99"` |
+| `Shared.shardCosmetics(count: number): {string}` | `0` -> `{}`; `2` -> `{"OutlineRose"}`; `4` -> `{"OutlineRose","FlashStarburst"}`; `5` -> adds `"LanternMoonglass"` |
+| `Shared.Hints` (table) | hint text copied word for word from section 9 of each level document: `Shared.Hints[level][order]` is either one string (both modes) or `{Solo = "...", Duo = "..."}`. A row that covers several Orders (for example "7, 8") is entered once per Order |
+| `Shared.hintText(level: number, order: number, mode: string): string` | `(1, 0, "Solo")` -> `"Press E. Night jumps go higher. Climb the big stone step."`; `(4, 1, "Duo")` -> `"Pick different lanes. Jump, then press E at take-off."`; `(4, 1, "Solo")` -> `"Jump toward the lamp whose colour is NOT the stone you stand on."`; no entry (for example `(1, 9, "Solo")`) -> `"Look closely at the other world."` |
+| `Shared.selfTest()` | runs `assert` on every example above for the pure functions (all except `wouldBlock`); GameServer calls it at start. Prints `"[Shared] self-test ok"`. |
+
+#### 2. GameServer (Script)
+
+| Function | Input -> output example |
+|---|---|
+| `setWorld(player, world: string)` | (A, `"Night"`) -> `A:GetAttribute("World") == "Night"`; same world again -> no change |
+| `trySwitch(player, cause: "Key"\|"Jump", groundCF: CFrame?, groundWorld: string?): (boolean, string?)` | solo, Day, not holding, cooldown passed -> `(true)`, world Night, echo made; holding lantern with cause `"Key"` -> `(false, "Lantern")`; 0.2 s after last switch with cause `"Key"` -> `(false, "Cooldown")`; in AutoFlip zone -> `(false, "Auto")`; in NoSwitch zone -> `(false, "NoSwitch")`; paired Linked -> calls `linkedSwap` |
+| `linkedSwap(a, b): (boolean, string?)` | both clear -> `(true)`, both worlds flipped; `wouldBlock` true for b -> `(false, "Blocked")`, both get `SwitchDenied` |
+| `makeEcho(player, cf: CFrame, world: string): Model` | returns model in `Workspace.Echoes` with attributes `World=world`, `OwnerUserId=player.UserId` |
+| `clearEcho()` | removes the echo if any; no echo -> does nothing |
+| `updateMode()` | 1 player -> `Mode="Solo"`; 2 -> `"Duo"` and `clearEcho()` |
+| `zoneModeAt(pos: Vector3): string?` | inside a `Zone` with `SwitchMode="Linked"` -> `"Linked"`; outside all zones -> `nil` |
+| `tickZones()` (5 per second) | sets each player's `SwitchMode` attribute to `"Normal"`, `"Linked"`, `"JumpFlip"`, `"AutoFlip"` or `"NoSwitch"`; handles pairing and auto-flip retries |
+| `tickAutoFlip()` (every Heartbeat) | when `Shared.flipPhase(now)` changes -> every player in an AutoFlip zone set to the phase world unless blocked |
+| `isOnPlate(rootPos: Vector3, plate: BasePart): boolean` | root at plate centre + (0, 3, 0) -> `true`; + (0, 7, 0) -> `false`; 0.5 studs outside the plate's edge -> `true` (`PlateMargin`); 4 studs outside the plate's edge -> `false` |
+| `platePressed(plate): boolean` | a player whose world sees the plate, or the echo in a matching world, is on it -> `true` |
+| `signalOn(name: string): boolean` | both plates with `Signal="L1_Exit"` pressed -> `true`; one pressed -> `false`; once on and any Mover with that Signal has `Latch=true` -> stays `true` until `resetLevel` |
+| `tickPlates()` (10 per second) | updates each plate's attribute `Pressed` and Material (Neon when pressed, original when not), then moves Movers |
+| `setMover(mover, on: boolean)` | on -> tweens pivot to start + `MoveOffset`, rotated `TurnDegrees` about the Y axis through the mover's own pivot (a Part's centre, a Model's PrimaryPart), over `MoveTime`; off -> back to start. Only the CFrame changes, never Transparency or CanCollide, so a world-tagged mover stays hidden for players in the other world |
+| `startSweepers(levelFolder)` | each `Sweeper` model rotates about the vertical (Y) axis through its PrimaryPart: angle = (`SweepDegrees`/2) × sin(2π × t / `SweepTime`), t = server time, so sweepers with the same `SweepTime` swing in step |
+| `onHazard(hit: BasePart, hazard: BasePart)` | player in a world that sees the hazard, not within debounce -> `respawn(player)`; `hit` not part of a player character (a Mover, the lantern, an echo) -> nothing; otherwise nothing |
+| `respawn(player)` | moves to checkpoint + (0, 3, 0), velocity zero, `setWorld(StartWorld)`, fires `Notify("Respawn")`, lantern rule, echo rule |
+| `onCheckpoint(player, cp)` | `Order` 3 when current is 2 -> current 3, `Notify("Checkpoint", {order=3})`; `Order` 1 when current is 3 -> nothing; part tagged `Pedestal` -> ignored here |
+| `takeLantern(player, pedestal)` / `placeLantern(player, pedestal)` | take when lantern on that pedestal and player not holding -> welded to RightHand, `HoldingLantern=true`; place by holder on `LastPedestal` or an empty pedestal with a higher Order -> lantern on top, `LastPedestal` = it, every player's checkpoint raised to its Order; place on a lower-Order pedestal -> refused, nothing changes |
+| `resetLantern()` | lantern moved to `LastPedestal`, `HoldingLantern=false` on everyone |
+| `onExit(player, exit)` | exit is in the level being played, world matches and (not `NeedsLantern` or player holds lantern) -> `completeLevel()`; world matches, `NeedsLantern`, no lantern -> toast "Bring the lantern" (at most one per 3 s per player); world does not match, or the exit belongs to another level -> nothing |
+| `completeLevel()` | runs once per level however many times the exit is touched: `Notify("LevelComplete", {level})` to all, `Data.unlockLevel` for all, `Notify("Respawn")` (the fade) to all at 2.2 s, `goToLevel(level + 1, "Exit")` at 2.5 s; on Level 5 -> `finishRun()` |
+| `goToLevel(n: number, reason: "Start"\|"Exit"\|"Select"\|"Skip"): boolean` | sets `Level=n` and `LevelStart`, `resetLevel(n)`, everyone to Order 0 in its `StartWorld`, echo cleared, free hints restored (`FreeHints=1`), returns `true`; `"Start"` or `"Select"` with n=1 starts the run (`RunStart` = now, `RunRanked=true`); any other reason except `"Exit"` -> `RunRanked=false`; no folder with `LevelIndex=n` -> warning, nothing changes, `false` |
+| `resetLevel(n)` | all Movers to start, latches off, lantern on the lowest-Order pedestal, `LastPedestal` = that pedestal |
+| `finishRun()` | ms = now − `RunStart`; if `RunRanked` -> `Data.submitTime`; every player `setWorld(player, "Day")`; `Notify("RunFinished", {ms, ranked, mode})` |
+| `onShard(player, shard)` | world matches, not already owned -> `Data.addShard`, player attribute `Shards` updated, `Notify("Shard")` |
+| `refreshBoards()` (every 60 s) | writes the top 10 of each board into the SurfaceGuis in `Workspace.Boards` |
+| `skipLevel(player): boolean` | (called by Shop) Levels 1–4 -> `RunRanked=false`, toast "Moving to Level N" to all, after 3 s `goToLevel(n+1, "Skip")`, `true`; Level 5 -> `finishRun()` shown as "Skipped", `true` |
+| `grantHint(player)` | sets the player's hint end time to now + 10 s and `Notify(player, "Hint", {seconds=10, text=Shared.hintText(Level, CheckpointOrder, Mode)})`. Example: Level 1, Order 2, solo -> text "Jump from the last petal and press E in the air." |
+
+#### 3. Data (ModuleScript)
+
+| Function | Input -> output example |
+|---|---|
+| `Data.load(player): table` | new player -> default shape (5.7); DataStore error -> default shape with `_failed=true`, which is never saved (so a failed load cannot wipe progress) |
+| `Data.get(player): table` | after load -> the same table |
+| `Data.save(player): boolean` | `_failed` -> `false` and skips; otherwise `true` on success |
+| `Data.unlockLevel(player, n)` | `levelReached` 2, n=3 -> 3; n=1 -> stays 2 |
+| `Data.addShard(player, id: string): boolean` | `"L2"` new -> `true`; again -> `false` |
+| `Data.submitTime(kind: "Solo"\|"Duo", key: string, ms: number): boolean` | best 90000, new 85000 -> `true`, stored 85000; new 95000 -> `false` |
+| `Data.top(kind, n): {{key: string, ms: number}}` | ascending by ms, at most n |
+| `Data.release(player)` | saves and forgets the player |
+
+Stores: DataStore `PlayerData_v1` key `"u_" .. userId`; OrderedDataStores `SoloTimes_v1` (key `tostring(userId)`) and `DuoTimes_v1` (key `smallerId .. "_" .. largerId`), values whole milliseconds. Saves on leave, every 120 s, and in `game:BindToClose`.
+
+#### 4. Shop (ModuleScript)
+
+| Function | Input -> output example |
+|---|---|
+| `Shop.init(handlers: {skipLevel: (Player) -> boolean, grantHint: (Player) -> ()})` | sets `MarketplaceService.ProcessReceipt` |
+| `processReceipt(info): Enum.ProductPurchaseDecision` | Skip product, buyer in game, `skipLevel` returns true -> `PurchaseGranted`; buyer not in the server -> `NotProcessedYet` |
+| `Shop.owns(player, passKey: string): boolean` | cached on join with `UserOwnsGamePassAsync`, updated by `PromptGamePassPurchaseFinished`; `"Trails"` owned -> `true` |
+| `Shop.canEquip(player, slot, id): boolean` | `("Trail","TrailSunribbon")` without pass -> `false`; `("Outline","OutlineRose")` with 2 shards -> `true`; any `"Default"` -> `true` |
+
+#### 5. WorldClient (LocalScript)
+
+| Function | Input -> output example |
+|---|---|
+| `applyWorld(world: string, animate: boolean)` | `"Night"` -> Day-only parts hidden, Night-only shown, `workspace.Gravity=98.1`, lighting tweened, music crossfaded, outlines refreshed; same world again -> nothing |
+| `setVisible(inst, on: boolean)` | (`DayOnly` bridge, false) -> Transparency 1, CanCollide false, CanTouch false, CanQuery unchanged (2.1), its decals, lights, guis and prompts off; (bridge, true) -> original values back |
+| `requestSwitch(cause: "Key"\|"Jump")` | cause `"Jump"` is sent once per take-off (the Humanoid entering Jumping while `SwitchMode="JumpFlip"`); allowed locally -> `applyWorld` at once, fires `RequestSwitch`; `HoldingLantern` and cause `"Key"` -> `showDenied("Holding the lantern")`, no request; `SwitchMode="AutoFlip"` -> `showDenied("The clock decides")`; `"JumpFlip"` and cause `"Key"` -> `showDenied("Jump to switch")`; blocked -> `showDenied("Can't switch here")` |
+| `onWorldAttr()` | server sets `World` -> `applyWorld(World, true)` (no-op if already applied) |
+| `onDenied(reason, world)` | `applyWorld(world, false)` then `showDenied` |
+| `trackGround()` (every frame) | FloorMaterial not Air -> `lastGroundCFrame`, `lastGroundWorld` updated |
+| `refreshOutlines()` | each other player: other world -> LocalTransparencyModifier 0.75 + Highlight; same world -> 0 and no Highlight |
+| `playSwitchFx(world)` / `showDenied(text)` | flash, chime, camera pulse / red flash, thunk, text for 1 s |
+| `showHint(seconds)` | other-world parts at Transparency 0.7, not solid, for `seconds`, then back |
+| `spinClocks()` (every frame) | each `FlipClock` model (hand and counterweight only; the dial is a separate untagged model) is turned with `PivotTo` about its PrimaryPart's own Z axis (the dial's normal), from its built pose, by angle `(t % 12) / 12 × 360°` clockwise as seen from the dial's front, t = `workspace:GetServerTimeNow()`. t = 3 -> 90° (hand pointing right); t = 6 -> 180°. While `Shared.secondsToFlip(t) <= 1` the hand parts are Neon, otherwise their built material. When `secondsToFlip` crosses 1.0 and the local player's `SwitchMode` is `"AutoFlip"`, plays `SfxTick` once. Verify the turning direction, V27 |
+| `playSunrise()` | on `Notify("RunFinished")`: sets `Lighting.ClockTime` to 5.5 and tweens it to 14.5 over 4 s, so the built-in sun rises (the server has already set everyone to Day) |
+| music start | on the first spawn, the active track's volume rises 0 -> 0.5 over 1.5 s |
+
+#### 6. HUDClient (LocalScript)
+
+| Function | Input -> output example |
+|---|---|
+| `onNotify(kind, data)` | `"Toast",{text="Hi"}` -> Toast shows "Hi" for 3 s; `"Respawn"` -> fade; `"LevelComplete"` -> banner; `"RunFinished",{ms=83456,ranked=true}` -> Finish shows "1:23.45" and "Ranked"; `"Hint",{seconds=10,text="Jump from the last petal..."}` -> calls WorldClient through a BindableEvent `HUD.HintNow` with `seconds`, and Toast shows `text` for `seconds` |
+| `updateTimer()` | `RunStart` attribute 100, server time 183.456 -> "1:23.45" |
+| `callout(kind)` | fires `Callout` unless within 1.5 s |
+| `openMenu()` | shows Levels (buttons above `levelReached` greyed), Shop, Wardrobe; SkipButton visible only if `LevelStart` was more than 180 s ago |
+| `onHintButton()` | fires `RequestHint` (server decides free or prompts purchase). Button text from the player's `FreeHints`: 1 -> "Hint"; 0 -> "Hint R$10" |
+| `introFade()` | on the first spawn: `Fade` from opaque to clear over 1.5 s, then `Toast` "Dusk & Dawn" for 3 s |
+| `showControlNote()` | for 20 s after each `LevelStart`, `ControlNote` shows, by last input type: keyboard `"E: switch worlds   F: lantern"`; gamepad `"Y = E: switch worlds   X = F: lantern"`; touch `"Switch button = E   Tap a pedestal = F"`. NPC and hint text say "E" and "F" everywhere |
+| `onSwitchMode()` | player attribute `SwitchMode` changes to `"JumpFlip"` -> toast "Jump to switch"; `"Linked"` -> toast "Linked! Either of you swaps both"; `"AutoFlip"` -> toast "The clock decides"; `"Normal"` -> nothing |
+| keys | Menu `M` / `DPadUp`; Hint `H` / `DPadDown`; Reset `Backspace` / `ButtonR1` (verify V12) |
+
+### 5.4 RemoteEvents (ReplicatedStorage.Remotes)
+
+| Name | Direction | Payload | Server validation |
+|---|---|---|---|
+| `RequestSwitch` | client -> server | `cause: "Key"\|"Jump", groundCF: CFrame?, groundWorld: "Day"\|"Night"?` | types checked; cooldown; lantern; zone mode; groundCF within 40 studs |
+| `SwitchDenied` | server -> client | `reason: "Cooldown"\|"Lantern"\|"Auto"\|"NoSwitch"\|"Blocked"\|"JumpOnly", world: string` | |
+| `Callout` | both | client -> server: `kind: "Switch"\|"Wait"`; server -> all: `userId: number, kind` | 1.5 s cooldown; kind must be one of the two |
+| `RequestReset` | client -> server | none | 2 s cooldown |
+| `RequestLevel` | client -> server | `levelIndex: number` | integer 1..5 and <= highest `levelReached` present |
+| `RequestHint` | client -> server | none | that player's hint still showing -> ignored (no free use, no purchase window); free hint left -> `FreeHints=0`, `grantHint`; else `PromptProductPurchase(Hint)` |
+| `Equip` | client -> server | `slot: "Flash"\|"Outline"\|"Trail"\|"Lantern", id: string` | `Shop.canEquip` |
+| `Mischief` | client -> server | `id: string, option: string?` | handled by `GameServer.doMischief(player, id, option): (boolean, string?)`. Examples: friends, 2 tokens, `"RainCloud"` -> `(true)`, tokens 1, `Notify("Prank", ...)` to all; 5 s after a prank -> `(false, "Cooldown")`; partner's pranks off, or not friends and partner has not allowed anyone -> `(false, "Off")`; solo with a prank id -> `(false, "NoPartner")`; 0 tokens -> `(false, "NoTokens")`; unknown id or a `BackSign` option outside the 6 texts -> `(false, "Bad")`. Tokens are only spent on `(true)` |
+| `Notify` | server -> client | `kind: string, data: table` | kinds: `Prank {targetUserId, fromUserId, id, option, seconds}` (clients draw the effect; `BigHead` and `OutfitSwap` are applied by the server), `Toast {text}`, `Hint {seconds, text}`, `Respawn {}`, `Checkpoint {order}`, `LevelComplete {level}`, `RunFinished {ms, ranked, mode}`, `Shard {id}` |
+
+Skip is bought by the client calling `MarketplaceService:PromptProductPurchase(player, C.Products.SkipLevel)` directly from the menu; the grant happens only in `ProcessReceipt`.
+
+Server-set attributes clients read:
+- Player: `World` (`"Day"`/`"Night"`), `SwitchMode` (`"Normal"`/`"Linked"`/`"JumpFlip"`/`"AutoFlip"`/`"NoSwitch"`), `HoldingLantern` (bool), `CheckpointOrder` (number), `FreeHints` (0 or 1, set to 1 by `goToLevel` and on join), `Shards` (text like `"L1,L3"`), `LevelReached` (number), `EqFlash`, `EqOutline`, `EqTrail`, `EqLantern` (text).
+- ReplicatedStorage: `Mode` (`"Solo"`/`"Duo"`), `Level` (1–5), `LevelStart` (server time), `RunStart` (server time), `RunRanked` (bool).
+
+### 5.5 Builder vocabulary: tags
+
+| Tag | Put it on | Meaning | Example |
+|---|---|---|---|
+| `DayOnly` | Part or Model | exists only in Day | sunflower petal platform |
+| `NightOnly` | Part or Model | exists only in Night | broken-bridge plank only at Night |
+| `Plate` | Part (6×1×6) | pressed while a body in a matching world stands on it | sundial plate, `Signal="L2_Bridge"` |
+| `Mover` | Part or Model (anchored) | moves to an offset while its Signal is on. May also carry `DayOnly` or `NightOnly` (a bridge that exists in one world) | gate, `MoveOffset=(0,-12,0)` |
+| `Sweeper` | Model with PrimaryPart | swings back and forth around its PrimaryPart. Other tags (`Hazard`, `DayOnly`) may go on a part inside it; a part's own tag counts first (2.1) | stone sentry beam |
+| `Hazard` | Part | sends the player to their checkpoint | thorn pit (`NightOnly`), light beam (`DayOnly`) |
+| `Checkpoint` | Part (8×1×8) | saves position | Order 2 pad |
+| `Pedestal` | Part (4×4×4), never world-tagged | lantern hand-off point and lantern-level checkpoint | Order 4 pedestal |
+| `Lantern` | Model, one per lantern level | the lantern | Level 3 lantern |
+| `Exit` | Part | ends the level when touched | glowing doorway |
+| `StarShard` | Part or Model | hidden collectible | behind a tricky switch |
+| `Zone` | invisible Part, CanCollide false, Transparency 1 | sets switching rules inside its box | Level 4 seesaw area |
+| `FlipClock` | Model with PrimaryPart (the hand pivot) | spun by the client to show the auto-flip phase | Level 5 giant clock |
+
+Untagged parts are plain scenery in Both worlds. A beginner builds a level using only these tags and the attributes below. NPCs and signs are scenery too: a Model (tagged `DayOnly`, `NightOnly` or untagged) holding a BillboardGui (`MaxDistance` 20) or SurfaceGui with fixed text and no script; every part `CanCollide = false`. Decor and marker lamps are `CanCollide = false` and `CanQuery = false`, so they never block a switch.
+
+### 5.6 Builder vocabulary: attributes
+
+| Attribute | On | Type | Allowed values / default | Example |
+|---|---|---|---|---|
+| `LevelIndex` | Level folder | number | 1–5, required | `3` |
+| `Title` | Level folder | string | required | `"The Relay"` |
+| `KillY` | Level folder | number | required, 40 below the lowest part top (3.4) | `-50` |
+| `Signal` | Plate, Mover | string | required; unique per puzzle, prefix with level, `L<n>_<Name>` | `"L1_Exit"` |
+| `MoveOffset` | Mover | Vector3 | world studs, default (0,0,0) | `0, -12, 0` |
+| `TurnDegrees` | Mover | number | about the Y axis, default 0 | `90` |
+| `MoveTime` | Mover | number | seconds, default 1 | `1.5` |
+| `Latch` | Mover | boolean | default false; once on, stays on until the level resets; only for opening paths | `true` |
+| `SweepDegrees` | Sweeper | number | total arc, default 90 | `120` |
+| `SweepTime` | Sweeper | number | seconds per full back-and-forth, default 4 | `6` |
+| `Order` | Checkpoint, Pedestal | number | integer, unique in level, 0 = level start | `2` |
+| `StartWorld` | Checkpoint, Pedestal | string | `"Day"` or `"Night"`, default `"Day"` | `"Night"` |
+| `NeedsLantern` | Exit | boolean | default false | `true` |
+| `ShardId` | StarShard | string | `"L1"`..`"L5"` | `"L2"` |
+| `SwitchMode` | Zone | string | `"Linked"`, `"AutoFlip"`, `"NoSwitch"` | `"Linked"` |
+
+Builder errors the server prints at start (and then ignores the part): a `Plate` or `Mover` without `Signal`; a `Signal` used by Movers but no Plate (or the reverse); two Checkpoints with the same `Order` in a level; a world-tagged `Pedestal`; a level folder missing `KillY`. Check: a deliberately broken test part produces exactly one such warning.
+
+### 5.7 Saved player data (DataStore `PlayerData_v1`)
+
+```
+{
+  v = 1,                                -- data version
+  levelReached = 1,                     -- highest level unlocked, 1..5
+  shards = { L1 = true, L3 = true },    -- only collected ids are present
+  bestSoloMs = 0,                       -- 0 means none yet
+  bestDuoMs = 0,
+  equipped = { Flash = "Default", Outline = "Default", Trail = "None", Lantern = "Default" },
+  tokens = 3,                           -- Mischief Tokens (2.13); a new player starts with 3
+  tipTotal = 0,                         -- Robux tipped in total, for the Lamplighters board
+  pranksOn = true,                      -- the "Pranks" switch
+  pranksFromAnyone = false,             -- false: only Roblox friends can prank you
+  purchases = {},                       -- last 50 PurchaseIds already granted, so a token or tip is never granted twice
+}
+```
+
+Not saved on purpose: free hints (one per level per visit), the current checkpoint, the current level, cosmetics unlocked by shards (computed by `Shared.shardCosmetics` from the shard count), game passes (Roblox remembers ownership).
+
+Check: join, collect shard L1, leave, rejoin -> `Shards` attribute is `"L1"` and the L1 shard is invisible to you.
+
+### 5.8 Run timer and leaderboards
+
+- A run starts when the team goes to Level 1 by `"Start"` (new server) or Level Select Level 1. `RunStart` = server time, `RunRanked = true`, run mode = current `Mode`.
+- `RunRanked` becomes false if: a Skip is bought, Level Select picks a level other than 1, or `Mode` changes during the run.
+- The run ends at the Level 5 exit. Ranked solo times go to `SoloTimes_v1`, ranked duo times to `DuoTimes_v1`. Unranked runs still show the time with the label "Unranked".
+
+Check: a run with a Skip shows "Unranked" and does not change `Data.top("Solo", 10)`.
+
+### 5.9 Products (ids in `Shared.C.Products` and `Shared.C.Passes`, filled in after creating them on the Creator Dashboard)
+
+| Key | Kind | Price (Robux) | Effect |
+|---|---|---|---|
+| `SkipLevel` | developer product | 35 | team goes to the next level; run unranked |
+| `Hint` | developer product | 10 | 10 s view of the other world; first hint per level free |
+| `FlashPack` | game pass | 99 | extra switch flash styles |
+| `OutlineTints` | game pass | 50 | inner tint colour inside your Highlight (FillTransparency 0.8). The outline itself stays gold/blue because it tells players which world you are in |
+| `Trails` | game pass | 79 | movement trails |
+| `LanternSkins` | game pass | 129 | look of the lantern while you hold it |
+| Shard rewards | free | 2 shards: `OutlineRose`; 4: `FlashStarburst`; 5: `LanternMoonglass` | |
+| `Tokens5` / `Tokens15` / `Tokens40` | developer products | 25 / 59 / 129 | 5, 15 or 40 Mischief Tokens, spent on pranks and party effects (2.13) |
+| `Tip10` / `Tip50` / `Tip100` | developer products | 10 / 50 / 100 | "Light a lamp for the maker": fireworks, a thank-you toast, and your name on the Lamplighters board (top 10 by total, `Workspace.Boards.Lamplighters`, OrderedDataStore `Tips_v1`). Gives nothing else |
+| `SwitchSounds` | game pass | 79 | your switch chime becomes Meow, Boing, Quack or Honk, and your partner hears it at half volume. A partner with "Pranks" off hears the normal chime |
+| `CalloutPack` | game pass | 59 | 6 more callouts on the callout buttons: "Oops!", "My bad!", "Nice!", "Follow me!", "Hurry!", "LOL" |
+| `EchoSkins` | game pass | 99 | look of your solo echo: Gold Statue, Hologram, Bedsheet Ghost, Crowned |
+| `Companion` | game pass | 149 | a Sun Sprite or Moon Moth that follows you and changes colour when you switch; your partner sees it. `CanCollide`, `CanTouch` and `CanQuery` false |
+
+Everything in the rows added for 2.13 is built in milestone M13. Token and tip receipts record their PurchaseId in `purchases` (5.7) before granting.
+
+No purchase prompt ever opens unless the player pressed a button for it that showed the price. That is the only way a purchase window opens mid-level (for example the second `HintButton` press, labelled "Hint R$10"); nothing opens one by itself. The menu Skip button only appears after 180 s in a level.
+
+---
+
+## 6. Level design template
+
+Every level document uses exactly these headings, in this order:
+
+```
+# Level N: <Title>
+## 1. Summary
+   One sentence: the new idea. Location. Target time solo / duo (minutes).
+## 2. Teaches
+   Bullet list of skills, each with the beat number where it is taught.
+## 3. Layout
+   Top-down sketch in text (ASCII), with the level origin, compass, and every beat numbered.
+## 4. Parts list
+   Table: Name | Tags | Attributes | Size | Position (relative to level origin) | World | Notes.
+## 5. Signals
+   Table: Signal | Plates (with world) | Movers (with world, MoveOffset/TurnDegrees, Latch) | What it opens.
+## 6. Beats
+   One sub-heading per beat: "### Beat k: <name>", each with
+   - Goal
+   - Solo solution (step list, says where the echo stands)
+   - Duo solution (step list, who is in which world)
+   - Numbers used (gaps, heights) checked against PLAN.md section 3.1
+   - Reset path (which checkpoint, what is reset, cold-start possible: yes)
+   - Check (a test that can fail)
+## 7. Checkpoints
+   Table: Order | StartWorld | Position | Cold-start solo possible (yes) | Next checkpoint reachable.
+## 8. Star Shard
+   Location, the tricky switch needed, world, why it is optional.
+## 9. NPC hints
+   Table: Who (Sunfolk / Moonfolk) | World | Position | Text (max 80 characters).
+## 10. Art and audio notes
+   Mood, landmark, colours from the PLAN.md palette only, special sounds.
+## 11. Edge cases
+   Level-specific situations -> results (joins, leaves, lantern, echo).
+## 12. Done checks
+   Numbered list of checks that can fail, including one full solo run and one full duo run.
+```
+
+Rules every level document must follow:
+- Gaps and heights use only the safe and impossible numbers in section 3.1.
+- Every puzzle has a solo solution with the echo. Level 4 uses jump-flip for solo.
+- In lantern levels, any plate the echo must hold for the holder sits in the world the holder is leaving, and the holder must be able to walk from it back to the pedestal over Both floor, then continue in the other world (because the holder must place the lantern to switch). Example: Level 3, `PlateNight_1` (Night) to P4 over `Floor_I4`, continue in Day.
+- Every gate, door or wall that a jump must not get around extends far enough that the way around is 20 studs or longer (the Night impossible gap), because a player can steer in the air.
+- Hint text for section 9 is keyed by checkpoint Order (and by `Mode` if it differs); it goes into `Shared.Hints` (5.3).
+- Signals are prefixed `L<n>_`.
+
+---
+
+## 7. Build milestones (smallest playable first)
+
+Test with Studio's Play button for solo, and Test -> Clients and Servers -> 2 players for duo.
+
+**M1. One key, two tagged parts, one gap.** Files: `src/shared/Shared.luau` (`C`, `partWorld`, `visibleIn`, `other`, `selfTest`), `src/client/WorldClient.client.luau` (`applyWorld`, `setVisible`, E key only, gravity). Place: a start platform, a 10-stud gap, a landing platform; one `DayOnly` part and one `NightOnly` part; the jump ruler from 3.1. No server script yet. The place is built by pasting `src/tools/BuildM1Course.luau` into Studio's Command Bar (it makes `Workspace.Levels.M1Test` and applies the 3.1 jump settings; it is a tool, not one of the 6 game scripts). In Studio, `WorldClient` prints every jump to the Output window as `[Jump] Day -> Night  height H  air T s  distance D  landed +Y`. Those lines read low (3.1, known gaps), so the M1 ruler was measured with Command Bar commands instead. DONE 14 Nov 2026.
+Check: in Day the `NightOnly` part is invisible and walk-through; press E and it becomes solid while the `DayOnly` one disappears; the 10-stud gap fails in Day and succeeds in Night; ruler measurements written into section 3.1.
+
+**M2. Server authority, blocking, cooldown, feel.** Files: `GameServer.server.luau` (`setWorld`, `trySwitch`), `Shared.luau` (`rememberPart`, `isSolid`, `wouldBlock`), `WorldClient` (`requestSwitch`, `onDenied`, `playSwitchFx`, `showDenied`, lighting, music), `HUD` Flash and Denied. Remotes `RequestSwitch`, `SwitchDenied`. Two Command Bar tools, not game scripts: `src/tools/SetupPlace.luau` (named `SetupM2.luau` until M3; edit mode; creates the remotes, skies, lighting objects, sounds and HUD) and `src/tools/M2Check.luau` (during Play; runs the checks below and prints `[M2Check] PASS|FAIL|SKIP` lines). `BuildM1Course.luau` gained `SwitchBlockTest`, the `NightOnly` 8x10x8 block for the 2.3 check. Status 15 Nov 2026: installed in `DuskAndDawn.rbxl` and run in Studio (Play, one player). `M2Check` results: cooldown PASS (4 switches from 10 presses in 2 s; the server printed the same count), blocking PASS (5 refusals from 5 presses, `World` stayed "Day"), switch into Night PASS and into Day PASS (21 values each: lighting preset, gravity, sky, clock, music volumes, camera FieldOfView back to 70, Flash back to transparent), fixed lighting and sky values PASS (15 values), music SKIP (no tracks until Q2). No script errors. `Lighting.Technology` cannot be read or set by a script or the Command Bar; it was read from the saved place file instead (`python -I src/tools/read_rbxl.py DuskAndDawn.rbxl` prints `Lighting.Technology: enum value 3 (ShadowMap)`), so it is correct without having been changed. M2 is DONE except the music check. Not covered, still to do by hand: (1) the Properties window was never looked at, the lighting values were read by script and from the file; (2) every switch in the check came from the Studio-only `TestSwitch` hook, so a real E key press, the gamepad Y button and the touch button are untested; (3) the flash and the two chimes were not seen or heard (the flash is over in 0.3 s; the sounds have no SoundId yet); (4) the 2.12 music check.
+Check: the 2.3 blocking check passes; the 2.2 cooldown check passes; the music check in 2.12 passes; Lighting shows the fixed values from 5.1 and art-audio 3.1 (read them in the Properties window, each matches).
+
+**M3. Checkpoints, hazards, reset, outlines.** Files: `GameServer` (`onHazard`, `respawn`, `onCheckpoint`, KillY), `WorldClient` (`refreshOutlines`), `HUDClient` (Reset, Fade), Remotes `RequestReset`, `Notify`. Also built here: the `Characters` collision group (2.10), `src/client/HUDClient.client.luau` as a new script, and the tool `src/tools/M3Check.luau` (during Play; prints `[M3Check] PASS|FAIL|SKIP` lines; with two players it does the 2.10 outline check first). `SetupPlace.luau` adds `Fade`, `ResetButton` and the two remotes. `BuildM1Course.luau` now makes the test course act as level 1 (`LevelIndex = 1`, `KillY = 60`): the spawn pad is checkpoint Order 0, plus `Checkpoint_1`, `Checkpoint_2` (`StartWorld = "Night"`) and `HazardDay` (`DayOnly` + `Hazard`). When the real Level1 is built (M5) the test course must lose `LevelIndex = 1`.
+How a new character reaches the checkpoint: every player gets a hidden SpawnLocation `Workspace.CheckpointSpawn_<UserId>` that the server moves to their checkpoint, and `Player.RespawnLocation` points at it, so Roblox itself spawns them there (first spawn and the Roblox menu's "Reset Character"). Moving the new character from a script failed twice with a real avatar: Roblox's own spawn placement comes after the avatar has loaded and undid the move. Hazard, KillY and Reset respawns move the existing character (anchored for 0.1 s so the fall speed is dropped).
+Status 15 Nov 2026: installed in `DuskAndDawn.rbxl`. `M3Check` with one player and the owner's real avatar, final scripts: 0 failed. Hazard in Day PASS (1 respawn from one walk-through, back on checkpoint 0, fade to black and back), facing PASS (V23), checkpoints never go back PASS, Night player through a Day hazard 3 times PASS (0 respawns; the 2.4 check), Reset PASS (2 requests in 0.5 s gave 1 respawn, at checkpoint 2 in its StartWorld), KillY PASS (falling speed right after the move 0.0), Reset Character PASS, Reset button and collision group PASS. `M3Check` with two players (Studio server and 2 clients): 0 failed, outlines PASS (4 outline changes from 4 switches, colours and clothes unchanged; by eye the other avatar was see-through with a yellow outline). `M2Check` re-run: 0 failed, music SKIP. A mouse click on the Reset button printed a `[Respawn]` line. M3 is DONE. Not covered: (1) the two-player run and the `M2Check` re-run used the server script from before the hidden-spawn change (the outline code and the switch code did not change after them); so two players with hidden spawns, and where a joining player first appears, are untested; (2) Backspace and gamepad R1 for Reset were not pressed (key presses cannot be sent to Studio by the test agent); (3) the Reset Character respawn has no fade yet (M12); (4) the echo and lantern parts of the respawn rules come with M4 and M6.
+Check: 2.4, 2.6 and 2.10 checks pass in a 2-player test.
+
+**M4. Plates, signals, movers, echo, mode.** Files: `GameServer` (`tickPlates`, `platePressed`, `signalOn`, `setMover`, `makeEcho`, `clearEcho`, `updateMode`), `WorldClient` (`trackGround`). Also: `Shared.C` echo and plate constants, the tool `src/tools/M4Check.luau` (during Play; prints `[M4Check] PASS|FAIL|SKIP` lines; solo and two-player branches), and M4 parts in `BuildM1Course.luau` (lane z = -18: `PlateDay` + `Gate`, `PlateA` + `PlateB` + `LatchDoor`, and `PlateBroken` with no Signal on purpose, so the server prints exactly one builder error).
+Status 15 Nov 2026: WRITTEN, NOT INSTALLED, NOT TESTED. The code passes the structure check (`python -I src/tools/check_luau.py`), which only counts blocks and brackets; nothing has run in Studio. The saved place still holds the M3 scripts. Known shortcuts: the echo keeps the pose the server saw (not a fixed standing pose); V11 (movers pushing or carrying players) is unverified; the 0.52 s timing in the "two switches in one jump" check is tight.
+Check: solo: stand on a Day plate, press E -> echo on plate and gate opens; 2.5 check passes; 2-player: no echo ever appears.
+
+**M5. Level 1 greybox, exit, level flow.** Files: `GameServer` (`onExit`, `completeLevel`, `goToLevel`, `resetLevel`), `HUDClient` (`onNotify`, Toast), build `Workspace.Levels.Level1` from `design/levels/level-1-first-light.md`. Also built here: `GameServer` reads every level folder once at start (`readLevel`: KillY, checkpoints, signals, per level, so two levels may use the same Signal name) and `goToLevel` picks the one being played; `Shared.C.LevelCompleteDelay` and `ToastSeconds`; `SetupPlace.luau` adds `HUD.Toast`; the tool `src/tools/BuildLevel1.luau` (edit mode; builds the 44 parts of the level document's section 4, puts `Workspace.SpawnLocation` on `CP0_Pad`, switches other spawns off, removes `Workspace.Baseplate`, and builds a stand-in `Level2` (a floor and `CP0_Pad` at X = 600, attribute `StandIn = true`) when no real Level 2 exists); the tool `src/tools/M5Check.luau` (during Play; prints `[M5Check] PASS|FAIL|SKIP` lines). The "level complete" banner is the Toast, showing "Level N complete!" for 2.5 s; a new checkpoint shows the toast "Checkpoint".
+The test course is now level 0 (`LevelIndex = 0`), 600 studs north of the levels (origin (0, 100, -600)), and its spawn pad is switched off as a spawn. In Studio only, `GameServer` creates the remote `Remotes.TestGoToLevel` (`FireServer(n)` -> `goToLevel(n, "Select")`); `M2Check`, `M3Check` and `M4Check` use it to move to level 0 before they start.
+Status 15 Nov 2026: WRITTEN, NOT INSTALLED, NOT TESTED (structure check only, as M4). Order for the Studio session: `SetupPlace`, `BuildM1Course`, `BuildLevel1`, install the four scripts, then `M4Check`, `M5Check`, re-runs of `M3Check` and `M2Check`, two-player runs, and Level 1 played by hand. Not built in M5: the NPCs and their speech bubbles (level document section 9; `WorldClient` does not yet hide a gui inside a hidden part), the Star Shard pickup (the part exists, nothing collects it), the sounds `SfxCheckpoint`, `SfxPlate`, `SfxLevelDone`, the E5 and E7 toasts and the E5 joiner placement, `Data.unlockLevel` (M10) and `finishRun` (M9). With no next level, `completeLevel` warns and the exit goes quiet.
+Check: Level 1 finished solo and duo; on exit both players arrive at Level 2 Order 0 within 3 s.
+
+**M6. Sweepers, Level 2.** Files: `GameServer` (`startSweepers`), Level2 folder.
+Check: Level 2 done checks in its document pass.
+
+**M7. Lantern, pedestals, Level 3.** Files: `GameServer` (`takeLantern`, `placeLantern`, `resetLantern`), `WorldClient` (lantern denial), Level3.
+Check: 2.7 check passes; E9 and E11 tested and pass; holding the lantern at a pedestal with a lower Order than `LastPedestal` shows no Place prompt, and pressing F there leaves the lantern in the hand.
+
+**M8. Zones, linked switching, jump-flip, Level 4.** Files: `GameServer` (`zoneModeAt`, `tickZones`, `linkedSwap`), `WorldClient` (jump-flip), `HUDClient` (`onSwitchMode`), Level4. Studio setting `AutoJumpEnabled = false` (5.1).
+Check: 2.8 checks pass; E7 tested in the zone; entering the Linked zone alone shows "Jump to switch"; on a phone, walking into a ledge does not jump by itself (V25); the Level 4 Seesaw ruler (3.1) is measured and written in.
+
+**M9. Auto-flip, clock, Level 5, finish, timer.** Files: `Shared` (`flipPhase`, `secondsToFlip`, `formatTime`), `GameServer` (`tickAutoFlip`, `finishRun`), `WorldClient` (`spinClocks`, `playSunrise`), `HUDClient` (Timer, Finish), Level5.
+Check: 2.9 check passes; the clock hand turns Neon 1 s before each flip and `SfxTick` plays once per flip only inside the AutoFlip zone; full run from Level 1 ends with both players in Day, `ClockTime` rising from 5.5 to 14.5, and a time shown.
+
+**M10. Saving, shards, leaderboards, level select.** Files: `src/server/Data.luau`, `GameServer` (`onShard`, `refreshBoards`, `RequestLevel`), `HUDClient` (Menu with `TabLevels`, `TabShop`, `TabWardrobe`; Levels page).
+Check: 5.7 and 5.8 checks pass; Level Select greys out levels above `levelReached`; each Menu tab button shows its own page and hides the other two.
+
+**M11. Shop, hints, cosmetics, callouts.** Files: `src/server/Shop.luau`, `Shared` (`Hints`, `hintText`), `GameServer` (`skipLevel`, `grantHint`, Equip, Callout), `WorldClient` (`showHint`), `HUDClient` (Shop, Wardrobe, Hint, callouts). Player attribute `FreeHints`.
+Check: in Studio test purchases (Studio does not charge Robux, verify V16) Skip shows "Moving to Level N" and after 3 s moves the team and marks the run unranked; first hint is free and shows the Level/Order text from the level document, the button then reads "Hint R$10"; pressing Hint again while a hint is showing does nothing; after the hint ends, a press opens a purchase prompt; `Shared.selfTest` prints ok with the `hintText` examples; 2.11 check passes.
+
+**M12. Polish and publish.** Files: no new scripts. `HUDClient` (`introFade`, `showControlNote`). Art pass per `design/art-audio.md`, first minute per Level 1 doc, icon and thumbnails, Studio settings in 5.1, publish.
+Check: on join the screen fades in over 1.5 s and shows "Dusk & Dawn"; at each level start `ControlNote` shows the keyboard, gamepad or touch text for 20 s; every line in `design/build-checklists.md` section 4 "Install, settings and before publish" is ticked; a friend who has never seen the game finishes Level 1 without being told anything.
+
+**M13. Mischief and extras (after M12; can ship in the first update).** Files: no new scripts (still 6). `GameServer` (`doMischief`, free tokens on join and on `onShard`, `SadTrombone` hook in `respawn`), `Shop` (token and tip receipts, the four new passes), `Data` (the new fields in 5.7, `Tips_v1`), `WorldClient` (draws `Notify("Prank")` effects, companion, echo skin, switch sound), `HUDClient` (Menu tab `TabMischief` with token count, prank buttons, "Pranks" and "Pranks from anyone" switches; `PrankBanner` with "Prank back"). Remote `Mischief`.
+Check: the 2.13 check passes; a new player has `Tokens == 3`; collecting a shard gives +1; buying `Tokens5` in a Studio test gives exactly +5 once, even if `ProcessReceipt` is called twice with the same PurchaseId; a `Tip10` test purchase puts the name on the Lamplighters board within 60 s and changes no gameplay value; two players who are not Roblox friends cannot prank each other until the target turns on "Pranks from anyone".
+
+---
+
+## 8. Document index
+
+| Path | Owner | Must contain |
+|---|---|---|
+| `PLAN.md` | manager | this file |
+| `design/levels/level-1-first-light.md` | level writer | template in section 6; the polished first minute (first 60 s beat by beat); `NoSwitch` zone for the opening if used |
+| `design/levels/level-2-sleeping-sentries.md` | level writer | template; sweeper attributes; sundial-to-bridge signal |
+| `design/levels/level-3-the-relay.md` | level writer | template; pedestal list; lantern rule from section 6 |
+| `design/levels/level-4-seesaw.md` | level writer | template; Linked zone; duo and jump-flip solutions for every beat |
+| `design/levels/level-5-eclipse-tower.md` | level writer | template; floors list; AutoFlip zone; FlipClock; sunrise ending |
+| `design/art-audio.md` | art/audio writer | style rules, palette use (section 3.5 only), lighting presets (3.6), every Sound in 5.2 with source, music plan, UI layout using the HUD names in 5.2, icon |
+| `design/monetization.md` | monetization writer | products in 5.9, where each button lives, store page text, payout maths using the facts below, policy checks |
+| `design/build-checklists.md` | checklist writer | install steps for the 6 scripts, Studio settings in 5.1, every Check in this file as a tick box, per-checkpoint cold-start lines, before-publish list |
+
+Monetization facts from the brief (checked by the owner against Roblox docs in November 2026; still listed for verification in section 9): creator keeps about 70% of game pass and developer product sales; DevEx 0.0038 USD per earned Robux, minimum 30,000 earned Robux (114 USD); 0.0054 USD for purchases by age-verified US adults in R15-only games; Creator Rewards about 5 Robux when an Active Spender plays 10+ minutes in a day. No loot boxes, no pay-to-win, no paid entry, free private servers, only free Creator Store assets and Studio built-ins.
+
+---
+
+## 9. Things to verify, and open questions
+
+### 9.1 Verify in Studio or in the Roblox docs
+
+Each item: what to check -> what to do if it is wrong.
+
+| # | Verify | If wrong |
+|---|---|---|
+| V1 | DONE 14 Nov 2026 (Night rise 14.42 against Day 7.27, section 3.1). With `CharacterUseJumpPower = true`, setting `workspace.Gravity` on the client changes the local character's jump height and air time | Switch to setting `Humanoid.JumpPower` per world, or use JumpHeight with per-world heights, and redo 3.1 |
+| V2 | Measured jump numbers in 3.1 (ruler course) | Update 3.1 before any level is built |
+| V3 | `BlockBoxSize` (2, 4.6, 1.2) does not block switching when standing normally next to a wall or on a floor, for small and large R15 avatars | Adjust size; record it here |
+| V4 | Server receives `Touched` for client-owned characters touching hazards; parts hidden locally with CanTouch false do not fire for that player | If touches fail, move hazard detection to a box test like plates |
+| V5 | Highlight draws on a character whose parts have LocalTransparencyModifier 0.75; Highlight limit (31 at once) | Use a lower transparency or a SelectionBox fallback |
+| V6 | On the client, `GetPartBoundsInBox` returns a hidden destination-world part (CanCollide false, CanQuery still true, OverlapParams `RespectCanCollide = false`), so the 2.3 check passes. Also: the camera does not zoom in when a hidden wall sits between it and the character | Keep a table of each world's solid parts (CFrame and Size, filled by `rememberPart`) and test the box against it in code, with no spatial query |
+| V7 | Humanoid `FloorMaterial` is reliable on the client for "standing on ground"; the Humanoid enters the Jumping state once per take-off (one jump-flip per jump, with the 0.2 s cooldown as a guard) | Use a short raycast down from HumanoidRootPart; count a take-off only when grounded the frame before |
+| V8 | Cloning a player character (`Archivable = true`) for the echo works and the clone stays still when anchored with Animate removed | Build the echo from the player's HumanoidDescription instead |
+| V9 | `workspace:GetServerTimeNow()` is close enough on clients for the clock (within 0.1 s) | Server sends the phase in `Notify` at each flip |
+| V10 | Collision groups API (`PhysicsService:RegisterCollisionGroup`, `CollisionGroupSetCollidable`) | Use the current documented API |
+| V11 | Server-tweened anchored Movers and per-frame Sweepers look smooth on clients; a gate moving sideways pushes a player standing in its path out of the way and a rising gate carries a player standing on it up (Level 3 cave walls are 36 high for this) | Tween on clients and keep only hazard logic on the server; if a gate pushes a player into a wall, add a `Hazard`-free clearance of 4 studs |
+| V12 | `E` free for switching once prompts use `F`; `ButtonY`, `DPadLeft`, `DPadRight`, `DPadUp`, `DPadDown`, `ButtonR1`, `Q`, `R`, `M`, `H`, `Backspace` free by default; ContextActionService touch button placement on phones | Pick other keys and update 2.2, 2.11, the HUDClient keys row in 5.3 and art-audio 9.3 |
+| V13 | R15-only setting location and that it qualifies for the 0.0054 rate; age-verified US adult conditions | Update monetization doc |
+| V14 | DevEx rate, 30,000 minimum, 70% share, Creator Rewards amounts | Update section 8 facts |
+| V15 | Max players 2 and free private servers settings | |
+| V16 | Developer product test purchases in Studio do not charge Robux; ProcessReceipt best practice (record PurchaseId to avoid double grants) | Add PurchaseId recording to Data |
+| V17 | OrderedDataStore stores whole numbers and `GetSortedAsync(true, 10)` returns fastest first | |
+| V18 | `FredokaOne` is available as a UI font | Use `GothamBold` |
+| V19 | `StreamingEnabled = false` is allowed and memory is fine on a low-end phone | Turn streaming on and handle parts streaming in with `GetInstanceAddedSignal` |
+| V20 | Audio: free uploads allowed per month for the owner's account, and Creator Store music licensing for two versions of one tune | See question Q2 |
+| V21 | Skip and Hint products are allowed under Roblox monetization rules; Experience Questionnaire (content maturity) answered | |
+| V22 | `Players.RespawnTime` can be set to 1 | Leave default |
+| V23 | DONE 15 Nov 2026 (`M3Check`: after a respawn on a pad with Orientation Y = -90 the character faced (1.00, 0.00, 0.00)). A Checkpoint pad or Pedestal with Orientation Y = -90 has its LookVector pointing east (+X), so a respawned player faces the course | Use Y = 90 and update 3.4 |
+| V24 | Roblox has no fall damage by default (Level 2 has an 11-stud drop) | Lower the drop to 5 studs |
+| V25 | `StarterPlayer.AutoJumpEnabled = false` stops phone auto-jump (which would jump-flip by accident in Level 4) | Accept it, and add 1 s to the Level 4 hint |
+| V26 | A WedgePart sized (12, 20, 40) rises along its own Z axis; rotated Y = 90 its high end is east; a 27° slope can be walked up | Rotate Y = -90 instead; if not walkable, lengthen to 50 and update Level 5 |
+| V27 | `spinClocks` turning about the PrimaryPart's Z axis looks clockwise from the dial front | Negate the angle |
+| V28 | Linked pair swap: the partner's world changes within 0.2 s of the presser's switch on a normal connection | Accept it; the Level 4 hint already says to switch at take-off |
+| V29 | ProximityPrompt `MaxActivationDistance = 10` reaches a pedestal from where a player stands next to it | Raise `PromptRange` |
+| V30 | `BigHead`: scaling the R15 head (Humanoid `HeadScale`) to 1.75 does not change jump reach, the blocking box or headroom in any level. `OutfitSwap`: applying each other's HumanoidDescription works mid-level and is undone after 60 s and on leave. `Players:IsFriendsWithAsync` (or the current API) for the friends check | Draw the big head as a client-only visual; drop `OutfitSwap` |
+| V31 | A token currency bought with developer products, tips with no reward, and effects one player pays to show on another are all allowed by Roblox's current monetization and community rules | Remove whatever is not allowed before M13 ships |
+| V32 | DONE 14 Nov 2026 (section 3.1): ledge limits measured for a standard and a large avatar in both worlds; standard fails 10 (Day) and 17 (Night), large fails 11 and 19. Not covered: avatars larger than `HipHeight` 3.59, and jumps made with real key presses | Decide Q15, then use the matching "Wall that stops you" values |
+| V34 | Day headroom (3.4): with a ceiling 8 above the floor, does a Day jump still reach its full 7.27 and cross a 6 gap? Also list any Day ceiling lower than 13 in the level documents | Raise the Day headroom rule to 13 and lift those ceilings |
+| V35 | `design/build-checklists.md` lamp heights disagree with the level documents' rule of 7 above the stone top: Level 5 Seesaw lamps are at y 26 (rule gives 27); Level 4 lamps are at 14 or 15 and 17, 20, 23, 26 (rule gives 15 and 18, 21, 24, 27). Found by the checker on 14 Nov 2026, not fixed | Correct the checklist rows before M8 |
+| V33 | With the Consistent Gameplay preset on (5.1), the ledge ruler gives the same result for the owner's large avatar and for the default one: in Day 9 or lower is the highest reached and 11 fails; in Night 16 or lower is the highest and 18 fails; required climbs 5 (Day) and 11 (Night) work from 2 studs out; flat jump still about 7.27 and 14.65 high. The preset keeps each avatar's proportions, so leg length may still differ a little | Use the Body tab's Custom Build or the Movement tab's Single Collider as well; if results still differ, raise "Wall that stops you" to the worst first failure plus 1 |
+
+### 9.2 Open questions for the owner
+
+| # | Question | Default if no answer |
+|---|---|---|
+| Q1 | Final game title? | "Dusk & Dawn" |
+| Q2 | Music: can you make (or find free) two versions of one tune (flute/guitar and music box)? | One free Creator Store track; Night version made by playing the same track through an EqualizerSoundEffect and ReverbSoundEffect with PlaybackSpeed 1. Weaker but free |
+| Q3 | Prices: Skip 35, Hint 10, passes 50 / 79 / 99 / 129 (Outline Tints raised from 49 to 50 to fit the brief's 50–150 pass range). OK? | Use these |
+| Q4 | Players never collide with each other. OK? (No "stand on your friend" puzzles.) | Yes |
+| Q5 | Either duo player can use Level Select and move both players. OK, or should both agree? | Either player, with a 3 s toast |
+| Q6 | Outline Tints pass only tints the inside, never the gold/blue outline. OK? | Yes |
+| Q7 | Skip is allowed on Level 5 (shows the ending, run unranked). OK? | Yes |
+| Q8 | Saving uses no session lock (fine for 2-player servers; a player in two servers at once could lose a little progress). OK? | Yes |
+| Q9 | Should every hint in Level 1 be free (not only the first per level)? | No: one free hint per level everywhere, as in 5.4 |
+| Q10 | DevEx cash-out. Roblox's DevEx page (read 14 November 2026) lists: at least 13 years old, 30,000 Earned Robux, a verified email, a DevEx portal account, a tax form (W-8 outside the US), and no rule breaches. It lists no paid membership, but says the full list is in the DevEx Terms of Use. Do you meet these, and have you read the Terms? (monetization MV4) | Plan as if yes; nothing in the game changes |
+| Q13 | Mischief (2.13): which pranks to keep, token prices 25 / 59 / 129, the four new passes at 59 / 79 / 99 / 149, and the tip jar. OK? | Use these |
+| Q14 | Owner requirement, 14 November 2026: the game must have good, high-quality textures. This overrides `design/art-audio.md` 1.1 ("Decals and Textures: not used") and 1.3 (flat `SmoothPlastic`, `Use2022Materials = false`), which must be rewritten before any real level is built (M1 to M3 test courses are not affected). Proposed zero-cost route: (a) `MaterialService.Use2022Materials = true`; (b) custom surfaces as `MaterialVariant`s made from free CC0 texture sets (colour, normal, roughness, metalness maps); (c) part `Color` still tints them, so the Day and Night palettes stay. Source texture files live only in `E:\Projects\roblox game\assets\textures\` (never on the C drive). To verify before the rewrite: the largest texture size Roblox keeps, that image uploads are free, and phone frame rate with textured parts. OK? | Use this route |
+| Q15 | Avatar size. Players bring avatars of very different sizes (the M1 test avatar stands 3.59 above the floor, a standard one about 2). Size changes what fits through gaps, what blocks a switch (V3) and possibly which ledges can be climbed (V32). Lock every player to standard R15 proportions inside the game (clothes, colours and accessories stay)? **DECIDED 14 Nov 2026: yes, lock.** Done with the Consistent Gameplay preset in Studio's Avatar Settings (5.1), no script; confirm with V33. | Decided: lock |
+| Q16 | Level 2 shortcut. Sentry statues are solid and 6 tall, next to 18-tall hedges. In Night a player can jump onto a statue, then onto the hedge top (a rise of 12), walk the hedge tops and drop onto Island I1, skipping the Beat 3 sundial puzzle. A player on `ShardLedge` can reach the hedge tops too. Fix: (a) statues `CanCollide = false` (you walk through them, as with decor in `design/art-audio.md` 1.2), applied in Level 5 as well; (b) raise all Level 2 hedges to 24; (c) an invisible solid cap over the hall; or accept it as a skill route. Note (a) alone does not close the `ShardLedge` route. **DECIDED 15 Nov 2026: (a).** Written into Levels 2 and 5 and the nine statue rows of `design/build-checklists.md` | Decided: (a). Close the ledge route with (c) only if testers find it |
+| Q17 | Seesaw stones (Levels 4 and 5). A perfect solo Night landing (17.6) leaves 0.4 studs of a 12-deep Night stone, and a duo Night-to-Day swap pressed later than about 0.4 s overshoots a 10-deep Day stone. Deepen the stones now (changes both levels and the skip gaps), or wait for the Seesaw ruler in M8? | Wait for M8 |
+| Q12 | Public servers hold 2 players, so Roblox can put a stranger into a solo player's server mid-run: the echo turns off and the run becomes unranked (E5). OK? | Yes. A solo player who wants an uninterrupted ranked run uses a free private server; say so on the Finish screen when a run went unranked because someone joined |
+| Q11 | After launch, add a "Play with a friend" invite button (Roblox `SocialService:PromptGameInvite`)? It is one more function in HUDClient, still 6 scripts | Not at launch; revisit after week 2 |
