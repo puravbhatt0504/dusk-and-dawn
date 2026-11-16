@@ -49,6 +49,10 @@ Shared.C = {
 	FlipInterval = 6, -- seconds per auto-flip phase (a full Day + Night cycle is 12)
 	FlipWarning = 1, -- seconds before a flip: tick sound and glowing clock hand
 
+	MoveDelay = 3, -- seconds of "Moving to Level N" toast before Level Select (or a Skip) moves the team
+	BoardRefresh = 60, -- seconds between leaderboard refreshes
+	AutosaveEvery = 120, -- seconds between saves
+
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.
 	Lighting = {

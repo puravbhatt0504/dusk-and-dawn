@@ -699,6 +699,39 @@ spawnPad.Transparency = 1
 spawnPad.Size = Vector3.new(8, 1, 8)
 spawnPad.CFrame = cp0.CFrame
 
+-- The leaderboards (PLAN.md 5.2, 5.8): Workspace.Boards, two walk-through boards on the
+-- north side of Level 1's dock, text facing the dock. GameServer writes into each `List`.
+-- ponytail: placed by guess from the parts list; move them by eye in Studio.
+local boards = workspace:FindFirstChild("Boards")
+if not boards then
+	boards = Instance.new("Folder")
+	boards.Name = "Boards"
+	boards.Parent = workspace
+end
+for index, name in { "SoloBoard", "DuoBoard" } do
+	local old = boards:FindFirstChild(name)
+	if old then
+		old.Parent = nil
+	end
+	local board = part(boards, O, name, V(10, 12, 1), V(index * 12 - 8, 7, -12), INDIGO, { solid = false })
+	board.CanQuery = false
+	board.CanTouch = false
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back -- the +Z face, towards the dock
+	gui.Parent = board
+	local list = Instance.new("TextLabel")
+	list.Name = "List"
+	list.Size = UDim2.fromScale(1, 1)
+	list.BackgroundTransparency = 1
+	list.TextColor3 = STAR
+	list.Font = Enum.Font.FredokaOne
+	list.TextScaled = true
+	list.TextWrapped = true
+	list.TextYAlignment = Enum.TextYAlignment.Top
+	list.Text = (if index == 1 then "Solo" else "Duo") .. " best times"
+	list.Parent = gui
+end
+
 game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
 print(
 	string.format(

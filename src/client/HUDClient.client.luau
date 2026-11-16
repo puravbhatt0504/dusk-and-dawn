@@ -1,8 +1,9 @@
 -- HUDClient (LocalScript) -> StarterGui.HUD.HUDClient
--- Milestones M3, M5, M8 and M9: the Reset button, the respawn fade, the toast (also used as
--- the "level complete" banner and for the zone toasts), the run timer and the Finish screen.
+-- Milestones M3, M5, M8 to M10: the Reset button, the respawn fade, the toast (also used as
+-- the "level complete" banner and for the zone toasts), the run timer, the Finish screen
+-- and the Menu with Level Select.
 -- Contract: PLAN.md 2.6 and 5.3 (script 6); design/art-audio.md 9.2.
--- Not built yet: menu (M10), hints and callouts (M11).
+-- Not built yet: the Shop and Wardrobe pages, hints and callouts (M11).
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -23,9 +24,28 @@ local finish = hud:WaitForChild("Finish") :: Frame
 local finishTime = finish:WaitForChild("TimeLabel") :: TextLabel
 local finishRank = finish:WaitForChild("RankLabel") :: TextLabel
 local againButton = finish:WaitForChild("AgainButton") :: TextButton
+local menuButton = hud:WaitForChild("MenuButton") :: TextButton
+local menu = hud:WaitForChild("Menu") :: Frame
+local closeButton = menu:WaitForChild("CloseButton") :: TextButton
+local pages: { [string]: Frame } = {
+	Levels = menu:WaitForChild("Levels"),
+	Shop = menu:WaitForChild("Shop"),
+	Wardrobe = menu:WaitForChild("Wardrobe"),
+}
+local tabs: { [string]: TextButton } = {
+	Levels = menu:WaitForChild("TabLevels"),
+	Shop = menu:WaitForChild("TabShop"),
+	Wardrobe = menu:WaitForChild("TabWardrobe"),
+}
+local levelButtons: { TextButton } = {}
+for n = 1, 5 do
+	levelButtons[n] = pages.Levels:WaitForChild("Level" .. n)
+end
+local sfxShard = game:GetService("SoundService"):WaitForChild("SfxShard") :: Sound
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestReset = remotes:WaitForChild("RequestReset") :: RemoteEvent
+local requestLevel = remotes:WaitForChild("RequestLevel") :: RemoteEvent
 local notify = remotes:WaitForChild("Notify") :: RemoteEvent
 
 local FADE = TweenInfo.new(C.RespawnFade, Enum.EasingStyle.Linear)
@@ -97,14 +117,80 @@ local function showFinish(ms: number, ranked: boolean)
 		end
 	end)
 end
--- ponytail: "Again" only closes the screen until Level Select (M10) can start a new run.
+-- "Again" starts a new run on Level 1 (Level Select of Level 1 is ranked, PLAN.md 5.8).
 againButton.Activated:Connect(function()
 	finish.Visible = false
+	requestLevel:FireServer(1)
 end)
+
+-- The Menu (PLAN.md openMenu): three tabs, each showing its own page and hiding the others.
+-- Levels above the highest LevelReached of the players present are greyed out.
+local function showTab(name: string)
+	for key, page in pages do
+		page.Visible = key == name
+	end
+	for key, tab in tabs do
+		tab.BackgroundTransparency = if key == name then 0 else 0.5
+	end
+end
+local function highestReached(): number
+	local highest = 1
+	for _, other in Players:GetPlayers() do
+		highest = math.max(highest, other:GetAttribute("LevelReached") or 1)
+	end
+	return highest
+end
+local function refreshLevels()
+	local highest = highestReached()
+	for n, button in levelButtons do
+		local open = n <= highest
+		button.Active = open
+		button.AutoButtonColor = open
+		button.TextTransparency = if open then 0 else 0.6
+	end
+end
+local function openMenu()
+	refreshLevels()
+	showTab("Levels")
+	menu.Visible = true
+end
+local function toggleMenu()
+	if menu.Visible then
+		menu.Visible = false
+	else
+		openMenu()
+	end
+end
+for n, button in levelButtons do
+	button.Activated:Connect(function()
+		if n <= highestReached() then
+			menu.Visible = false
+			requestLevel:FireServer(n)
+		end
+	end)
+end
+for key, tab in tabs do
+	tab.Activated:Connect(function()
+		showTab(key)
+	end)
+end
+closeButton.Activated:Connect(function()
+	menu.Visible = false
+end)
+menuButton.Activated:Connect(toggleMenu)
+ContextActionService:BindAction("OpenMenu", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		toggleMenu()
+	end
+end, false, Enum.KeyCode.M, Enum.KeyCode.DPadUp)
 
 local function onNotify(kind: string, data: any)
 	if kind == "RunFinished" then
 		showFinish(tonumber(data.ms) or 0, data.ranked == true)
+	elseif kind == "Shard" then
+		sfxShard.TimePosition = 0
+		sfxShard:Play()
+		showToast("Star Shard found!", C.ToastSeconds)
 	elseif kind == "Respawn" then
 		respawnFade()
 	elseif kind == "Toast" then
@@ -150,3 +236,17 @@ ContextActionService:BindAction("ResetToCheckpoint", function(_, state)
 		reset()
 	end
 end, false, Enum.KeyCode.Backspace, Enum.KeyCode.ButtonR1)
+
+-- Studio only, for testing: setting the attribute TestMenu to "Levels", "Shop" or
+-- "Wardrobe" opens the Menu on that tab, "Close" closes it (src/tools/M10Check.luau).
+if RunService:IsStudio() then
+	player:GetAttributeChangedSignal("TestMenu"):Connect(function()
+		local wanted = player:GetAttribute("TestMenu")
+		if wanted == "Close" then
+			menu.Visible = false
+		elseif pages[wanted] then
+			openMenu()
+			showTab(wanted)
+		end
+	end)
+end

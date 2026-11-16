@@ -3,7 +3,8 @@
 -- server to agree, refuse blocked switches, play the switch effects, outline players who
 -- are in the other world, track the last ground spot for the echo, refuse the lantern
 -- holder's key, jump-flip (every jump flips the world while SwitchMode is "JumpFlip"),
--- turn the auto-flip clocks and play the sunrise at the end of a run.
+-- turn the auto-flip clocks, play the sunrise at the end of a run, and hide the Star Shards
+-- this player already owns.
 -- Contract: PLAN.md sections 2.1 to 2.5, 2.8 to 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
 -- Not built yet: hints (M11).
 
@@ -99,7 +100,9 @@ end
 
 -- Show or hide one part on this client only. CanQuery is left alone (PLAN.md 2.1).
 -- ponytail: parts only. Decals, lights and guis inside a hidden part are handled when a level needs them.
+local collected: { [BasePart]: boolean } = {} -- Star Shard parts this player already owns
 local function setVisible(part: BasePart, on: boolean)
+	on = on and not collected[part]
 	local original = built[part]
 	part.Transparency = if on then original[1] else 1
 	part.CanCollide = on and Shared.isSolid(part)
@@ -244,6 +247,29 @@ local function applyWorld(newWorld: string, animate: boolean)
 end
 
 applyWorld("Day", false)
+
+-- A shard this player owns (the Shards attribute, saved, PLAN.md 5.7) is hidden for them in
+-- both worlds. A shard may be a Part or a Model.
+local function refreshShards()
+	local owned = string.split(player:GetAttribute("Shards") or "", ",")
+	for _, shard in CollectionService:GetTagged("StarShard") do
+		local mine = table.find(owned, shard:GetAttribute("ShardId")) ~= nil
+		local parts = if shard:IsA("BasePart") then { shard } else shard:GetDescendants()
+		for _, part in parts do
+			if part:IsA("BasePart") and part:IsDescendantOf(levels) then
+				if not built[part] then
+					built[part] = { part.Transparency, part.CanTouch }
+					Shared.rememberPart(part)
+				end
+				collected[part] = mine
+				local partWorld = worldParts[part]
+				setVisible(part, partWorld == nil or partWorld == world)
+			end
+		end
+	end
+end
+refreshShards()
+player:GetAttributeChangedSignal("Shards"):Connect(refreshShards)
 
 -- Keep other players' outlines right when they switch, respawn or put on new parts.
 local function watchPlayer(other: Player)

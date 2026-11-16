@@ -2,7 +2,7 @@
 -- and press Enter. It creates the place objects the game scripts expect: remotes, skies,
 -- lighting objects and fixed values, sounds and the HUD. It grows with each milestone
 -- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast; M8: AutoJumpEnabled
--- off; M9: Timer, Finish, SfxTick).
+-- off; M9: Timer, Finish, SfxTick; M10: Menu, MenuButton, RequestLevel, SfxShard).
 -- Contract: PLAN.md 5.1, 5.2, 5.4; design/art-audio.md 3.1, 3.3, 9.1, 9.2.
 -- Safe to run again: it reuses what is there and never clears a SoundId.
 -- Not done here: MaterialService (PLAN.md Q14 decides it), the Day lighting preset
@@ -198,6 +198,55 @@ again.ZIndex = 41
 panel(again, 24)
 
 ensure(SoundService, "Sound", "SfxTick").Volume = 0.5
+
+-- M10: the Menu (Level Select; the Shop and Wardrobe pages are filled in M11), its button,
+-- the RequestLevel remote and the shard sound.
+ensure(remotes, "RemoteEvent", "RequestLevel")
+ensure(SoundService, "Sound", "SfxShard").Volume = 0.6
+
+local menuButton = ensure(hud, "TextButton", "MenuButton")
+menuButton.AnchorPoint = Vector2.new(1, 0)
+menuButton.Position = UDim2.new(1, -16, 0, 228)
+menuButton.Size = UDim2.new(0, 88, 0, 44)
+menuButton.Text = "Menu"
+panel(menuButton, 20)
+
+local menu = ensure(hud, "Frame", "Menu")
+menu.AnchorPoint = Vector2.new(0.5, 0.5)
+menu.Position = UDim2.new(0.5, 0, 0.5, 0)
+menu.Size = UDim2.new(0, 480, 0, 400)
+menu.BackgroundColor3 = INK
+menu.BackgroundTransparency = 0.1
+menu.BorderSizePixel = 0
+menu.Visible = false
+menu.ZIndex = 30
+ensure(menu, "UICorner", "UICorner").CornerRadius = UDim.new(0, 16)
+
+-- A button inside the menu, with the HUD panel look.
+local function menuButtonAt(parent, name, text, position, size)
+	local button = ensure(parent, "TextButton", name)
+	button.Position = position
+	button.Size = size
+	button.Text = text
+	button.ZIndex = 31
+	panel(button, 20)
+	return button
+end
+for index, row in { { "TabLevels", "Levels" }, { "TabShop", "Shop" }, { "TabWardrobe", "Wardrobe" } } do
+	menuButtonAt(menu, row[1], row[2], UDim2.new(0, 16 + (index - 1) * 152, 0, 16), UDim2.new(0, 140, 0, 40))
+end
+for _, name in { "Levels", "Shop", "Wardrobe" } do
+	local page = ensure(menu, "Frame", name)
+	page.Position = UDim2.new(0, 16, 0, 68)
+	page.Size = UDim2.new(1, -32, 1, -136)
+	page.BackgroundTransparency = 1
+	page.ZIndex = 31
+	page.Visible = name == "Levels"
+end
+for n, title in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Eclipse Tower" } do
+	menuButtonAt(menu.Levels, "Level" .. n, n .. "   " .. title, UDim2.new(0, 0, 0, (n - 1) * 46), UDim2.new(1, 0, 0, 40))
+end
+menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.new(0, 160, 0, 44))
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false

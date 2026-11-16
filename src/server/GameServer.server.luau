@@ -4,9 +4,10 @@
 -- and movers (5.5), the solo echo (2.5), the Solo/Duo mode (4.1), the level flow
 -- (exit, level complete, moving the team to the next level), sweepers (5.5), the
 -- lantern with its pedestals (2.7), zones with linked switching and jump-flip (2.8),
--- auto-flip (2.9) and the end of the run (5.8).
+-- auto-flip (2.9), the end of the run (5.8), saved progress, Star Shards, leaderboards and
+-- Level Select (5.7, 5.8, E14).
 -- Contract: PLAN.md section 5.3, script 2, and 5.4 (remotes).
--- Not built yet: saved data, shards, boards, level select (M10).
+-- Not built yet: shop, hints, cosmetics, callouts (M11).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -17,8 +18,10 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
+local Data = require(script.Parent:WaitForChild("Data"))
 
 Shared.selfTest()
+Data.selfTest()
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestSwitch = remotes:WaitForChild("RequestSwitch") :: RemoteEvent
@@ -1179,11 +1182,31 @@ local function finishRun()
 	local ms = math.floor((workspace:GetServerTimeNow() - (ReplicatedStorage:GetAttribute("RunStart") or 0)) * 1000)
 	local ranked = ReplicatedStorage:GetAttribute("RunRanked") == true
 	local mode = ReplicatedStorage:GetAttribute("Mode")
-	for _, player in Players:GetPlayers() do
+	local list = Players:GetPlayers()
+	for _, player in list do
 		setWorld(player, "Day")
 	end
 	notify:FireAllClients("RunFinished", { ms = ms, ranked = ranked, mode = mode })
 	print(string.format("[Run] finished in %s (%s, %s)", Shared.formatTime(ms), mode, if ranked then "ranked" else "unranked"))
+
+	-- A ranked time goes on its board: solo by user id, duo by both ids, smaller first.
+	if ranked and list[1] then
+		task.spawn(function()
+			local key = tostring(list[1].UserId)
+			if mode == "Duo" and list[2] then
+				local low, high = math.min(list[1].UserId, list[2].UserId), math.max(list[1].UserId, list[2].UserId)
+				key = low .. "_" .. high
+			end
+			Data.submitTime(mode, key, ms)
+			local field = if mode == "Duo" then "bestDuoMs" else "bestSoloMs"
+			for _, player in list do
+				local data = Data.get(player)
+				if data and (data[field] == 0 or ms < data[field]) then
+					data[field] = ms
+				end
+			end
+		end)
+	end
 end
 
 -- Runs once per level, however many touches the exit gets: banner now, the next level
@@ -1199,6 +1222,11 @@ local function completeLevel()
 	if n >= 5 then
 		finishRun() -- `completing` stays true: the exit goes quiet until another level starts
 		return
+	end
+	for _, player in Players:GetPlayers() do
+		if Data.get(player) then
+			player:SetAttribute("LevelReached", Data.unlockLevel(player, n + 1))
+		end
 	end
 	notify:FireAllClients("LevelComplete", { level = n })
 	task.delay(C.LevelCompleteDelay - C.RespawnFade, function()
@@ -1242,6 +1270,129 @@ for _, part in CollectionService:GetTagged("Exit") do
 		end)
 	end
 end
+
+----------------------------------------------------------------------------------------
+-- Star Shards, Level Select, leaderboards (PLAN.md 5.7, 5.8, E14)
+----------------------------------------------------------------------------------------
+
+-- The ids a player owns as text, sorted: "L1,L3".
+local function shardsText(data: { [string]: any }): string
+	local ids = {}
+	for id in data.shards do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
+
+-- A shard counts for a player in a world where it exists, in the level being played, once.
+local function onShard(player: Player, shard: Instance, touched: BasePart)
+	if not level or not shard:IsDescendantOf(level) then
+		return
+	end
+	if not Shared.visibleIn(touched, player:GetAttribute("World") or "Day") then
+		return
+	end
+	local id = shard:GetAttribute("ShardId")
+	if typeof(id) ~= "string" or not Data.addShard(player, id) then
+		return
+	end
+	player:SetAttribute("Shards", shardsText(Data.get(player) :: any))
+	notify:FireClient(player, "Shard", { id = id })
+	print(string.format("[Shard] %s collected %s", player.Name, id))
+end
+
+-- A StarShard may be a Part or a Model (PLAN.md 5.5); every part of it is touchable.
+for _, shard in CollectionService:GetTagged("StarShard") do
+	if shard:IsDescendantOf(levels) then
+		local parts = if shard:IsA("BasePart") then { shard } else shard:GetDescendants()
+		for _, inst in parts do
+			if inst:IsA("BasePart") then
+				inst.Touched:Connect(function(hit)
+					local player = playerFromHit(hit)
+					if player then
+						onShard(player, shard, inst)
+					end
+				end)
+			end
+		end
+	end
+end
+
+-- Level Select: any player picks a level up to the highest LevelReached of the players
+-- present; after a 3 s toast the team moves there (PLAN.md E14, Q5).
+local requestLevel = remotes:WaitForChild("RequestLevel") :: RemoteEvent
+local moving = false
+requestLevel.OnServerEvent:Connect(function(player, n)
+	if typeof(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > 5 or moving then
+		return
+	end
+	local highest = 1
+	for _, other in Players:GetPlayers() do
+		highest = math.max(highest, other:GetAttribute("LevelReached") or 1)
+	end
+	if n > highest then
+		return
+	end
+	moving = true
+	notify:FireAllClients("Toast", { text = "Moving to Level " .. n })
+	print(string.format("[Level] %s picked level %d", player.Name, n))
+	task.delay(C.MoveDelay - C.RespawnFade, function()
+		notify:FireAllClients("Respawn", {})
+		task.wait(C.RespawnFade)
+		moving = false
+		goToLevel(n, "Select")
+	end)
+end)
+
+-- The boards in Workspace.Boards: the ten fastest ranked runs of each kind.
+local nameOf: { [number]: string } = {}
+local function playerName(userId: number): string
+	if not nameOf[userId] then
+		local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+		nameOf[userId] = if ok then name else "?"
+	end
+	return nameOf[userId]
+end
+local function refreshBoards()
+	local folder = workspace:FindFirstChild("Boards")
+	for kind, partName in { Solo = "SoloBoard", Duo = "DuoBoard" } do
+		local board = folder and folder:FindFirstChild(partName)
+		local list = board and board:FindFirstChild("List", true)
+		if list and list:IsA("TextLabel") then
+			local lines = { kind .. " best times" }
+			for rank, entry in Data.top(kind, 10) do
+				local names = {}
+				for _, id in string.split(entry.key, "_") do
+					table.insert(names, playerName(tonumber(id) or 0))
+				end
+				table.insert(lines, string.format("%d. %s  %s", rank, table.concat(names, " & "), Shared.formatTime(entry.ms)))
+			end
+			list.Text = table.concat(lines, "\n")
+		end
+	end
+end
+task.spawn(function()
+	while true do
+		refreshBoards()
+		task.wait(C.BoardRefresh)
+	end
+end)
+
+-- Saving: every AutosaveEvery seconds, when a player leaves (below) and at shutdown.
+task.spawn(function()
+	while true do
+		task.wait(C.AutosaveEvery)
+		for _, player in Players:GetPlayers() do
+			Data.save(player)
+		end
+	end
+end)
+game:BindToClose(function()
+	for _, player in Players:GetPlayers() do
+		Data.save(player)
+	end
+end)
 
 -- Studio only: the check tools in src/tools ask for a level (0 is the test course).
 if RunService:IsStudio() then
@@ -1306,6 +1457,15 @@ local function onPlayer(player: Player)
 	player:SetAttribute("FreeHints", 1)
 	player:SetAttribute("HoldingLantern", false)
 	player:SetAttribute("SwitchMode", "Normal")
+	player:SetAttribute("LevelReached", 1)
+	player:SetAttribute("Shards", "")
+	task.spawn(function()
+		local data = Data.load(player)
+		if player.Parent then
+			player:SetAttribute("LevelReached", data.levelReached)
+			player:SetAttribute("Shards", shardsText(data))
+		end
+	end)
 
 	-- Each player gets a hidden SpawnLocation that follows their checkpoint, and Roblox
 	-- respawns them on it (Player.RespawnLocation). Moving a new character from a script
@@ -1361,4 +1521,5 @@ Players.PlayerRemoving:Connect(function(player)
 	zoneSince[player] = nil
 	pairOf[player] = nil
 	autoDenied[player] = nil
+	task.spawn(Data.release, player)
 end)

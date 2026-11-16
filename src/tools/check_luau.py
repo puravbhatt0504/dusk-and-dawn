@@ -11,6 +11,7 @@ ROOT = sys.argv[1]
 FILES = [
     "src/shared/Shared.luau",
     "src/server/GameServer.server.luau",
+    "src/server/Data.luau",
     "src/client/WorldClient.client.luau",
     "src/client/HUDClient.client.luau",
     "src/tools/SetupPlace.luau",
@@ -22,12 +23,14 @@ FILES = [
     "src/tools/M7Check.luau",
     "src/tools/M8Check.luau",
     "src/tools/M9Check.luau",
+    "src/tools/M10Check.luau",
     "src/tools/BuildM1Course.luau",
     "src/tools/BuildLevels.luau",
 ]
 INSTALL = [  # file, service expression, class, name
     ("src/shared/Shared.luau", 'game:GetService("ReplicatedStorage")', "ModuleScript", "Shared"),
     ("src/server/GameServer.server.luau", 'game:GetService("ServerScriptService")', "Script", "GameServer"),
+    ("src/server/Data.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Data"),
     ("src/client/WorldClient.client.luau", 'game:GetService("StarterPlayer").StarterPlayerScripts', "LocalScript", "WorldClient"),
     ("src/client/HUDClient.client.luau", 'game:GetService("StarterGui").HUD', "LocalScript", "HUDClient"),
 ]
