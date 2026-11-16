@@ -3,11 +3,13 @@
 -- level documents in design/levels:
 --   Workspace.Levels.Level1  level-1-first-light.md        (M5)
 --   Workspace.Levels.Level2  level-2-sleeping-sentries.md  (M6)
+--   Workspace.Levels.Level3  level-3-the-relay.md          (M7)
 -- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2) and
--- builds a stand-in Level3 (a floor and a start pad) when no Level 3 exists yet, so the
--- Level 2 exit has somewhere to lead.
+-- builds a stand-in Level4 (a floor and a start pad) when no Level 4 exists yet, so the
+-- Level 3 exit has somewhere to lead.
 -- Safe to run again: it rebuilds only the level folders named above (and its own stand-in).
--- Not built here: the NPCs with speech bubbles (section 9) and the art pass (section 10).
+-- Not built here: the NPCs with speech bubbles (section 9), decor models and the art pass
+-- (section 10). Colours are greybox colours: floors are light so the route reads clearly.
 
 local CollectionService = game:GetService("CollectionService")
 
@@ -18,6 +20,7 @@ local EMBER = Color3.fromHex("E07A2E") -- SolaraEmber
 local CYAN = Color3.fromHex("5CE1E6") -- LunaraCyan
 local VIOLET = Color3.fromHex("6C4AB6") -- LunaraViolet
 local STAR = Color3.fromHex("E8F0FF") -- LunaraStar
+local INDIGO = Color3.fromHex("2A2466") -- LunaraIndigo
 
 local levels = workspace:FindFirstChild("Levels")
 if not levels then
@@ -73,6 +76,34 @@ local function pad(folder, origin, order, position, startWorld)
 		see = 0.3,
 	})
 	inst.CFrame = CFrame.new(inst.Position) * CFrame.Angles(0, math.rad(-90), 0)
+	return inst
+end
+
+-- A pedestal (PLAN.md 2.7): 4 x 4 x 4, solid, never world-tagged, facing east like a pad.
+local function pedestal(folder, origin, order, position, startWorld)
+	local inst = part(folder, origin, "P" .. order, Vector3.new(4, 4, 4), position, CREAM, {
+		tags = { "Pedestal" },
+		attrs = { Order = order, StartWorld = startWorld },
+	})
+	inst.CFrame = CFrame.new(inst.Position) * CFrame.Angles(0, math.rad(-90), 0)
+	return inst
+end
+
+-- A walk-through sign on the north wall, with its text facing south into the corridor.
+local function sign(folder, origin, name, position, text)
+	local inst = part(folder, origin, name, Vector3.new(8, 4, 0.5), position, INDIGO, { solid = false })
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back -- the +Z face
+	gui.Parent = inst
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = STAR
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextWrapped = true
+	label.Text = text
+	label.Parent = gui
 	return inst
 end
 
@@ -258,20 +289,122 @@ for _, row in { { "S1", 24, 8 }, { "S2", 100, 6 }, { "S3", 132, 6 }, { "S4", 196
 	sweeper.Parent = L2
 end
 
+----------------------------------------------------------------------------------------
+-- Level 3: The Relay
+----------------------------------------------------------------------------------------
+
+local O3 = V(1200, 0, 0)
+local L3 = levelFolder("Level3", 3, "The Relay", -52)
+
+-- Cave shell. The walls beside the gates reach y 38, the others y 36; DeepDark is the
+-- only hazard.
+part(L3, O3, "Cave_WallW", V(2, 48, 24), V(-11, 12, 0), INDIGO)
+part(L3, O3, "Cave_WallN", V(520, 50, 2), V(248, 13, -11), INDIGO)
+part(L3, O3, "Cave_WallS_1", V(86, 48, 2), V(31, 12, 11), INDIGO)
+part(L3, O3, "Cave_WallS_2", V(410, 50, 2), V(303, 13, 11), INDIGO)
+part(L3, O3, "Cave_WallE", V(2, 48, 24), V(507, 12, 0), INDIGO)
+part(L3, O3, "DeepDark", V(600, 1, 200), V(250, -12.5, 30), INDIGO, { tags = { "Hazard" }, solid = false })
+
+-- Beat 1: lantern hall
+part(L3, O3, "Floor_B1", V(54, 2, 20), V(17, -1, 0), CREAM)
+pad(L3, O3, 0, V(0, 0.5, 0))
+pedestal(L3, O3, 1, V(14, 2, -6), "Day")
+pedestal(L3, O3, 2, V(38, 2, -6), "Day")
+sign(L3, O3, "Sign_Lantern", V(6, 3, -9.75), "F or X button or tap: take or place the lantern. You cannot press E while you hold it.")
+
+-- The lantern: one Model with a PrimaryPart, standing on P1 (the server keeps it non-solid).
+local lantern = Instance.new("Model")
+lantern.Name = "Lantern"
+CollectionService:AddTag(lantern, "Lantern")
+local lanternBody = part(lantern, O3, "Body", V(2, 3, 2), V(14, 5.5, -6), GOLD, { solid = false, neon = true })
+lanternBody.CanTouch = false
+lanternBody.CanQuery = false
+lanternBody.Massless = true
+local lanternLight = Instance.new("PointLight")
+lanternLight.Color = GOLD
+lanternLight.Brightness = 2
+lanternLight.Range = 20
+lanternLight.Parent = lanternBody
+lantern.PrimaryPart = lanternBody
+lantern.Parent = L3
+
+-- Beat 2: hand-off. Chasms are 24 wide; bridges are 28 long with 2 of overlap each side.
+part(L3, O3, "DayBridge_1", V(28, 2, 8), V(56, -1, 0), TEAL, day)
+part(L3, O3, "Floor_I3", V(36, 2, 20), V(86, -1, 0), CREAM)
+pedestal(L3, O3, 3, V(86, 2, -6), "Night")
+part(L3, O3, "NightBridge_1", V(28, 2, 8), V(116, -1, 0), STAR, night)
+
+-- Beat 3: held gate 1. A Night plate holds the door open; it is NOT latched.
+part(L3, O3, "Floor_I4", V(44, 2, 20), V(150, -1, 0), CREAM)
+pedestal(L3, O3, 4, V(136, 2, -6), "Day")
+part(L3, O3, "PlateNight_1", V(6, 1, 6), V(150, 0, 6), CYAN, { tags = { "Plate", "NightOnly" }, attrs = { Signal = "L3_Gate1" } })
+part(L3, O3, "Gate_1", V(4, 20, 22), V(166, 10, 0), EMBER, {
+	tags = { "Mover" },
+	attrs = { Signal = "L3_Gate1", MoveOffset = V(0, -21, 0), MoveTime = 1 },
+})
+sign(L3, O3, "Sign_Gate1", V(160, 3, -9.75), "This door is open only while the moon plate is pressed.")
+part(L3, O3, "DayBridge_2", V(28, 2, 8), V(184, -1, 0), TEAL, day)
+
+-- Beat 4: stepping stones. A Day plate holds the door; the stretch is Night.
+part(L3, O3, "Floor_I5", V(44, 2, 20), V(218, -1, 0), CREAM)
+pedestal(L3, O3, 5, V(204, 2, -6), "Night")
+part(L3, O3, "PlateDay_2", V(6, 1, 6), V(218, 0, 6), GOLD, { tags = { "Plate", "DayOnly" }, attrs = { Signal = "L3_Gate2" } })
+part(L3, O3, "Gate_2", V(4, 20, 22), V(234, 10, 0), EMBER, {
+	tags = { "Mover" },
+	attrs = { Signal = "L3_Gate2", MoveOffset = V(0, -21, 0), MoveTime = 1 },
+})
+sign(L3, O3, "Sign_Gate2", V(226, 3, -9.75), "This door is open only while the sun plate is pressed.")
+for index, x in { 253, 273, 295 } do
+	part(L3, O3, "Stone_" .. index, V(10, 2, 8), V(x, -1, 0), VIOLET, night)
+end
+
+-- Beat 5: relay run
+part(L3, O3, "Floor_I6", V(40, 2, 20), V(330, -1, 0), CREAM)
+pedestal(L3, O3, 6, V(318, 2, -6), "Day")
+for index, x in { 359, 371, 383 } do
+	part(L3, O3, "DayStep_" .. index, V(6, 2, 6), V(x, -1, 0), GOLD, day)
+end
+part(L3, O3, "Floor_I7", V(34, 2, 20), V(409, -1, 0), CREAM)
+pedestal(L3, O3, 7, V(400, 2, -6), "Night")
+part(L3, O3, "NightStone_1", V(10, 2, 8), V(441, -1, 0), VIOLET, night)
+part(L3, O3, "NightStone_2", V(10, 2, 8), V(463, -1, 0), VIOLET, night)
+part(L3, O3, "Floor_I8", V(28, 2, 20), V(492, -1, 0), CREAM)
+part(L3, O3, "ExitPortal", V(2, 8, 8), V(498, 4, 0), GOLD, {
+	tags = { "Exit" },
+	attrs = { NeedsLantern = true },
+	solid = false,
+	see = 0.3,
+	neon = true,
+})
+
+-- Star Shard cove, south of island I3
+part(L3, O3, "Floor_Cove", V(24, 2, 12), V(86, -1, 16), CREAM)
+part(L3, O3, "TP_Shard", V(8, 2, 8), V(86, -1, 32), GOLD, day)
+part(L3, O3, "Cap_Shard", V(8, 2, 8), V(86, -1, 47), VIOLET, night)
+part(L3, O3, "StarShard_L3", V(2, 2, 2), V(86, 2, 47), STAR, {
+	tags = { "StarShard", "NightOnly" },
+	attrs = { ShardId = "L3" },
+	solid = false,
+	neon = true,
+})
+part(L3, O3, "Cove_WallW", V(2, 34, 44), V(73, 5, 32), INDIGO)
+part(L3, O3, "Cove_WallE", V(2, 34, 44), V(99, 5, 32), INDIGO)
+part(L3, O3, "Cove_WallBack", V(28, 34, 2), V(86, 5, 53), INDIGO)
+
 -- Stand-in for the next level, only until the real one is built. Never replaces a real level.
-local level3 = nil
+local level4 = nil
 for _, folder in levels:GetChildren() do
-	if folder:GetAttribute("LevelIndex") == 3 and not folder:GetAttribute("StandIn") then
-		level3 = folder
+	if folder:GetAttribute("LevelIndex") == 4 and not folder:GetAttribute("StandIn") then
+		level4 = folder
 	end
 end
-if not level3 then
-	local L3 = levelFolder("Level3", 3, "The Relay", -52)
-	L3:SetAttribute("StandIn", true)
-	local origin = V(1200, 0, 0)
-	part(L3, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
-	pad(L3, origin, 0, V(0, 0.5, 0))
-	print("[BuildLevels] built a stand-in Level3 (floor and start pad) at X = 1200")
+if not level4 then
+	local L4 = levelFolder("Level4", 4, "Seesaw", -50)
+	L4:SetAttribute("StandIn", true)
+	local origin = V(1800, 0, 0)
+	part(L4, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
+	pad(L4, origin, 0, V(0, 0.5, 0))
+	print("[BuildLevels] built a stand-in Level4 (floor and start pad) at X = 1800")
 end
 
 -- The place's one ordinary spawn sits on Level 1's first checkpoint (PLAN.md 5.2). Every
@@ -310,4 +443,11 @@ spawnPad.Size = Vector3.new(8, 1, 8)
 spawnPad.CFrame = cp0.CFrame
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
-print(string.format("[BuildLevels] done: Level1 built (%d parts), Level2 built (%d parts)", #L1:GetChildren(), #L2:GetChildren()))
+print(
+	string.format(
+		"[BuildLevels] done: Level1 built (%d parts), Level2 built (%d parts), Level3 built (%d parts)",
+		#L1:GetChildren(),
+		#L2:GetChildren(),
+		#L3:GetChildren()
+	)
+)

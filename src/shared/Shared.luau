@@ -1,5 +1,5 @@
 -- Shared (ModuleScript) -> ReplicatedStorage.Shared
--- Milestones M1 to M5: constants, which world a part belongs to, the blocking test, a self-test.
+-- Milestones M1 to M7: constants, which world a part belongs to, the blocking test, a self-test.
 -- Contract: PLAN.md section 5.3, script 1.
 
 local CollectionService = game:GetService("CollectionService")
@@ -36,6 +36,10 @@ Shared.C = {
 
 	LevelCompleteDelay = 2.5, -- seconds of celebration between the exit touch and the next level
 	ToastSeconds = 3, -- how long a toast stays up
+
+	PromptRange = 10, -- studs: how close you must be to use a pedestal (verify V29)
+	-- Where the lantern hangs, measured from the holder's RightHand. Tune by eye in Studio.
+	LanternHandOffset = CFrame.new(0, -2, 0),
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.

@@ -1,10 +1,11 @@
 -- GameServer (Script) -> ServerScriptService.GameServer
--- Milestones M2 to M6: the server owns each player's world (PLAN.md 2.4), enforces the
+-- Milestones M2 to M7: the server owns each player's world (PLAN.md 2.4), enforces the
 -- switch cooldown (2.2), runs checkpoints, hazards, KillY and Reset (2.6), plates, signals
 -- and movers (5.5), the solo echo (2.5), the Solo/Duo mode (4.1), the level flow
--- (exit, level complete, moving the team to the next level) and sweepers (5.5).
+-- (exit, level complete, moving the team to the next level), sweepers (5.5) and the
+-- lantern with its pedestals (2.7).
 -- Contract: PLAN.md section 5.3, script 2, and 5.4 (remotes).
--- Not built yet: lantern (M7), zones (M8), finish (M9), saved data (M10).
+-- Not built yet: zones (M8), finish (M9), saved data (M10).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -44,6 +45,12 @@ type Level = {
 	signals: { [string]: Signal },
 	sweepers: { Sweeper },
 	hazards: { BasePart },
+	-- Lantern levels only (PLAN.md 2.7). pedestals is sorted by Order.
+	pedestals: { BasePart },
+	lantern: Model?,
+	lanternHalf: number, -- from the lantern's pivot down to its underside
+	lastPedestal: BasePart?, -- the last pedestal the lantern was placed on
+	lanternOn: BasePart?, -- the pedestal it stands on now; nil while it is carried
 }
 local plateMaterial: { [BasePart]: Enum.Material } = {}
 
@@ -89,6 +96,11 @@ local function readLevel(folder: Instance): Level
 		signals = {},
 		sweepers = startSweepers(folder),
 		hazards = {},
+		pedestals = {},
+		lantern = nil,
+		lanternHalf = 0,
+		lastPedestal = nil,
+		lanternOn = nil,
 	}
 	for _, part in CollectionService:GetTagged("Hazard") do
 		if part:IsA("BasePart") and part:IsDescendantOf(folder) then
@@ -115,6 +127,65 @@ local function readLevel(folder: Instance): Level
 	end
 	if not data.checkpoints[0] then
 		warn("[GameServer] builder error: " .. folder:GetFullName() .. " has no checkpoint with Order 0")
+	end
+
+	-- Pedestals and the lantern (PLAN.md 2.7, 5.6)
+	local pedestalOrders: { [number]: boolean } = {}
+	for _, part in CollectionService:GetTagged("Pedestal") do
+		if part:IsA("BasePart") and part:IsDescendantOf(folder) then
+			local order = part:GetAttribute("Order")
+			if Shared.partWorld(part) ~= "Both" then
+				warn("[GameServer] builder error: pedestal " .. part:GetFullName() .. " has a world tag")
+			elseif typeof(order) ~= "number" then
+				warn("[GameServer] builder error: pedestal " .. part:GetFullName() .. " has no Order")
+			elseif data.checkpoints[order] or pedestalOrders[order] then
+				warn("[GameServer] builder error: two checkpoints with Order " .. order .. ": " .. part:GetFullName())
+			else
+				pedestalOrders[order] = true
+				table.insert(data.pedestals, part)
+			end
+		end
+	end
+	table.sort(data.pedestals, function(a, b)
+		return a:GetAttribute("Order") < b:GetAttribute("Order")
+	end)
+	if data.pedestals[1] then
+		for order, part in data.checkpoints do
+			if order > data.pedestals[1]:GetAttribute("Order") then
+				warn("[GameServer] builder error: plain checkpoint after the first pedestal: " .. part:GetFullName())
+			end
+		end
+	end
+	for _, model in CollectionService:GetTagged("Lantern") do
+		if model:IsDescendantOf(folder) then
+			if not model:IsA("Model") or not model.PrimaryPart then
+				warn("[GameServer] builder error: Lantern " .. model:GetFullName() .. " is not a Model with a PrimaryPart")
+			elseif data.lantern then
+				warn("[GameServer] builder error: a second Lantern: " .. model:GetFullName())
+			elseif not data.pedestals[1] then
+				warn("[GameServer] builder error: Lantern " .. model:GetFullName() .. " but no pedestal in its level")
+			else
+				-- The lantern never blocks, trips or weighs on anyone, and holds together.
+				for _, inst in model:GetDescendants() do
+					if inst:IsA("BasePart") then
+						inst.Anchored = true
+						inst.CanCollide = false
+						inst.CanTouch = false
+						inst.CanQuery = false
+						inst.Massless = true
+						if inst ~= model.PrimaryPart then
+							local weld = Instance.new("WeldConstraint")
+							weld.Part0 = model.PrimaryPart
+							weld.Part1 = inst
+							weld.Parent = inst
+						end
+					end
+				end
+				local boxCFrame, boxSize = model:GetBoundingBox()
+				data.lantern = model
+				data.lanternHalf = model:GetPivot().Position.Y - (boxCFrame.Position.Y - boxSize.Y / 2)
+			end
+		end
 	end
 
 	local function signalFor(part: Instance): Signal?
@@ -290,6 +361,9 @@ end
 -- Returns true when the switch happened, or false and the reason (PLAN.md 5.4 SwitchDenied).
 -- groundCF and groundWorld are where the player last stood, as their device reported it.
 local function trySwitch(player: Player, cause: string, groundCF: CFrame?, groundWorld: string?): (boolean, string?)
+	if cause == "Key" and player:GetAttribute("HoldingLantern") then
+		return false, "Lantern"
+	end
 	local now = os.clock()
 	if cause == "Key" and now - (lastSwitch[player] or -math.huge) < C.ServerSwitchCooldown then
 		return false, "Cooldown"
@@ -431,6 +505,71 @@ local function tickPlates()
 end
 
 ----------------------------------------------------------------------------------------
+-- The lantern, part 1: where it is (PLAN.md 2.7)
+----------------------------------------------------------------------------------------
+
+local current: Level? = nil -- the record of the level being played
+local holder: Player? = nil -- who carries the lantern, if anyone
+local handWeld: WeldConstraint? = nil -- joins the lantern to the holder's hand
+
+-- Stands a level's lantern on a pedestal, anchored. LastPedestal is not touched here.
+local function seatLantern(data: Level, pedestal: BasePart)
+	local lantern = data.lantern :: Model
+	for _, inst in lantern:GetDescendants() do
+		if inst:IsA("BasePart") then
+			inst.Anchored = true
+		end
+	end
+	lantern:PivotTo(CFrame.new(pedestal.Position + Vector3.new(0, pedestal.Size.Y / 2 + data.lanternHalf, 0)))
+	data.lanternOn = pedestal
+end
+
+-- The pedestal the lantern stands on says "Take lantern". While someone carries it,
+-- LastPedestal and every pedestal after it say "Place lantern". All others show nothing:
+-- the lantern only moves forward.
+-- ponytail: a prompt looks the same to every player, so the partner of the holder also sees
+-- "Place lantern" (pressing it does nothing). Per-player prompts need client code.
+local function refreshPrompts(data: Level)
+	local lastOrder = if data.lastPedestal then data.lastPedestal:GetAttribute("Order") else 0
+	for _, pedestal in data.pedestals do
+		local prompt = pedestal:FindFirstChildOfClass("ProximityPrompt")
+		if prompt then
+			local here = data.lanternOn == pedestal
+			prompt.ActionText = if here then "Take lantern" else "Place lantern"
+			prompt.Enabled = here or (data == current and holder ~= nil and pedestal:GetAttribute("Order") >= lastOrder)
+		end
+	end
+end
+
+-- Nobody holds the lantern any more: it is back on LastPedestal.
+local function resetLantern()
+	if handWeld then
+		handWeld:Destroy()
+		handWeld = nil
+	end
+	holder = nil
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("HoldingLantern") then
+			player:SetAttribute("HoldingLantern", false)
+		end
+	end
+	if current and current.lantern and current.lastPedestal then
+		seatLantern(current, current.lastPedestal)
+		refreshPrompts(current)
+	end
+end
+
+-- Called when this player is sent back, dies or leaves: if they carried the lantern, it
+-- returns to its pedestal.
+local function dropLantern(player: Player)
+	if holder == player then
+		resetLantern()
+		notify:FireClient(player, "Toast", { text = "The lantern returned to its pedestal" })
+		print(string.format("[Lantern] back on its pedestal (%s lost it)", player.Name))
+	end
+end
+
+----------------------------------------------------------------------------------------
 -- Checkpoints, hazards, KillY, Reset
 ----------------------------------------------------------------------------------------
 
@@ -469,9 +608,11 @@ local function placeAtCheckpoint(player: Player)
 	root.Anchored = false
 end
 
--- Fade, move to the checkpoint, fade back. The echo rule is in setWorld; the lantern rule comes later.
+-- Fade, move to the checkpoint, fade back. The echo rule is in setWorld. A holder who is
+-- sent back loses the lantern to its pedestal.
 local function respawn(player: Player)
 	lastRespawn[player] = os.clock()
+	dropLantern(player)
 	notify:FireClient(player, "Respawn", {})
 	task.wait(C.RespawnFade)
 	placeAtCheckpoint(player)
@@ -529,20 +670,32 @@ local function tickHazards()
 	end
 end
 
+-- Makes this pad or pedestal the player's checkpoint, if its Order is higher than theirs.
+-- Checkpoints never go back (PLAN.md 2.6).
+local function setCheckpoint(player: Player, checkpoint: BasePart)
+	local order = checkpoint:GetAttribute("Order")
+	local reached = checkpointOf[player] and checkpointOf[player]:GetAttribute("Order") or 0
+	if order <= reached then
+		return
+	end
+	checkpointOf[player] = checkpoint
+	if spawnOf[player] then
+		-- On top of the part: a new character must not appear inside a 4-tall pedestal.
+		spawnOf[player].CFrame = checkpoint.CFrame + Vector3.new(0, checkpoint.Size.Y / 2, 0)
+	end
+	player:SetAttribute("CheckpointOrder", order)
+	notify:FireClient(player, "Checkpoint", { order = order })
+	print(string.format("[Checkpoint] %s reached %d", player.Name, order))
+end
+
+-- A pad was touched. Pedestals are not handled here: they count when the lantern is
+-- placed on them (placeLantern).
 local function onCheckpoint(player: Player, checkpoint: BasePart)
 	if not Shared.visibleIn(checkpoint, player:GetAttribute("World") or "Day") then
 		return
 	end
-	local order = checkpoint:GetAttribute("Order")
-	local current = checkpointOf[player] and checkpointOf[player]:GetAttribute("Order") or 0
-	if checkpoints[order] == checkpoint and order > current then
-		checkpointOf[player] = checkpoint
-		if spawnOf[player] then
-			spawnOf[player].CFrame = checkpoint.CFrame
-		end
-		player:SetAttribute("CheckpointOrder", order)
-		notify:FireClient(player, "Checkpoint", { order = order })
-		print(string.format("[Checkpoint] %s reached %d", player.Name, order))
+	if checkpoints[checkpoint:GetAttribute("Order")] == checkpoint then
+		setCheckpoint(player, checkpoint)
 	end
 end
 
@@ -620,11 +773,104 @@ requestReset.OnServerEvent:Connect(function(player)
 end)
 
 ----------------------------------------------------------------------------------------
+-- The lantern, part 2: taking and placing (PLAN.md 2.7)
+----------------------------------------------------------------------------------------
+
+-- From the pedestal it stands on, into the player's right hand.
+local function takeLantern(player: Player, pedestal: BasePart): boolean
+	local data = current
+	local character = player.Character
+	local hand = character and character:FindFirstChild("RightHand")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not data or not data.lantern or holder or data.lanternOn ~= pedestal then
+		return false
+	end
+	if not hand or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	local lantern = data.lantern
+	lantern:PivotTo((hand :: BasePart).CFrame * C.LanternHandOffset)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = hand :: BasePart
+	weld.Part1 = lantern.PrimaryPart
+	weld.Parent = lantern.PrimaryPart
+	for _, inst in lantern:GetDescendants() do
+		if inst:IsA("BasePart") then
+			inst.Anchored = false
+		end
+	end
+	handWeld = weld
+	holder = player
+	data.lanternOn = nil
+	player:SetAttribute("HoldingLantern", true)
+	refreshPrompts(data)
+	print(string.format("[Lantern] %s took it from %s", player.Name, pedestal.Name))
+	return true
+end
+
+-- From the holder's hand onto LastPedestal or a later pedestal, never an earlier one.
+-- The pedestal becomes LastPedestal and the checkpoint of every player.
+local function placeLantern(player: Player, pedestal: BasePart): boolean
+	local data = current
+	if not data or not data.lantern or holder ~= player or not data.lastPedestal then
+		return false
+	end
+	if pedestal ~= data.lastPedestal and pedestal:GetAttribute("Order") <= data.lastPedestal:GetAttribute("Order") then
+		return false
+	end
+	if handWeld then
+		handWeld:Destroy()
+		handWeld = nil
+	end
+	holder = nil
+	player:SetAttribute("HoldingLantern", false)
+	data.lastPedestal = pedestal
+	seatLantern(data, pedestal)
+	refreshPrompts(data)
+	print(string.format("[Lantern] %s placed it on %s", player.Name, pedestal.Name))
+	for _, other in Players:GetPlayers() do
+		setCheckpoint(other, pedestal)
+	end
+	return true
+end
+
+-- Every pedestal gets its prompt once, when the server starts (F, gamepad X, or a tap).
+for _, data in levelData do
+	for _, pedestal in data.pedestals do
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ObjectText = "Pedestal"
+		prompt.KeyboardKeyCode = Enum.KeyCode.F
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = C.PromptRange
+		prompt.RequiresLineOfSight = false -- a hidden other-world part must not hide it
+		prompt.Enabled = false
+		prompt.Parent = pedestal
+		prompt.Triggered:Connect(function(player)
+			-- Never trust the client about where it stands (5 studs of slack for lag).
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not current or not pedestal:IsDescendantOf(current.folder) or not root then
+				return
+			end
+			if ((root :: BasePart).Position - pedestal.Position).Magnitude > C.PromptRange + 5 then
+				return
+			end
+			if holder == player then
+				placeLantern(player, pedestal)
+			elseif not holder then
+				takeLantern(player, pedestal)
+			end
+		end)
+	end
+end
+
+----------------------------------------------------------------------------------------
 -- Level flow: exit, level complete, moving between levels (PLAN.md 5.3, E8)
 ----------------------------------------------------------------------------------------
 
--- Level n as it was built: Movers back at their start, latches off, plates unpressed.
--- The lantern part of this comes with M7.
+-- Level n as it was built: Movers back at their start, latches off, plates unpressed,
+-- the lantern on the first pedestal. goToLevel has already taken it out of any hand.
 local function resetLevel(n: number)
 	local data = levelData[n]
 	if not data then
@@ -643,6 +889,11 @@ local function resetLevel(n: number)
 			mover.inst:PivotTo(mover.start)
 		end
 	end
+	if data.lantern then
+		data.lastPedestal = data.pedestals[1]
+		seatLantern(data, data.pedestals[1])
+		refreshPrompts(data)
+	end
 end
 
 local completing = false -- true from the exit touch until the team has moved on
@@ -655,6 +906,8 @@ local function goToLevel(n: number, reason: string): boolean
 		warn("[GameServer] no folder in Workspace.Levels has LevelIndex = " .. tostring(n))
 		return false
 	end
+	resetLantern() -- the lantern of the level being left stays in that level
+	current = data
 	level, killY, checkpoints, signals = data.folder, data.killY, data.checkpoints, data.signals
 	sweepers = data.sweepers
 	hazards = data.hazards
@@ -773,6 +1026,14 @@ local function onCharacter(player: Player, character: Model)
 	end
 	character.DescendantAdded:Connect(group)
 
+	-- A holder who dies (the Roblox menu's "Reset Character") loses the lantern at once.
+	local humanoid = character:WaitForChild("Humanoid", 5)
+	if humanoid then
+		(humanoid :: Humanoid).Died:Connect(function()
+			dropLantern(player)
+		end)
+	end
+
 	-- A new character (first spawn, or the Roblox menu's "Reset Character") is put on the
 	-- player's own hidden spawn by Roblox itself (see onPlayer); only the world is set here.
 	local checkpoint = checkpointOf[player] or checkpoints[0]
@@ -786,6 +1047,7 @@ local function onPlayer(player: Player)
 	setWorld(player, "Day")
 	player:SetAttribute("CheckpointOrder", 0)
 	player:SetAttribute("FreeHints", 1)
+	player:SetAttribute("HoldingLantern", false)
 
 	-- Each player gets a hidden SpawnLocation that follows their checkpoint, and Roblox
 	-- respawns them on it (Player.RespawnLocation). Moving a new character from a script
@@ -824,6 +1086,9 @@ for _, player in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	if holder == player then
+		resetLantern() -- E9: the lantern goes back to its pedestal
+	end
 	updateMode(player)
 	lastSwitch[player] = nil
 	checkpointOf[player] = nil

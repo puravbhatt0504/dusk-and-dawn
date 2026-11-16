@@ -161,6 +161,7 @@ while os.clock() - entered < 5 do
 	end
 	task.wait()
 end
+humanoid:MoveTo(root.Position) -- stop walking towards the portal
 task.wait(1)
 local bannerSeen = table.find(toastTexts, "Level 1 complete!") ~= nil
 local arrivedText = if arrived then string.format("%.2f", arrived) else "never"

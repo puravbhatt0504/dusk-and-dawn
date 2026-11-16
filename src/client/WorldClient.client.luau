@@ -309,6 +309,11 @@ local function requestSwitch(cause: string)
 	if not root then
 		return
 	end
+	-- The lantern holder cannot switch by key (PLAN.md 2.7). The server refuses it too.
+	if cause == "Key" and player:GetAttribute("HoldingLantern") then
+		showDenied(DENIED_TEXT.Lantern)
+		return
+	end
 	local target = Shared.other(world :: string)
 	if Shared.wouldBlock((root :: BasePart).CFrame, target) then
 		showDenied("Can't switch here") -- the cooldown does not start (PLAN.md 2.3)
