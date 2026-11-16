@@ -1,7 +1,7 @@
 -- SetupPlace: NOT a game script. Paste the whole file into Studio's Command Bar (edit mode)
 -- and press Enter. It creates the place objects the game scripts expect: remotes, skies,
 -- lighting objects and fixed values, sounds and the HUD. It grows with each milestone
--- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast).
+-- (M2: switching; M3: Reset button, Fade, two more remotes; M5: Toast; M8: AutoJumpEnabled off).
 -- Contract: PLAN.md 5.1, 5.2, 5.4; design/art-audio.md 3.1, 3.3, 9.1, 9.2.
 -- Safe to run again: it reuses what is there and never clears a SoundId.
 -- Not done here: MaterialService (PLAN.md Q14 decides it), the Day lighting preset
@@ -159,6 +159,9 @@ resetButton.Size = UDim2.new(0, 88, 0, 44)
 resetButton.Text = "Reset"
 resetButton.AutoButtonColor = true
 panel(resetButton, 20)
+
+-- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
+game:GetService("StarterPlayer").AutoJumpEnabled = false
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Setup place")
 print("[SetupPlace] done: 4 Remotes, Skies, Lighting, 5 Sounds and StarterGui.HUD (Flash, Fade, Denied, Toast, ResetButton) are in place")

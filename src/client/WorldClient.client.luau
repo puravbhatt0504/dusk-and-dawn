@@ -1,9 +1,10 @@
 -- WorldClient (LocalScript) -> StarterPlayer.StarterPlayerScripts.WorldClient
--- Milestones M1 to M4: switch between Day and Night on this player's own screen, ask the
+-- Milestones M1 to M8: switch between Day and Night on this player's own screen, ask the
 -- server to agree, refuse blocked switches, play the switch effects, outline players who
--- are in the other world, and track the last ground spot for the echo.
--- Contract: PLAN.md sections 2.1 to 2.5, 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
--- Not built yet: lantern (M7), jump-flip (M8).
+-- are in the other world, track the last ground spot for the echo, refuse the lantern
+-- holder's key, and jump-flip (every jump flips the world while SwitchMode is "JumpFlip").
+-- Contract: PLAN.md sections 2.1 to 2.5, 2.8, 2.10, 2.12, 3.6 and 5.3 (script 5); design/art-audio.md section 5.
+-- Not built yet: clocks and sunrise (M9), hints (M11).
 
 local ContextActionService = game:GetService("ContextActionService")
 local Lighting = game:GetService("Lighting")
@@ -69,6 +70,7 @@ local DENIED_TEXT = {
 	Lantern = "Holding the lantern",
 	Auto = "The clock decides",
 	JumpOnly = "Jump to switch",
+	NoSwitch = "No switching here",
 }
 local FIELD_OF_VIEW = 70
 local INSTANT = TweenInfo.new(0)
@@ -296,12 +298,13 @@ local function trackGround()
 end
 RunService.Heartbeat:Connect(trackGround)
 
--- The player asks to switch. The client switches at once so it feels instant, then tells
--- the server, which either agrees or refuses (PLAN.md 2.2).
+-- The player asks to switch: cause "Key" (E, gamepad Y, touch) or "Jump" (a jump-flip).
+-- The client switches at once so it feels instant, then tells the server, which either
+-- agrees or refuses (PLAN.md 2.2). In a linked pair the server swaps the partner too.
 local lastSwitchTime = -math.huge
 local function requestSwitch(cause: string)
 	local now = os.clock()
-	if now - lastSwitchTime < C.SwitchCooldown then
+	if now - lastSwitchTime < (if cause == "Jump" then C.JumpFlipCooldown else C.SwitchCooldown) then
 		return
 	end
 	local character = player.Character
@@ -312,6 +315,18 @@ local function requestSwitch(cause: string)
 	-- The lantern holder cannot switch by key (PLAN.md 2.7). The server refuses it too.
 	if cause == "Key" and player:GetAttribute("HoldingLantern") then
 		showDenied(DENIED_TEXT.Lantern)
+		return
+	end
+	-- Zone rules (PLAN.md 2.8, 2.9), set by the server.
+	local mode = player:GetAttribute("SwitchMode")
+	if mode == "AutoFlip" then
+		showDenied(DENIED_TEXT.Auto)
+		return
+	elseif mode == "NoSwitch" then
+		showDenied(DENIED_TEXT.NoSwitch)
+		return
+	elseif mode == "JumpFlip" and cause == "Key" then
+		showDenied(DENIED_TEXT.JumpOnly)
 		return
 	end
 	local target = Shared.other(world :: string)
@@ -351,6 +366,22 @@ ContextActionService:BindAction("SwitchWorld", function(_, state)
 end, true, Enum.KeyCode.E, Enum.KeyCode.ButtonY)
 ContextActionService:SetTitle("SwitchWorld", "Switch")
 ContextActionService:SetPosition("SwitchWorld", UDim2.new(1, -200, 1, -150))
+
+-- Jump-flip (PLAN.md 2.8): while SwitchMode is "JumpFlip", every take-off flips the world.
+-- Walking off a ledge is Freefall, not Jumping, so it flips nothing. A blocked flip shows
+-- the flash; the jump itself still happens.
+local function watchJumps(character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	humanoid.StateChanged:Connect(function(_, state)
+		if state == Enum.HumanoidStateType.Jumping and player:GetAttribute("SwitchMode") == "JumpFlip" then
+			requestSwitch("Jump")
+		end
+	end)
+end
+player.CharacterAdded:Connect(watchJumps)
+if player.Character then
+	task.spawn(watchJumps, player.Character)
+end
 
 -- Studio only, for testing.
 if RunService:IsStudio() then

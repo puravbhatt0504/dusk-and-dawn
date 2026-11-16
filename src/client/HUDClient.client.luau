@@ -1,10 +1,11 @@
 -- HUDClient (LocalScript) -> StarterGui.HUD.HUDClient
--- Milestones M3 and M5: the Reset button, the respawn fade, the toast (also used as the
--- "level complete" banner).
+-- Milestones M3, M5 and M8: the Reset button, the respawn fade, the toast (also used as the
+-- "level complete" banner and for the zone toasts).
 -- Contract: PLAN.md 2.6 and 5.3 (script 6); design/art-audio.md 9.2.
 -- Not built yet: timer and finish (M9), menu (M10), hints and callouts (M11).
 
 local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -75,6 +76,21 @@ local function onNotify(kind: string, data: any)
 	end
 end
 notify.OnClientEvent:Connect(onNotify)
+
+-- A toast when the zone rule under the player changes (PLAN.md onSwitchMode).
+local SWITCH_MODE_TOAST = {
+	JumpFlip = "Jump to switch",
+	Linked = "Linked! Either of you swaps both",
+	AutoFlip = "The clock decides",
+}
+local player = Players.LocalPlayer
+local function onSwitchMode()
+	local text = SWITCH_MODE_TOAST[player:GetAttribute("SwitchMode")]
+	if text then
+		showToast(text, C.ToastSeconds)
+	end
+end
+player:GetAttributeChangedSignal("SwitchMode"):Connect(onSwitchMode)
 
 -- Reset: back to the checkpoint. The server enforces the same 2 second cooldown.
 local lastReset = -math.huge

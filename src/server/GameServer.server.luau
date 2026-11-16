@@ -1,11 +1,11 @@
 -- GameServer (Script) -> ServerScriptService.GameServer
--- Milestones M2 to M7: the server owns each player's world (PLAN.md 2.4), enforces the
+-- Milestones M2 to M8: the server owns each player's world (PLAN.md 2.4), enforces the
 -- switch cooldown (2.2), runs checkpoints, hazards, KillY and Reset (2.6), plates, signals
 -- and movers (5.5), the solo echo (2.5), the Solo/Duo mode (4.1), the level flow
--- (exit, level complete, moving the team to the next level), sweepers (5.5) and the
--- lantern with its pedestals (2.7).
+-- (exit, level complete, moving the team to the next level), sweepers (5.5), the
+-- lantern with its pedestals (2.7) and zones with linked switching and jump-flip (2.8).
 -- Contract: PLAN.md section 5.3, script 2, and 5.4 (remotes).
--- Not built yet: zones (M8), finish (M9), saved data (M10).
+-- Not built yet: auto-flip and finish (M9), saved data (M10).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -51,6 +51,7 @@ type Level = {
 	lanternHalf: number, -- from the lantern's pivot down to its underside
 	lastPedestal: BasePart?, -- the last pedestal the lantern was placed on
 	lanternOn: BasePart?, -- the pedestal it stands on now; nil while it is carried
+	zones: { BasePart }, -- Zone parts with a valid SwitchMode (PLAN.md 2.8, 2.9)
 }
 local plateMaterial: { [BasePart]: Enum.Material } = {}
 
@@ -101,7 +102,18 @@ local function readLevel(folder: Instance): Level
 		lanternHalf = 0,
 		lastPedestal = nil,
 		lanternOn = nil,
+		zones = {},
 	}
+	for _, part in CollectionService:GetTagged("Zone") do
+		if part:IsA("BasePart") and part:IsDescendantOf(folder) then
+			local mode = part:GetAttribute("SwitchMode")
+			if mode == "Linked" or mode == "AutoFlip" or mode == "NoSwitch" then
+				table.insert(data.zones, part)
+			else
+				warn("[GameServer] builder error: Zone " .. part:GetFullName() .. " needs SwitchMode Linked, AutoFlip or NoSwitch")
+			end
+		end
+	end
 	for _, part in CollectionService:GetTagged("Hazard") do
 		if part:IsA("BasePart") and part:IsDescendantOf(folder) then
 			table.insert(data.hazards, part)
@@ -256,13 +268,43 @@ for _, folder in levels:GetChildren() do
 	end
 end
 
--- The level being played. Only goToLevel (further down) changes these six.
+-- The level being played. Only goToLevel (further down) changes these seven.
 local level: Instance? = nil
 local killY = -math.huge
 local checkpoints: { [number]: BasePart } = {} -- by Order
 local signals: { [string]: Signal } = {}
 local sweepers: { Sweeper } = {}
 local hazards: { BasePart } = {}
+local zones: { BasePart } = {}
+
+-- Is this point inside the zone's box?
+local function inZone(pos: Vector3, zone: BasePart): boolean
+	local offset = zone.CFrame:PointToObjectSpace(pos)
+	return math.abs(offset.X) <= zone.Size.X / 2
+		and math.abs(offset.Y) <= zone.Size.Y / 2
+		and math.abs(offset.Z) <= zone.Size.Z / 2
+end
+
+do -- a 10 x 10 x 10 zone at the origin
+	local zone = Instance.new("Part")
+	zone.Size = Vector3.new(10, 10, 10)
+	assert(inZone(Vector3.new(0, 0, 0), zone) == true, "inZone: centre")
+	assert(inZone(Vector3.new(4.9, 0, 0), zone) == true, "inZone: just inside")
+	assert(inZone(Vector3.new(5.1, 0, 0), zone) == false, "inZone: just outside")
+	assert(inZone(Vector3.new(0, 6, 0), zone) == false, "inZone: above")
+	zone:Destroy()
+end
+
+-- The zone of the level being played that holds this point, or nil (PLAN.md zoneModeAt:
+-- the zone's SwitchMode attribute is the mode).
+local function zoneAt(pos: Vector3): BasePart?
+	for _, zone in zones do
+		if inZone(pos, zone) then
+			return zone
+		end
+	end
+	return nil
+end
 
 ----------------------------------------------------------------------------------------
 -- Worlds and switching
@@ -358,26 +400,81 @@ local function setWorld(player: Player, world: string)
 	end
 end
 
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	return character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+-- Two players in the same Linked zone are a pair (PLAN.md 2.8); tickZones keeps this.
+local pairOf: { [Player]: Player } = {}
+local lastPairSwap = -math.huge -- the pair shares one cooldown
+
+-- `presser` pressed the key: both players swap worlds, or neither does. A refusal to the
+-- presser is sent by the caller; the partner gets theirs here.
+local function linkedSwap(presser: Player, partner: Player): (boolean, string?)
+	local now = os.clock()
+	if now - lastPairSwap < C.ServerSwitchCooldown then
+		return false, "Cooldown"
+	end
+	local worldA = presser:GetAttribute("World") or "Day"
+	local worldB = partner:GetAttribute("World") or "Day"
+	local rootA, rootB = rootOf(presser), rootOf(partner)
+	if
+		(rootA and Shared.wouldBlock(rootA.CFrame, Shared.other(worldA)))
+		or (rootB and Shared.wouldBlock(rootB.CFrame, Shared.other(worldB)))
+	then
+		switchDenied:FireClient(partner, "Blocked", worldB)
+		return false, "Blocked"
+	end
+	lastPairSwap = now
+	setWorld(presser, Shared.other(worldA))
+	setWorld(partner, Shared.other(worldB))
+	switchCount += 1
+	print(string.format("[Switch] linked: %s and %s swap (switch %d on this server)", presser.Name, partner.Name, switchCount))
+	return true
+end
+
 -- Returns true when the switch happened, or false and the reason (PLAN.md 5.4 SwitchDenied).
--- groundCF and groundWorld are where the player last stood, as their device reported it.
+-- cause "Key" is the switch key, "Jump" a jump-flip. groundCF and groundWorld are where the
+-- player last stood, as their device reported it.
 local function trySwitch(player: Player, cause: string, groundCF: CFrame?, groundWorld: string?): (boolean, string?)
 	if cause == "Key" and player:GetAttribute("HoldingLantern") then
 		return false, "Lantern"
 	end
+	local mode = player:GetAttribute("SwitchMode") or "Normal"
+	if mode == "AutoFlip" then
+		return false, "Auto"
+	elseif mode == "NoSwitch" then
+		return false, "NoSwitch"
+	elseif mode == "Linked" then
+		-- A jump never flips a pair. A "Jump" here means the device had not yet heard that
+		-- the pair formed; it is refused and snaps back.
+		if cause ~= "Key" or not pairOf[player] then
+			return false, nil
+		end
+		return linkedSwap(player, pairOf[player])
+	elseif (mode == "JumpFlip") ~= (cause == "Jump") then
+		return false, if cause == "Key" then "JumpOnly" else nil
+	end
 	local now = os.clock()
-	if cause == "Key" and now - (lastSwitch[player] or -math.huge) < C.ServerSwitchCooldown then
+	local cooldown = if cause == "Jump" then C.ServerJumpFlipCooldown else C.ServerSwitchCooldown
+	if now - (lastSwitch[player] or -math.huge) < cooldown then
 		return false, "Cooldown"
 	end
 	lastSwitch[player] = now
 	local oldWorld = player:GetAttribute("World") or "Day"
 	local world = Shared.other(oldWorld)
-	clearEcho()
+	-- A jump-flip makes no echo and leaves an older one where it is (PLAN.md 2.5); setWorld
+	-- still removes it if the player flips into its world.
+	if cause == "Key" then
+		clearEcho()
+	end
 	setWorld(player, world)
 
 	-- Solo: leave an echo at the last ground spot, if that ground was in the world just left.
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if ReplicatedStorage:GetAttribute("Mode") == "Solo" and root and groundCF and groundWorld == oldWorld then
+	if cause == "Key" and ReplicatedStorage:GetAttribute("Mode") == "Solo" and root and groundCF and groundWorld == oldWorld then
 		-- Written so a broken number from the client fails the test and falls back.
 		local near = (groundCF.Position - (root :: BasePart).Position).Magnitude <= C.EchoMaxDistance
 		makeEcho(player, if near then groundCF else (root :: BasePart).CFrame, oldWorld)
@@ -398,8 +495,7 @@ end
 
 requestSwitch.OnServerEvent:Connect(function(player, cause, groundCF, groundWorld)
 	-- Never trust what a client sends: only known values are accepted.
-	-- "Jump" (jump-flip, M8) is not built yet, so only "Key" does anything.
-	if cause ~= "Key" then
+	if cause ~= "Key" and cause ~= "Jump" then
 		return
 	end
 	if typeof(groundCF) ~= "CFrame" then
@@ -413,6 +509,98 @@ requestSwitch.OnServerEvent:Connect(function(player, cause, groundCF, groundWorl
 		switchDenied:FireClient(player, reason, player:GetAttribute("World"))
 	end
 end)
+
+----------------------------------------------------------------------------------------
+-- Zones: linked switching and jump-flip (PLAN.md 2.8)
+----------------------------------------------------------------------------------------
+
+local zoneOf: { [Player]: BasePart? } = {} -- the zone each player stood in at the last check
+local zoneSince: { [Player]: number } = {} -- when they entered it
+local chain: Beam? = nil -- the cosmetic chain between a pair
+
+-- The chain hangs between two root parts, or is taken away (no physics, PLAN.md 2.8).
+local function setChain(rootA: BasePart?, rootB: BasePart?)
+	if chain then
+		local a0, a1 = chain.Attachment0, chain.Attachment1
+		if rootA and rootB and a0 and a1 and a0.Parent == rootA and a1.Parent == rootB then
+			return
+		end
+		if a0 then
+			a0:Destroy()
+		end
+		if a1 then
+			a1:Destroy()
+		end
+		chain:Destroy()
+		chain = nil
+	end
+	if rootA and rootB then
+		local a0 = Instance.new("Attachment")
+		a0.Name = "ChainEnd"
+		a0.Parent = rootA
+		local a1 = Instance.new("Attachment")
+		a1.Name = "ChainEnd"
+		a1.Parent = rootB
+		local beam = Instance.new("Beam")
+		beam.Name = "PairChain"
+		beam.Attachment0 = a0
+		beam.Attachment1 = a1
+		beam.Width0 = 0.15
+		beam.Width1 = 0.15
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.Color = ColorSequence.new(C.ChainColor)
+		beam.Parent = rootA
+		chain = beam
+	end
+end
+
+-- ZoneHz times a second: every player's SwitchMode, the pair, and the pair's worlds.
+-- ponytail: pairs only the first two players; servers hold 2 (PLAN.md 4.1).
+local function tickZones()
+	local list = Players:GetPlayers()
+	for _, player in list do
+		local root = rootOf(player)
+		local zone = if root then zoneAt(root.Position) else nil
+		if zone ~= zoneOf[player] then
+			zoneSince[player] = os.clock()
+		end
+		zoneOf[player] = zone
+	end
+
+	local a, b = list[1], list[2]
+	local shared = a and b and zoneOf[a] or nil
+	local paired = shared ~= nil and zoneOf[b] == shared and shared:GetAttribute("SwitchMode") == "Linked"
+	table.clear(pairOf)
+	if paired then
+		pairOf[a] = b
+		pairOf[b] = a
+	end
+
+	for _, player in list do
+		local zone = zoneOf[player]
+		local mode = if zone then zone:GetAttribute("SwitchMode") else "Normal"
+		if mode == "Linked" and not pairOf[player] then
+			mode = "JumpFlip" -- solo, or alone in the zone
+		end
+		if player:GetAttribute("SwitchMode") ~= mode then
+			player:SetAttribute("SwitchMode", mode)
+		end
+	end
+
+	-- A pair in the same world (just formed): whoever entered last is flipped, unless that
+	-- would put them inside a solid part; then the next check tries again.
+	if paired and a:GetAttribute("World") == b:GetAttribute("World") then
+		local later = if (zoneSince[a] or 0) > (zoneSince[b] or 0) then a else b
+		local root = rootOf(later)
+		local target = Shared.other(later:GetAttribute("World") or "Day")
+		if root and not Shared.wouldBlock(root.CFrame, target) then
+			setWorld(later, target)
+			print(string.format("[Zone] pair formed: %s flipped to %s", later.Name, target))
+		end
+	end
+	setChain(if paired then rootOf(a) else nil, if paired then rootOf(b) else nil)
+end
 
 ----------------------------------------------------------------------------------------
 -- Plates, signals, movers (PLAN.md 5.5, 5.6)
@@ -603,7 +791,14 @@ local function placeAtCheckpoint(player: Player)
 	character:PivotTo(CFrame.new(checkpoint.Position + Vector3.new(0, above, 0)) * checkpoint.CFrame.Rotation)
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
-	setWorld(player, startWorldOf(checkpoint))
+	-- Inside a paired Linked zone you come back in the world opposite your partner's (3.3).
+	local world = startWorldOf(checkpoint)
+	local partner = pairOf[player]
+	local partnerZone = partner and zoneOf[partner]
+	if partner and partnerZone and inZone(checkpoint.Position, partnerZone) then
+		world = Shared.other(partner:GetAttribute("World") or "Day")
+	end
+	setWorld(player, world)
 	task.wait(0.1)
 	root.Anchored = false
 end
@@ -722,6 +917,7 @@ for _, part in CollectionService:GetTagged("Checkpoint") do
 end
 
 local sincePlates = 0
+local sinceZones = 0
 RunService.Heartbeat:Connect(function(dt)
 	-- Falling below the level's KillY sends you back too.
 	for _, player in Players:GetPlayers() do
@@ -738,6 +934,11 @@ RunService.Heartbeat:Connect(function(dt)
 		sincePlates = 0
 		tickPlates()
 		tickHazards()
+	end
+	sinceZones += dt
+	if sinceZones >= 1 / C.ZoneHz then
+		sinceZones = 0
+		tickZones()
 	end
 
 	-- Sweepers swing every frame (PLAN.md startSweepers).
@@ -911,6 +1112,7 @@ local function goToLevel(n: number, reason: string): boolean
 	level, killY, checkpoints, signals = data.folder, data.killY, data.checkpoints, data.signals
 	sweepers = data.sweepers
 	hazards = data.hazards
+	zones = data.zones
 	completing = false
 
 	local now = workspace:GetServerTimeNow()
@@ -1048,6 +1250,7 @@ local function onPlayer(player: Player)
 	player:SetAttribute("CheckpointOrder", 0)
 	player:SetAttribute("FreeHints", 1)
 	player:SetAttribute("HoldingLantern", false)
+	player:SetAttribute("SwitchMode", "Normal")
 
 	-- Each player gets a hidden SpawnLocation that follows their checkpoint, and Roblox
 	-- respawns them on it (Player.RespawnLocation). Moving a new character from a script
@@ -1099,4 +1302,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastRespawn[player] = nil
 	lastReset[player] = nil
 	lastLanternToast[player] = nil
+	zoneOf[player] = nil
+	zoneSince[player] = nil
+	pairOf[player] = nil
 end)

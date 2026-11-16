@@ -1,5 +1,5 @@
 -- Shared (ModuleScript) -> ReplicatedStorage.Shared
--- Milestones M1 to M7: constants, which world a part belongs to, the blocking test, a self-test.
+-- Milestones M1 to M8: constants, which world a part belongs to, the blocking test, a self-test.
 -- Contract: PLAN.md section 5.3, script 1.
 
 local CollectionService = game:GetService("CollectionService")
@@ -40,6 +40,11 @@ Shared.C = {
 	PromptRange = 10, -- studs: how close you must be to use a pedestal (verify V29)
 	-- Where the lantern hangs, measured from the holder's RightHand. Tune by eye in Studio.
 	LanternHandOffset = CFrame.new(0, -2, 0),
+
+	ZoneHz = 5, -- zone checks per second (server)
+	JumpFlipCooldown = 0.2, -- seconds between jump-flips, on the client
+	ServerJumpFlipCooldown = 0.15, -- the server allows a little less, to absorb lag
+	ChainColor = Color3.fromHex("E8F0FF"), -- LunaraStar: the chain between a linked pair
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.

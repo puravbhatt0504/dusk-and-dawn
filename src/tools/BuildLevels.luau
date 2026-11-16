@@ -4,9 +4,10 @@
 --   Workspace.Levels.Level1  level-1-first-light.md        (M5)
 --   Workspace.Levels.Level2  level-2-sleeping-sentries.md  (M6)
 --   Workspace.Levels.Level3  level-3-the-relay.md          (M7)
+--   Workspace.Levels.Level4  level-4-seesaw.md             (M8)
 -- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2) and
--- builds a stand-in Level4 (a floor and a start pad) when no Level 4 exists yet, so the
--- Level 3 exit has somewhere to lead.
+-- builds a stand-in Level5 (a floor and a start pad) when no Level 5 exists yet, so the
+-- Level 4 exit has somewhere to lead.
 -- Safe to run again: it rebuilds only the level folders named above (and its own stand-in).
 -- Not built here: the NPCs with speech bubbles (section 9), decor models and the art pass
 -- (section 10). Colours are greybox colours: floors are light so the route reads clearly.
@@ -391,20 +392,102 @@ part(L3, O3, "Cove_WallW", V(2, 34, 44), V(73, 5, 32), INDIGO)
 part(L3, O3, "Cove_WallE", V(2, 34, 44), V(99, 5, 32), INDIGO)
 part(L3, O3, "Cove_WallBack", V(28, 34, 2), V(86, 5, 53), INDIGO)
 
+----------------------------------------------------------------------------------------
+-- Level 4: Seesaw
+----------------------------------------------------------------------------------------
+
+local O4 = V(1800, 0, 0)
+local L4 = levelFolder("Level4", 4, "Seesaw", -50)
+
+-- A floating marker lamp, 7 above a stone's top: gold over a Day stone, cyan over a Night
+-- stone. Scenery in Both worlds that never blocks (level document 4.3).
+local function lamp(folder, origin, stone, color)
+	local inst = part(folder, origin, "Lamp_" .. stone.Name, V(1.5, 1.5, 1.5), stone.Position - origin + V(0, stone.Size.Y / 2 + 7, 0), color, { solid = false, neon = true })
+	inst.Shape = Enum.PartType.Ball
+	inst.CanQuery = false
+	inst.CanTouch = false
+	return inst
+end
+
+-- Beat 1: start deck, plank, Dock1, the 11-tall RimWall and the Rim behind it
+part(L4, O4, "L4_StartDeck", V(20, 2, 20), V(0, -1, 0), CREAM)
+pad(L4, O4, 0, V(0, 0.5, 0))
+part(L4, O4, "L4_Plank", V(16, 2, 8), V(18, -1, 0), CREAM)
+part(L4, O4, "L4_Dock1", V(24, 2, 24), V(38, -1, 0), CREAM)
+part(L4, O4, "L4_RimWall", V(4, 13, 40), V(48, 4.5, 0), EMBER)
+part(L4, O4, "L4_Rim", V(12, 10, 24), V(56, 3, 0), CREAM)
+pad(L4, O4, 1, V(56, 8.5, 0))
+local zone4 = part(L4, O4, "L4_Zone", V(364, 72, 100), V(212, 24, 0), CYAN, {
+	tags = { "Zone" },
+	attrs = { SwitchMode = "Linked" },
+	solid = false,
+	see = 1,
+})
+zone4.CanTouch = false
+zone4.CanQuery = false
+part(L4, O4, "L4_CloudSea", V(520, 1, 160), V(190, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+
+-- Docks, checkpoints, the Perch side trip
+part(L4, O4, "L4_Dock2", V(24, 2, 24), V(142, 7, 0), CREAM)
+pad(L4, O4, 2, V(142, 8.5, 0))
+part(L4, O4, "L4_Dock3", V(32, 2, 24), V(238, 22, 0), CREAM)
+pad(L4, O4, 3, V(238, 23.5, 0))
+local perch = part(L4, O4, "L4_Perch", V(12, 2, 12), V(230, 22, 29), INDIGO, night)
+local perchReturn = part(L4, O4, "L4_PerchReturn", V(10, 2, 6), V(245, 22, 26), GOLD, day)
+lamp(L4, O4, perch, CYAN)
+lamp(L4, O4, perchReturn, GOLD)
+part(L4, O4, "StarShard_L4", V(2, 2, 2), V(230, 25, 29), STAR, {
+	tags = { "StarShard", "NightOnly" },
+	attrs = { ShardId = "L4" },
+	solid = false,
+	neon = true,
+})
+
+-- Beat 4: the Turnstile Hall, four walls that each exist in one world
+part(L4, O4, "L4_Hall", V(78, 2, 8), V(293, 22, 0), CREAM)
+for index, x in { 264, 280, 296, 312 } do
+	local isDay = index % 2 == 1
+	part(L4, O4, "L4_Wall" .. index, V(4, 18, 24), V(x, 32, 0), if isDay then TEAL else VIOLET, if isDay then day else night)
+end
+
+-- Beat 5: the Night leap and the exit
+part(L4, O4, "L4_Dock4", V(24, 2, 24), V(344, 22, 0), CREAM)
+pad(L4, O4, 4, V(340, 23.5, 0))
+part(L4, O4, "L4_FarDock", V(24, 2, 24), V(380, 22, 0), CREAM)
+part(L4, O4, "L4_Exit", V(2, 8, 8), V(386, 27, 0), GOLD, {
+	tags = { "Exit" },
+	attrs = { NeedsLantern = false },
+	solid = false,
+	see = 0.3,
+	neon = true,
+})
+
+-- Lane stones (level document 4.2): Night stones 12 x 2 x 8, Day stones 10 x 2 x 6.
+for _, row in {
+	{ "L4_B2_L1", "N", 74, 7, -9 }, { "L4_B2_L2", "D", 89, 7, -9 }, { "L4_B2_L3", "N", 106, 7, -9 }, { "L4_B2_L4", "D", 121, 7, -9 },
+	{ "L4_B2_R1", "D", 71, 7, 9 }, { "L4_B2_R2", "N", 88, 7, 9 }, { "L4_B2_R3", "D", 103, 7, 9 }, { "L4_B2_R4", "N", 120, 7, 9 },
+	{ "L4_B3_L1", "N", 166, 10, -9 }, { "L4_B3_L2", "D", 181, 13, -9 }, { "L4_B3_L3", "N", 198, 16, -9 }, { "L4_B3_L4", "D", 213, 19, -9 },
+	{ "L4_B3_R1", "D", 163, 10, 9 }, { "L4_B3_R2", "N", 180, 13, 9 }, { "L4_B3_R3", "D", 195, 16, 9 }, { "L4_B3_R4", "N", 212, 19, 9 },
+} do
+	local isDay = row[2] == "D"
+	local stone = part(L4, O4, row[1], if isDay then V(10, 2, 6) else V(12, 2, 8), V(row[3], row[4], row[5]), if isDay then GOLD else INDIGO, if isDay then day else night)
+	lamp(L4, O4, stone, if isDay then GOLD else CYAN)
+end
+
 -- Stand-in for the next level, only until the real one is built. Never replaces a real level.
-local level4 = nil
+local level5 = nil
 for _, folder in levels:GetChildren() do
-	if folder:GetAttribute("LevelIndex") == 4 and not folder:GetAttribute("StandIn") then
-		level4 = folder
+	if folder:GetAttribute("LevelIndex") == 5 and not folder:GetAttribute("StandIn") then
+		level5 = folder
 	end
 end
-if not level4 then
-	local L4 = levelFolder("Level4", 4, "Seesaw", -50)
-	L4:SetAttribute("StandIn", true)
-	local origin = V(1800, 0, 0)
-	part(L4, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
-	pad(L4, origin, 0, V(0, 0.5, 0))
-	print("[BuildLevels] built a stand-in Level4 (floor and start pad) at X = 1800")
+if not level5 then
+	local L5 = levelFolder("Level5", 5, "Eclipse Tower", -40)
+	L5:SetAttribute("StandIn", true)
+	local origin = V(2400, 0, 0)
+	part(L5, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
+	pad(L5, origin, 0, V(0, 0.5, 0))
+	print("[BuildLevels] built a stand-in Level5 (floor and start pad) at X = 2400")
 end
 
 -- The place's one ordinary spawn sits on Level 1's first checkpoint (PLAN.md 5.2). Every
@@ -445,9 +528,10 @@ spawnPad.CFrame = cp0.CFrame
 game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
 print(
 	string.format(
-		"[BuildLevels] done: Level1 built (%d parts), Level2 built (%d parts), Level3 built (%d parts)",
+		"[BuildLevels] done: Level1 built (%d parts), Level2 built (%d parts), Level3 built (%d parts), Level4 built (%d parts)",
 		#L1:GetChildren(),
 		#L2:GetChildren(),
-		#L3:GetChildren()
+		#L3:GetChildren(),
+		#L4:GetChildren()
 	)
 )

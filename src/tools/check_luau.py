@@ -20,6 +20,7 @@ FILES = [
     "src/tools/M5Check.luau",
     "src/tools/M6Check.luau",
     "src/tools/M7Check.luau",
+    "src/tools/M8Check.luau",
     "src/tools/BuildM1Course.luau",
     "src/tools/BuildLevels.luau",
 ]
