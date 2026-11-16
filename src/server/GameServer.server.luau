@@ -36,13 +36,14 @@ PhysicsService:CollisionGroupSetCollidable("Characters", "Characters", false)
 
 type Mover = { inst: PVInstance, start: CFrame, goal: CFrame, time: number, latch: boolean, alpha: number, target: number }
 type Signal = { plates: { BasePart }, movers: { Mover }, on: boolean, latched: boolean }
-type Sweeper = { model: Model, base: CFrame, degrees: number, time: number, beams: { BasePart } }
+type Sweeper = { model: Model, base: CFrame, degrees: number, time: number }
 type Level = {
 	folder: Instance,
 	killY: number,
 	checkpoints: { [number]: BasePart },
 	signals: { [string]: Signal },
 	sweepers: { Sweeper },
+	hazards: { BasePart },
 }
 local plateMaterial: { [BasePart]: Enum.Material } = {}
 
@@ -67,18 +68,11 @@ local function startSweepers(folder: Instance): { Sweeper }
 			end
 			local degrees = model:GetAttribute("SweepDegrees")
 			local time = model:GetAttribute("SweepTime")
-			local beams = {}
-			for _, inst in model:GetDescendants() do
-				if inst:IsA("BasePart") and CollectionService:HasTag(inst, "Hazard") then
-					table.insert(beams, inst)
-				end
-			end
 			table.insert(found, {
 				model = model,
 				base = model:GetPivot(),
 				degrees = if typeof(degrees) == "number" then degrees else 90,
 				time = if typeof(time) == "number" and time > 0 then time else 4,
-				beams = beams,
 			})
 		end
 	end
@@ -94,7 +88,13 @@ local function readLevel(folder: Instance): Level
 		checkpoints = {},
 		signals = {},
 		sweepers = startSweepers(folder),
+		hazards = {},
 	}
+	for _, part in CollectionService:GetTagged("Hazard") do
+		if part:IsA("BasePart") and part:IsDescendantOf(folder) then
+			table.insert(data.hazards, part)
+		end
+	end
 	if typeof(folder:GetAttribute("KillY")) == "number" then
 		data.killY = folder:GetAttribute("KillY")
 	else
@@ -185,12 +185,13 @@ for _, folder in levels:GetChildren() do
 	end
 end
 
--- The level being played. Only goToLevel (further down) changes these five.
+-- The level being played. Only goToLevel (further down) changes these six.
 local level: Instance? = nil
 local killY = -math.huge
 local checkpoints: { [number]: BasePart } = {} -- by Order
 local signals: { [string]: Signal } = {}
 local sweepers: { Sweeper } = {}
+local hazards: { BasePart } = {}
 
 ----------------------------------------------------------------------------------------
 -- Worlds and switching
@@ -492,35 +493,36 @@ local function onHazard(hit: BasePart, hazard: BasePart)
 	end
 end
 
--- Is a body whose centre is at rootPos inside this beam? The body counts as 2 wide and
+-- Is a body whose centre is at rootPos inside this hazard? The body counts as 2 wide and
 -- 6 tall, so a jump clears a beam once the feet are above its top.
-local function inBeam(rootPos: Vector3, beam: BasePart): boolean
-	local offset = beam.CFrame:PointToObjectSpace(rootPos)
-	return math.abs(offset.X) <= beam.Size.X / 2 + 1
-		and math.abs(offset.Y) <= beam.Size.Y / 2 + 3
-		and math.abs(offset.Z) <= beam.Size.Z / 2 + 1
+local function inHazard(rootPos: Vector3, hazard: BasePart): boolean
+	local offset = hazard.CFrame:PointToObjectSpace(rootPos)
+	return math.abs(offset.X) <= hazard.Size.X / 2 + 1
+		and math.abs(offset.Y) <= hazard.Size.Y / 2 + 3
+		and math.abs(offset.Z) <= hazard.Size.Z / 2 + 1
 end
 
 do -- a 2 x 2 x 10 beam, like the Level 2 sentries
 	local beam = Instance.new("Part")
 	beam.Size = Vector3.new(2, 2, 10)
-	assert(inBeam(Vector3.new(0, 0, 4), beam) == true, "inBeam: standing in the beam")
-	assert(inBeam(Vector3.new(2.5, 0, 0), beam) == false, "inBeam: beside the beam")
-	assert(inBeam(Vector3.new(0, 4.5, 0), beam) == false, "inBeam: jumping over the beam")
-	assert(inBeam(Vector3.new(0, 0, 6.5), beam) == false, "inBeam: past the end of the beam")
+	assert(inHazard(Vector3.new(0, 0, 4), beam) == true, "inHazard: standing in the beam")
+	assert(inHazard(Vector3.new(2.5, 0, 0), beam) == false, "inHazard: beside the beam")
+	assert(inHazard(Vector3.new(0, 4.5, 0), beam) == false, "inHazard: jumping over the beam")
+	assert(inHazard(Vector3.new(0, 0, 6.5), beam) == false, "inHazard: past the end of the beam")
 	beam:Destroy()
 end
 
--- Sweeper beams are also tested by position, PlateHz times a second: a Touched event is not
--- sure to fire when an anchored part is swung into a character who is standing still.
-local function tickBeams()
-	for _, sweeper in sweepers do
-		for _, beam in sweeper.beams do
-			for _, player in Players:GetPlayers() do
-				local character = player.Character
-				local root = character and character:FindFirstChild("HumanoidRootPart")
-				if root and inBeam((root :: BasePart).Position, beam) then
-					task.spawn(onHazard, root, beam)
+-- The level's hazards are also tested by position, PlateHz times a second. A Touched event
+-- alone misses a player who is standing still when a beam swings into them, or who switches
+-- worlds while standing inside a hazard of the world they enter (thorns, Level 2).
+local function tickHazards()
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root then
+			for _, hazard in hazards do
+				if inHazard((root :: BasePart).Position, hazard) then
+					task.spawn(onHazard, root, hazard)
 				end
 			end
 		end
@@ -582,7 +584,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if sincePlates >= 1 / C.PlateHz then
 		sincePlates = 0
 		tickPlates()
-		tickBeams()
+		tickHazards()
 	end
 
 	-- Sweepers swing every frame (PLAN.md startSweepers).
@@ -655,6 +657,7 @@ local function goToLevel(n: number, reason: string): boolean
 	end
 	level, killY, checkpoints, signals = data.folder, data.killY, data.checkpoints, data.signals
 	sweepers = data.sweepers
+	hazards = data.hazards
 	completing = false
 
 	local now = workspace:GetServerTimeNow()

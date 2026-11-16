@@ -1,9 +1,12 @@
--- BuildLevel1: NOT a game script. Paste the whole file into Studio's Command Bar (edit mode)
--- and press Enter. It builds the Level 1 greybox, Workspace.Levels.Level1, from the parts
--- list in design/levels/level-1-first-light.md (section 4), puts Workspace.SpawnLocation on
--- its first checkpoint (PLAN.md 5.2), and builds a stand-in Level2 (a floor and a start pad)
--- when no Level 2 exists yet, so the Level 1 exit has somewhere to lead.
--- Safe to run again: it rebuilds only the Level1 folder (and its own stand-in Level2).
+-- BuildLevels: NOT a game script. Paste the whole file into Studio's Command Bar (edit mode)
+-- and press Enter. It builds the level greyboxes from the parts lists (section 4) of the
+-- level documents in design/levels:
+--   Workspace.Levels.Level1  level-1-first-light.md        (M5)
+--   Workspace.Levels.Level2  level-2-sleeping-sentries.md  (M6)
+-- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2) and
+-- builds a stand-in Level3 (a floor and a start pad) when no Level 3 exists yet, so the
+-- Level 2 exit has somewhere to lead.
+-- Safe to run again: it rebuilds only the level folders named above (and its own stand-in).
 -- Not built here: the NPCs with speech bubbles (section 9) and the art pass (section 10).
 
 local CollectionService = game:GetService("CollectionService")
@@ -62,10 +65,10 @@ local function part(folder, origin, name, size, position, color, spec)
 end
 
 -- A checkpoint pad: walk-through, facing east (Orientation Y = -90, PLAN.md 3.4 and V23).
-local function pad(folder, origin, order, position)
+local function pad(folder, origin, order, position, startWorld)
 	local inst = part(folder, origin, "CP" .. order .. "_Pad", Vector3.new(8, 1, 8), position, GOLD, {
 		tags = { "Checkpoint" },
-		attrs = { Order = order, StartWorld = "Day" },
+		attrs = { Order = order, StartWorld = startWorld or "Day" },
 		solid = false,
 		see = 0.3,
 	})
@@ -74,6 +77,11 @@ local function pad(folder, origin, order, position)
 end
 
 local V = Vector3.new
+
+----------------------------------------------------------------------------------------
+-- Level 1: First Light
+----------------------------------------------------------------------------------------
+
 local O = Vector3.zero -- Level 1 origin (PLAN.md 3.4: level n starts at X = (n - 1) * 600)
 local L1 = levelFolder("Level1", 1, "First Light", -50)
 
@@ -152,20 +160,118 @@ part(L1, O, "ExitPortal", V(2, 8, 8), V(213.5, 15, 0), GOLD, {
 	neon = true,
 })
 
--- Stand-in Level 2, only until the real one is built (M6). Never replaces a real Level 2.
-local level2 = nil
+----------------------------------------------------------------------------------------
+-- Level 2: Sleeping Sentries
+----------------------------------------------------------------------------------------
+
+local O2 = V(600, 0, 0)
+local L2 = levelFolder("Level2", 2, "Sleeping Sentries", -50)
+
+-- Floors (top y 0) and hedges (18 tall; the three nook walls are 22)
+part(L2, O2, "Floor_Hall", V(156, 2, 12), V(72, -1, 0), CREAM)
+part(L2, O2, "Floor_Dais", V(12, 2, 12), V(144, -1, 12), CREAM)
+part(L2, O2, "Floor_Nook", V(16, 2, 22), V(92, -1, -17), CREAM)
+part(L2, O2, "Floor_I1", V(50, 2, 12), V(197, -1, 0), CREAM)
+part(L2, O2, "Floor_N2", V(106, 2, 12), V(297, -1, 0), CREAM)
+part(L2, O2, "Hedge_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
+part(L2, O2, "Hedge_HallN1", V(90, 18, 2), V(39, 9, -7), TEAL)
+part(L2, O2, "Hedge_HallN2", V(50, 18, 2), V(125, 9, -7), TEAL)
+part(L2, O2, "Hedge_S1", V(144, 18, 2), V(66, 9, 7), TEAL)
+part(L2, O2, "Hedge_Nook_W", V(2, 22, 22), V(83, 11, -17), TEAL)
+part(L2, O2, "Hedge_Nook_E", V(2, 22, 22), V(101, 11, -17), TEAL)
+part(L2, O2, "Hedge_Nook_N", V(18, 22, 2), V(92, 11, -29), TEAL)
+part(L2, O2, "Hedge_Dais_W", V(2, 18, 12), V(137, 9, 12), TEAL)
+part(L2, O2, "Hedge_Dais_E", V(2, 18, 12), V(151, 9, 12), TEAL)
+part(L2, O2, "Hedge_Dais_S", V(16, 18, 2), V(144, 9, 19), TEAL)
+part(L2, O2, "Hedge_I1N", V(50, 18, 2), V(197, 9, -7), TEAL)
+part(L2, O2, "Hedge_I1S", V(50, 18, 2), V(197, 9, 7), TEAL)
+part(L2, O2, "Hedge_N2N", V(106, 18, 2), V(297, 9, -7), TEAL)
+part(L2, O2, "Hedge_N2S", V(106, 18, 2), V(297, 9, 7), TEAL)
+part(L2, O2, "CloudSea", V(400, 1, 140), V(160, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+
+-- Checkpoints. CP3 starts in Night: you arrive on the island over the Night bridge.
+pad(L2, O2, 0, V(0, 0.5, 0))
+pad(L2, O2, 1, V(40, 0.5, 0))
+pad(L2, O2, 2, V(114, 0.5, 0))
+pad(L2, O2, 3, V(178, 0.5, 0), "Night")
+pad(L2, O2, 4, V(248, 0.5, 0))
+pad(L2, O2, 5, V(309, 0.5, 0))
+
+-- Thorns: a hazard in Night only, walk-through
+for index, x in { 72, 266, 324 } do
+	part(L2, O2, "ThornField_" .. index, V(20, 1, 12), V(x, 0.5, 0), VIOLET, { tags = { "Hazard", "NightOnly" }, solid = false })
+end
+
+-- The two cross-world levers: a Day plate swings in a Night bridge, and the other way round.
+-- Each bridge rests under the cloud sea, lying north-south, and turns 90 degrees as it rises.
+part(L2, O2, "PlateSun", V(6, 1, 6), V(144, 0, 12), GOLD, { tags = { "Plate", "DayOnly" }, attrs = { Signal = "L2_Bridge" } })
+part(L2, O2, "SundialBridge", V(6, 1, 28), V(161, -14.5, 0), GOLD, {
+	tags = { "Mover", "NightOnly" },
+	attrs = { Signal = "L2_Bridge", MoveOffset = V(0, 14, 0), TurnDegrees = 90, MoveTime = 3, Latch = true },
+})
+part(L2, O2, "PlateMoon", V(6, 1, 6), V(214, 0, 0), CYAN, { tags = { "Plate", "NightOnly" }, attrs = { Signal = "L2_MoonBridge" } })
+part(L2, O2, "MoonBridge", V(6, 1, 28), V(233, -14.5, 0), STAR, {
+	tags = { "Mover", "DayOnly" },
+	attrs = { Signal = "L2_MoonBridge", MoveOffset = V(0, 14, 0), TurnDegrees = 90, MoveTime = 3, Latch = true },
+})
+part(L2, O2, "Sundial_Decor", V(3, 6, 3), V(144, 3, 15.5), EMBER, { solid = false })
+part(L2, O2, "Moondial_Decor", V(3, 6, 3), V(214, 3, 3), CYAN, { solid = false })
+
+-- The shard nook: a Day-only balcony 11 up
+part(L2, O2, "ShardLedge", V(8, 2, 8), V(92, 10, -23), GOLD, day)
+part(L2, O2, "StarShard_L2", V(2, 2, 2), V(92, 13, -23), STAR, {
+	tags = { "StarShard", "DayOnly" },
+	attrs = { ShardId = "L2" },
+	solid = false,
+	neon = true,
+})
+part(L2, O2, "MoonRing", V(8, 0.2, 1), V(92, 0.1, -12), CYAN, { solid = false, neon = true })
+
+part(L2, O2, "ExitPortal", V(2, 8, 8), V(344, 4, 0), GOLD, {
+	tags = { "Exit" },
+	attrs = { NeedsLantern = false },
+	solid = false,
+	see = 0.3,
+	neon = true,
+})
+
+-- Sentries: a walk-through statue (PLAN.md Q16) and a Sweeper model. The tags go on the
+-- Beam, not on the model, so only the beam disappears at Night. At rest it points south.
+for _, row in { { "S1", 24, 8 }, { "S2", 100, 6 }, { "S3", 132, 6 }, { "S4", 196, 6 }, { "S5", 294, 5 } } do
+	local name, x, sweepTime = row[1], row[2], row[3]
+	local statue = part(L2, O2, "Sentry_" .. name, V(3, 6, 3), V(x, 3, -4.5), CREAM, { solid = false })
+	statue.CanTouch = false
+	statue.CanQuery = false
+
+	local sweeper = Instance.new("Model")
+	sweeper.Name = "Sweeper_" .. name
+	sweeper:SetAttribute("SweepDegrees", 120)
+	sweeper:SetAttribute("SweepTime", sweepTime)
+	CollectionService:AddTag(sweeper, "Sweeper")
+	sweeper.PrimaryPart = part(sweeper, O2, "Pivot", V(1, 1, 1), V(x, 3, -3), GOLD, { solid = false })
+	part(sweeper, O2, "Beam", V(2, 2, 10), V(x, 3, 2), GOLD, {
+		tags = { "Hazard", "DayOnly" },
+		solid = false,
+		see = 0.3,
+		neon = true,
+	})
+	sweeper.Parent = L2
+end
+
+-- Stand-in for the next level, only until the real one is built. Never replaces a real level.
+local level3 = nil
 for _, folder in levels:GetChildren() do
-	if folder:GetAttribute("LevelIndex") == 2 and not folder:GetAttribute("StandIn") then
-		level2 = folder
+	if folder:GetAttribute("LevelIndex") == 3 and not folder:GetAttribute("StandIn") then
+		level3 = folder
 	end
 end
-if not level2 then
-	local L2 = levelFolder("Level2", 2, "Sleeping Sentries", -50)
-	L2:SetAttribute("StandIn", true)
-	local origin = V(600, 0, 0)
-	part(L2, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
-	pad(L2, origin, 0, V(0, 0.5, 0))
-	print("[BuildLevel1] built a stand-in Level2 (floor and start pad) at X = 600")
+if not level3 then
+	local L3 = levelFolder("Level3", 3, "The Relay", -52)
+	L3:SetAttribute("StandIn", true)
+	local origin = V(1200, 0, 0)
+	part(L3, origin, "Floor", V(24, 2, 24), V(0, -1, 0), CREAM)
+	pad(L3, origin, 0, V(0, 0.5, 0))
+	print("[BuildLevels] built a stand-in Level3 (floor and start pad) at X = 1200")
 end
 
 -- The place's one ordinary spawn sits on Level 1's first checkpoint (PLAN.md 5.2). Every
@@ -173,7 +279,7 @@ end
 local baseplate = workspace:FindFirstChild("Baseplate")
 if baseplate then
 	baseplate.Parent = nil
-	print("[BuildLevel1] removed Workspace.Baseplate (its top is at y 0, inside the level)")
+	print("[BuildLevels] removed Workspace.Baseplate (its top is at y 0, inside the level)")
 end
 local spawnPad = workspace:FindFirstChild("SpawnLocation")
 if not (spawnPad and spawnPad:IsA("SpawnLocation")) then
@@ -184,7 +290,7 @@ end
 for _, inst in workspace:GetDescendants() do
 	if inst:IsA("SpawnLocation") and inst ~= spawnPad and inst.Enabled then
 		inst.Enabled = false
-		print("[BuildLevel1] switched off spawn: " .. inst:GetFullName())
+		print("[BuildLevels] switched off spawn: " .. inst:GetFullName())
 	end
 end
 for _, child in spawnPad:GetChildren() do
@@ -203,5 +309,5 @@ spawnPad.Transparency = 1
 spawnPad.Size = Vector3.new(8, 1, 8)
 spawnPad.CFrame = cp0.CFrame
 
-game:GetService("ChangeHistoryService"):SetWaypoint("Build Level 1")
-print(string.format("[BuildLevel1] done: Workspace.Levels.Level1 built, %d parts", #L1:GetChildren()))
+game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
+print(string.format("[BuildLevels] done: Level1 built (%d parts), Level2 built (%d parts)", #L1:GetChildren(), #L2:GetChildren()))

@@ -79,7 +79,7 @@ end
 block("Ground", -40, 260, 0, 1, 0, 110, GROUND)
 
 -- The course's start pad, facing east. Since M5 it is switched off as a spawn: players start
--- on Level 1 (src/tools/BuildLevel1.luau owns Workspace.SpawnLocation) and the check tools
+-- on Level 1 (src/tools/BuildLevels.luau owns Workspace.SpawnLocation) and the check tools
 -- ask the server to move them here.
 local spawnPad = Instance.new("SpawnLocation")
 spawnPad.Name = "M1Spawn"
