@@ -60,6 +60,16 @@ Shared.C = {
 	CalloutShowTime = 2, -- seconds the partner's callout banner stays up
 	SkipShowAfter = 180, -- seconds in a level before the Menu offers Skip
 
+	-- The Portal Lens (PLAN.md 2.14, M16).
+	LensLevel = 5, -- the Lens is given on this level and every later one
+	PortalRange = 150, -- studs a shot reaches
+	PortalSize = Vector2.new(4, 7), -- width, height
+	PortalWallTilt = 17, -- degrees: a face steeper than this from vertical is a floor or ceiling
+	PortalHz = 20, -- travel checks per second (server)
+	PortalCooldown = 0.6, -- seconds between shots, and before a refused walk-in is tried again
+	PortalExitSpeed = 12, -- studs per second out of the exit portal, at least
+	PortalColor = { Day = Color3.fromHex("F2B53A"), Night = Color3.fromHex("5CE1E6") }, -- SolaraGold, LunaraCyan
+
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
 	Products = { SkipLevel = 0, Hint = 0 },
@@ -164,6 +174,29 @@ function Shared.wouldBlock(rootCFrame: CFrame, world: string): boolean
 		end
 	end
 	return false
+end
+
+-- Where a portal goes on a face (PLAN.md 2.14). `face` is the centre of the face with its
+-- LookVector the outward normal; `faceSize` is its (width, height). The portal keeps the face's
+-- orientation and its centre is moved along the face until the whole portal fits.
+-- nil when the face is smaller than the portal.
+function Shared.portalSpot(face: CFrame, faceSize: Vector2, hit: Vector3): CFrame?
+	local size = Shared.C.PortalSize
+	if faceSize.X < size.X or faceSize.Y < size.Y then
+		return nil
+	end
+	local p = face:PointToObjectSpace(hit)
+	local x = math.clamp(p.X, -(faceSize.X - size.X) / 2, (faceSize.X - size.X) / 2)
+	local y = math.clamp(p.Y, -(faceSize.Y - size.Y) / 2, (faceSize.Y - size.Y) / 2)
+	return face * CFrame.new(x, y, 0)
+end
+
+-- A point and a direction going into the front of `entry`, as they come out of the front of
+-- `exit`: turned half round about the portal's up axis (left and right swap, in becomes out).
+local HALF_TURN = CFrame.Angles(0, math.pi, 0)
+function Shared.throughPortal(entry: CFrame, exit: CFrame, pos: Vector3, dir: Vector3): (Vector3, Vector3)
+	local map = exit * HALF_TURN * entry:Inverse()
+	return map * pos, map:VectorToWorldSpace(dir)
 end
 
 -- The auto-flip phase at server time t (PLAN.md 2.9): Day, then Night, FlipInterval each.
@@ -425,6 +458,28 @@ function Shared.selfTest()
 	assert(Shared.formatTime(83456) == "1:23.45", "formatTime(83456)")
 	assert(Shared.formatTime(5000) == "0:05.00", "formatTime(5000)")
 	assert(Shared.formatTime(3725999) == "62:05.99", "formatTime(3725999)")
+
+	-- portalSpot and throughPortal, the examples of PLAN.md M16.
+	local function close(a: Vector3, b: Vector3): boolean
+		return (a - b).Magnitude < 1e-4
+	end
+	local face = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1))
+	local spot = Shared.portalSpot(face, Vector2.new(10, 10), Vector3.new(4.5, 0, 0))
+	assert(spot and close(spot.Position, Vector3.new(3, 0, 0)), "portalSpot near the side edge")
+	spot = Shared.portalSpot(face, Vector2.new(10, 10), Vector3.new(0, 4, 0))
+	assert(spot and close(spot.Position, Vector3.new(0, 1.5, 0)), "portalSpot near the top edge")
+	assert(close(spot.LookVector, face.LookVector), "portalSpot keeps the face's orientation")
+	assert(Shared.portalSpot(face, Vector2.new(3, 10), Vector3.zero) == nil, "portalSpot face too narrow")
+	spot = Shared.portalSpot(face, Vector2.new(4, 7), Vector3.new(1.5, -2, 0))
+	assert(spot and close(spot.Position, Vector3.zero), "portalSpot exact fit")
+	local out, outDir = Shared.throughPortal(
+		CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1)),
+		CFrame.lookAt(Vector3.new(100, 0, 0), Vector3.new(101, 0, 0)),
+		Vector3.new(1, 2, 0),
+		Vector3.new(0, 0, -1)
+	)
+	assert(close(out, Vector3.new(100, 2, 1)), "throughPortal position")
+	assert(close(outDir, Vector3.new(1, 0, 0)), "throughPortal direction")
 
 	assert(Shared.other("Day") == "Night", "other(Day)")
 	assert(Shared.other("Night") == "Day", "other(Night)")

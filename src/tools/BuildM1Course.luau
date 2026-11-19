@@ -179,6 +179,24 @@ for index, height in { 5, 6, 7, 11, 12, 13, 8, 9, 10, 14, 15, 16, 17, 18, 19, 20
 	label("ledge " .. height, west + 4, height + 4, -35)
 end
 
+-- Milestone M16 (PLAN.md 2.14): the portal lane in the north-west corner, walls along z = -50
+-- with their lens face toward the spawn (+Z). Stand at about (-26, 0, -38) to shoot them.
+-- (Not z = -36 as M16 first said: the ledge ruler is there.)
+local STAR = Color3.fromHex("E8F0FF")
+local function lensWall(name, x0, x1, tag)
+	local wall = block(name, x0, x1, 10, 10, -50, 2, if tag == "NightOnly" then CYAN else STAR, tag)
+	CollectionService:AddTag(wall, "PortalWall")
+	return wall
+end
+lensWall("LensWall_Both", -38, -30)
+label("lens wall (both worlds)", -34, 13, -50)
+lensWall("LensWall_Night", -28, -20, "NightOnly")
+label("lens wall (Night only)", -24, 13, -50)
+block("PlainWall", -18, -14, 10, 10, -50, 2, CREAM)
+label("plain wall", -16, 13, -50)
+lensWall("LensWall_Narrow", -11, -8)
+label("lens wall 3 wide", -9.5, 13, -50)
+
 -- Jump settings (PLAN.md 3.1 and 5.1).
 workspace.Gravity = 196.2
 StarterPlayer.CharacterUseJumpPower = true

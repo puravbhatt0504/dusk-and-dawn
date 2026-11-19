@@ -47,8 +47,36 @@ end
 
 -- Remotes (PLAN.md 5.4)
 local remotes = ensure(ReplicatedStorage, "Folder", "Remotes")
-for _, name in { "RequestSwitch", "SwitchDenied", "RequestReset", "Notify" } do
+for _, name in { "RequestSwitch", "SwitchDenied", "RequestReset", "Notify", "ShootPortal" } do
 	ensure(remotes, "RemoteEvent", name)
+end
+
+-- M16: the Lens tool (PLAN.md 2.14). GameServer clones it into Backpacks on Lens levels.
+-- A brass ring with a glass disc, made of parts here (no imported model).
+do
+	local lens = ensure(game:GetService("ServerStorage"), "Tool", "Lens")
+	lens.ToolTip = "Portal Lens: click a lens wall"
+	lens.CanBeDropped = false
+	lens.Grip = CFrame.new(0, -0.6, 0)
+	local handle = ensure(lens, "Part", "Handle")
+	handle.Size = Vector3.new(0.5, 1.6, 0.5)
+	handle.Color = Color3.fromHex("E07A2E") -- SolaraEmber, brass with Metal
+	handle.Material = Enum.Material.Metal
+	handle.CanCollide = false
+	handle.Massless = true
+	local glass = ensure(lens, "Part", "Glass")
+	glass.Shape = Enum.PartType.Cylinder
+	glass.Size = Vector3.new(0.3, 1.8, 1.8)
+	glass.Color = Color3.fromHex("5CE1E6") -- LunaraCyan
+	glass.Material = Enum.Material.Glass
+	glass.Transparency = 0.3
+	glass.CanCollide = false
+	glass.Massless = true
+	-- On the handle's top, facing forward (the tool points along the handle's -Z).
+	glass.CFrame = handle.CFrame * CFrame.new(0, 1.4, 0) * CFrame.Angles(0, math.rad(90), 0)
+	local weld = ensure(glass, "WeldConstraint", "Weld")
+	weld.Part0 = handle
+	weld.Part1 = glass
 end
 
 -- Skies (art-audio 3.3). Both wait in ReplicatedStorage.Skies; WorldClient moves one into Lighting.

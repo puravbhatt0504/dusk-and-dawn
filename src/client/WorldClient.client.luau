@@ -76,15 +76,21 @@ local DENIED_TEXT = {
 	Auto = "The clock decides",
 	JumpOnly = "Jump to switch",
 	NoSwitch = "No switching here",
+	-- The Portal Lens (PLAN.md 2.14)
+	Wall = "Portals only stick to lens walls",
+	Room = "Not enough room",
+	NoPair = "Shoot the other portal first",
+	NoPortals = "No portals here",
+	PortalBlocked = "Portal blocked",
 }
 local FIELD_OF_VIEW = 70
 local INSTANT = TweenInfo.new(0)
 local LIGHTING_TWEEN = TweenInfo.new(C.LightingTween, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
 local MUSIC_TWEEN = TweenInfo.new(C.MusicCrossfade, Enum.EasingStyle.Linear)
 
--- Every part that belongs to only one world, and how it was built.
--- ponytail: read once at start. Parts added later (echo, streamed parts) are not picked up;
--- add a DescendantAdded hook when a later milestone needs it.
+-- Every part that belongs to only one world, and how it was built. Read once from the levels
+-- at start; world-tagged parts made later (portals, M16) are added by the tag signals below.
+-- ponytail: an untagged part added later inside a tagged Model is not picked up.
 local worldParts: { [BasePart]: string } = {}
 local built: { [BasePart]: { any } } = {}
 -- Lights, particles, beams and guis inside a world part go off with it (PLAN.md 2.1, M15).
@@ -94,8 +100,8 @@ local decor: { [BasePart]: boolean } = {} -- parts of Decor_* models: never hint
 local function isEffect(inst: Instance): boolean
 	return inst:IsA("Light") or inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("LayerCollector")
 end
-for _, inst in levels:GetDescendants() do
-	if inst:IsA("BasePart") then
+local function track(inst: Instance)
+	if inst:IsA("BasePart") and not worldParts[inst] then
 		local partWorld = Shared.partWorld(inst)
 		if partWorld ~= "Both" then
 			worldParts[inst] = partWorld
@@ -114,6 +120,9 @@ for _, inst in levels:GetDescendants() do
 			end
 		end
 	end
+end
+for _, inst in levels:GetDescendants() do
+	track(inst)
 end
 
 -- Show or hide one part on this client only. CanQuery is left alone (PLAN.md 2.1).
@@ -278,6 +287,34 @@ local function applyWorld(newWorld: string, animate: boolean)
 end
 
 applyWorld("Day", false)
+
+-- World-tagged parts made during play (portals; later cubes and beams) show in their world only.
+for _, tag in { "DayOnly", "NightOnly" } do
+	CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst)
+		if inst:IsA("BasePart") then
+			track(inst)
+			if worldParts[inst] then
+				setVisible(inst, worldParts[inst] == world)
+			end
+		end
+	end)
+	for _, inst in CollectionService:GetTagged(tag) do -- made before this player joined
+		if inst:IsA("BasePart") and not worldParts[inst] then
+			track(inst)
+			if worldParts[inst] then
+				setVisible(inst, worldParts[inst] == world)
+			end
+		end
+	end
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst)
+		if inst:IsA("BasePart") then
+			worldParts[inst] = nil
+			built[inst] = nil
+			effects[inst] = nil
+			decor[inst] = nil
+		end
+	end)
+end
 
 -- A shard this player owns (the Shards attribute, saved, PLAN.md 5.7) is hidden for them in
 -- both worlds. A shard may be a Part or a Model.
@@ -502,11 +539,45 @@ local function playSunrise()
 	Lighting.ClockTime = 5.5
 	TweenService:Create(Lighting, TweenInfo.new(4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { ClockTime = 14.5 }):Play()
 end
-notifyRemote.OnClientEvent:Connect(function(kind)
+notifyRemote.OnClientEvent:Connect(function(kind, data)
 	if kind == "RunFinished" then
 		playSunrise()
+	elseif kind == "Portal" and typeof(data) == "table" and typeof(data.speed) == "Vector3" then
+		-- Out of a portal (PLAN.md 2.14): this device owns the character, so it sets the speed.
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = data.speed
+		end
 	end
 end)
+
+-- The Portal Lens (PLAN.md 2.14): a click (gamepad R2, a tap) shoots at the point under the
+-- mouse; on a touch screen without a mouse, at the centre of the screen.
+local shootPortalRemote: RemoteEvent = need(remotes, "ShootPortal")
+local UserInputService = game:GetService("UserInputService")
+local mouse = player:GetMouse()
+local function watchLens(character: Model)
+	mouse.TargetFilter = character -- aim past your own body
+	character.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") and child.Name == "Lens" and not child:GetAttribute("Wired") then
+			child:SetAttribute("Wired", true)
+			child.Activated:Connect(function()
+				local aim = mouse.Hit.Position
+				if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+					local camera = workspace.CurrentCamera
+					local size = camera.ViewportSize
+					local ray = camera:ViewportPointToRay(size.X / 2, size.Y / 2)
+					aim = ray.Origin + ray.Direction * C.PortalRange
+				end
+				shootPortalRemote:FireServer(aim)
+			end)
+		end
+	end)
+end
+player.CharacterAdded:Connect(watchLens)
+if player.Character then
+	watchLens(player.Character)
+end
 
 -- A hint (PLAN.md showHint): for `seconds` the other world's parts show as ghosts. A switch
 -- during the hint keeps it right, because setVisible checks `hinting`. HUDClient fires HintNow.

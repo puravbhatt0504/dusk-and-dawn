@@ -21,6 +21,7 @@ local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
 local Data = require(script.Parent:WaitForChild("Data"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
+local Portals = require(script.Parent:WaitForChild("Portals"))
 
 Shared.selfTest()
 Data.selfTest()
@@ -30,6 +31,7 @@ local requestSwitch = remotes:WaitForChild("RequestSwitch") :: RemoteEvent
 local switchDenied = remotes:WaitForChild("SwitchDenied") :: RemoteEvent
 local requestReset = remotes:WaitForChild("RequestReset") :: RemoteEvent
 local notify = remotes:WaitForChild("Notify") :: RemoteEvent
+local shootPortal = remotes:WaitForChild("ShootPortal") :: RemoteEvent
 
 -- Players never bump into each other (PLAN.md 2.10).
 if not PhysicsService:IsCollisionGroupRegistered("Characters") then
@@ -535,6 +537,57 @@ requestSwitch.OnServerEvent:Connect(function(player, cause, groundCF, groundWorl
 end)
 
 ----------------------------------------------------------------------------------------
+-- The Portal Lens (PLAN.md 2.14). Portals owns the portals; the World attribute is still
+-- written only by setWorld, which it is handed here.
+----------------------------------------------------------------------------------------
+
+Portals.start({
+	setWorld = setWorld,
+	deny = function(player, reason)
+		switchDenied:FireClient(player, reason, player:GetAttribute("World"))
+	end,
+	exitSpeed = function(player, speed)
+		notify:FireClient(player, "Portal", { speed = speed })
+	end,
+})
+
+-- Does the team's level give the Lens? Level 0 is the Studio test course (M16 test lane).
+local function lensLevel(): boolean
+	local n = ReplicatedStorage:GetAttribute("Level")
+	return typeof(n) == "number" and (n >= C.LensLevel or n == 0)
+end
+
+-- Give or take the Lens tool to match the level (Backpack or, when equipped, the character).
+local lensTemplate = game:GetService("ServerStorage"):FindFirstChild("Lens")
+if not lensTemplate then
+	warn("[GameServer] ServerStorage.Lens is missing: run src/tools/SetupPlace.luau")
+end
+local function syncLens(player: Player)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local character = player.Character
+	local have = (backpack and backpack:FindFirstChild("Lens")) or (character and character:FindFirstChild("Lens"))
+	if lensLevel() and not have and backpack and lensTemplate then
+		lensTemplate:Clone().Parent = backpack
+	elseif not lensLevel() and have then
+		have:Destroy()
+	end
+end
+
+shootPortal.OnServerEvent:Connect(function(player, aim)
+	-- Never trust the client: a real Vector3 (NaN fails aim == aim), and only with the Lens in hand.
+	if typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude > 1e6 or not lensLevel() then
+		return
+	end
+	if not (player.Character and player.Character:FindFirstChild("Lens")) then
+		return
+	end
+	local ok, reason = Portals.shoot(player, aim)
+	if not ok and reason then
+		switchDenied:FireClient(player, reason, player:GetAttribute("World"))
+	end
+end)
+
+----------------------------------------------------------------------------------------
 -- Zones: linked switching and jump-flip (PLAN.md 2.8)
 ----------------------------------------------------------------------------------------
 
@@ -964,6 +1017,7 @@ end
 
 local sincePlates = 0
 local sinceZones = 0
+local sincePortals = 0
 RunService.Heartbeat:Connect(function(dt)
 	-- Falling below the level's KillY sends you back too.
 	for _, player in Players:GetPlayers() do
@@ -985,6 +1039,11 @@ RunService.Heartbeat:Connect(function(dt)
 	if sinceZones >= 1 / C.ZoneHz then
 		sinceZones = 0
 		tickZones()
+	end
+	sincePortals += dt
+	if sincePortals >= 1 / C.PortalHz then
+		sincePortals = 0
+		Portals.tick()
 	end
 	tickAutoFlip()
 
@@ -1124,6 +1183,7 @@ local function resetLevel(n: number)
 	if not data then
 		return
 	end
+	Portals.clear() -- PLAN.md 2.14: level change and resetLevel clear every portal
 	for _, signal in data.signals do
 		signal.on = false
 		signal.latched = false
@@ -1185,6 +1245,7 @@ local function goToLevel(n: number, reason: string): boolean
 		end
 		lastRespawn[player] = os.clock() -- no hazard or KillY respawn while being moved
 		task.spawn(placeAtCheckpoint, player)
+		syncLens(player)
 	end
 	print(string.format("[Level] now playing level %d (%s)", n, reason))
 	return true
@@ -1602,6 +1663,7 @@ local function onCharacter(player: Player, character: Model)
 	if character:WaitForChild("HumanoidRootPart", 5) then
 		applyTrail(player)
 	end
+	syncLens(player) -- a new character comes with an empty Backpack
 
 	-- A new character (first spawn, or the Roblox menu's "Reset Character") is put on the
 	-- player's own hidden spawn by Roblox itself (see onPlayer); only the world is set here.
@@ -1692,6 +1754,7 @@ Players.PlayerRemoving:Connect(function(player)
 		resetLantern() -- E9: the lantern goes back to its pedestal
 	end
 	updateMode(player)
+	Portals.clear(player)
 	lastSwitch[player] = nil
 	checkpointOf[player] = nil
 	if spawnOf[player] then
