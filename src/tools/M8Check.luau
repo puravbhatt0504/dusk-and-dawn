@@ -60,8 +60,11 @@ local logConnection = LogService.MessageOut:Connect(function(message)
 	end
 end)
 
-remotes.TestGoToLevel:FireServer(4)
-task.wait(2)
+-- Only when not on Level 4 already: a move puts everyone, the partner too, back on the start.
+if ReplicatedStorage:GetAttribute("Level") ~= 4 then
+	remotes.TestGoToLevel:FireServer(4)
+	task.wait(2)
+end
 
 -- 1. Outside the zone (the start deck) the rule is Normal.
 report("start deck is Normal", ReplicatedStorage:GetAttribute("Level") == 4 and mode() == "Normal", string.format("Level %s, SwitchMode %s", tostring(ReplicatedStorage:GetAttribute("Level")), mode()))
