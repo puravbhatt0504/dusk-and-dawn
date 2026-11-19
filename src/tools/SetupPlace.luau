@@ -117,11 +117,12 @@ local colorCorrection = ensureEffect("ColorCorrectionEffect", "ColorCorrection")
 colorCorrection.Enabled = true
 colorCorrection.Brightness = 0
 
--- Sounds (PLAN.md 2.12, M14). Two mixes of one APM tune (free Roblox-licensed music), both
--- 160.392 s long, so they crossfade in step (art-audio 8.4). Links in build-checklists.md.
+-- Sounds (PLAN.md 2.12, M14). Day: a calm APM tune; Night: a different, creepier track (owner,
+-- 19 Nov 2026). Both free Roblox-licensed music; each loops on its own (art-audio 8.4).
+-- Links in build-checklists.md (with a backup Night track).
 local MUSIC = {
 	MusicDay = "rbxassetid://9043424065", -- Peaceful Pastures (a)
-	MusicNight = "rbxassetid://9043426745", -- Peaceful Pastures (b)
+	MusicNight = "rbxassetid://139332710701596", -- SPOOKY PLACE, Myuu (148 s)
 }
 for name, id in MUSIC do
 	local sound = ensure(SoundService, "Sound", name)

@@ -172,7 +172,8 @@ local wrongFixed = mismatches(fixedRows)
 local fixedDetail = if #wrongFixed == 0 then #fixedRows .. " values match" else table.concat(wrongFixed, "; ")
 report("fixed lighting (art-audio 3.1, 3.3)", #wrongFixed == 0, fixedDetail)
 
--- 5. Music (PLAN.md 2.12): after 20 switches the two tunes are still in step.
+-- 5. Music (PLAN.md 2.12): two different tunes, each looping on its own; after 20 switches
+-- both still play and only the active one is heard.
 local musicDay, musicNight = SoundService.MusicDay, SoundService.MusicNight
 if musicDay.SoundId == "" or musicNight.SoundId == "" then
 	print("[M2Check] SKIP  music (2.12)  MusicDay or MusicNight has no SoundId yet (PLAN.md Q2)")
@@ -181,18 +182,19 @@ else
 		press()
 		task.wait(0.6)
 	end
-	local drift = math.abs(musicDay.TimePosition - musicNight.TimePosition)
+	task.wait(1) -- the last crossfade (0.6 s) ends
+	local active = if player:GetAttribute("World") == "Night" then musicNight else musicDay
+	local quiet = if active == musicDay then musicNight else musicDay
 	report(
 		"music (2.12)",
-		drift < 0.15 and musicDay.IsPlaying and musicNight.IsPlaying,
-		string.format("drift %.3f s after 20 switches (allowed: under 0.15)", drift)
+		musicDay.IsPlaying and musicNight.IsPlaying and near(active.Volume, C.MusicVolume) and near(quiet.Volume, 0),
+		string.format("both playing %s, %s at %.2f, the other at %.2f", tostring(musicDay.IsPlaying and musicNight.IsPlaying), active.Name, active.Volume, quiet.Volume)
 	)
-	-- art-audio Check 9 (a): the two tracks must be the same length to keep in step.
-	local lengthGap = math.abs(musicDay.TimeLength - musicNight.TimeLength)
+	-- art-audio Check 9 (a): both files load.
 	report(
 		"music lengths (art-audio 9a)",
-		musicDay.TimeLength > 0 and lengthGap < 0.05,
-		string.format("Day %.3f s, Night %.3f s (allowed gap: under 0.05)", musicDay.TimeLength, musicNight.TimeLength)
+		musicDay.TimeLength > 0 and musicNight.TimeLength > 0,
+		string.format("Day %.1f s, Night %.1f s (both must be above 0)", musicDay.TimeLength, musicNight.TimeLength)
 	)
 end
 

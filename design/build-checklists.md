@@ -745,9 +745,10 @@ Write the date and the answer for each item. A blank answer fails this box. If a
 | Sound | Asset | Creator Store link | Length |
 |---|---|---|---|
 | `MusicDay` | Peaceful Pastures (a), APMOfficial, free | https://create.roblox.com/store/asset/9043424065 | 160.392 s |
-| `MusicNight` | Peaceful Pastures (b), APMOfficial, free | https://create.roblox.com/store/asset/9043426745 | 160.392 s |
+| `MusicNight` | SPOOKY PLACE, Myuu (Horror Collection), DistrokidOfficial, free | https://create.roblox.com/store/asset/139332710701596 | 148 s |
+| backup for `MusicNight` | FEELING UNEASY, Myuu (Horror Collection, Vol. 2), DistrokidOfficial, free | https://create.roblox.com/store/asset/117508801974613 | 156 s |
 
-The two are mixes of one tune with the same length, so they crossfade in step (art-audio 8.4). Chosen 19 Nov 2026 (PLAN.md M14); the owner listens and keeps or swaps them.
+Night was changed to a different, creepier track on 19 Nov 2026 at the owner's request (PLAN.md 2.12, M14 status); the two now loop each on its own (art-audio 8.4). The owner listens and keeps it or takes the backup.
 
 ### 4.6 Before publish
 

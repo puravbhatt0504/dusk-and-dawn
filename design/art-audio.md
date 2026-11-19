@@ -236,7 +236,7 @@ Time 0.00 is the frame the key press is accepted by the client (PLAN.md 2.2). No
 | S2 | 0.00 | up to 0.8 s | **Chime**: play `SfxSwitchDay` or `SfxSwitchNight` from `TimePosition 0` | `Volume 0.7`, `PlaybackSpeed 1`; the sound file is 0.8 s long or shorter |
 | S3 | 0.00 | 0.25 s | **Camera pulse**: `Camera.FieldOfView` | 70 to 76 over 0.10 s (`Quad` `Out`), then 76 to 70 over 0.15 s (`Quad` `In`). No shake, no roll. |
 | S4 | 0.00 | 0.40 s | **Lighting tween** of the 13 properties in section 3.2 (all except `ClockTime`) | `Quad` `InOut` |
-| S5 | 0.00 | 0.60 s | **Music crossfade**: the track you leave `Volume` 0.5 to 0, the track you enter 0 to 0.5 | `Linear`. Linear is right because both tracks are the same tune in step, so their sum stays steady. |
+| S5 | 0.00 | 0.60 s | **Music crossfade**: the track you leave `Volume` 0.5 to 0, the track you enter 0 to 0.5 | `Linear`. The two are different tunes (8.4), so the fade is a short blend between them. |
 | S6 | 0.30 | | flash gone | `Flash.BackgroundTransparency = 1` |
 | S7 | 0.50 | | switch cooldown over (`SwitchCooldown`) | PLAN.md 3.2 |
 | S8 | 0.60 | | everything finished | no tween is still running |
@@ -307,7 +307,7 @@ Check 8 (bubble): stand 19 studs from Pip: the bubble is readable at 1080p and o
 
 - Every sound comes from the **Creator Store audio library, free to use** (opened from Studio's Toolbox, then the Audio filter). Never upload a song you do not own. Never use a sound from a game or a video. This document does not give asset ids and must never be given invented ones; placeholders are `ASSET_ID_*`.
 - Before using a sound, open its Creator Store page and read who made it and the licence line. Write the page link in `design/build-checklists.md` next to the sound name. If a sound has no clear free licence, do not use it. (VA6.)
-- Two music versions of **one tune** are needed. If the owner cannot find two, use the fallback in 8.3.
+- Two music tracks: a calm Day tune and a different, darker Night tune (owner, 19 Nov 2026: "more creepy and dark"). Creepy means eerie and uneasy (slow piano, music box, low drones), never screams, jump scares or gore: the game is for all ages.
 - All Sounds live in `SoundService` with the names in PLAN.md 5.2. They are not 3D (they are not inside a part), so `RollOffMode` is irrelevant.
 - Loudness: music 0.5 when active; effects 0.4 to 0.9 as listed. The music must never hide a chime.
 
@@ -316,7 +316,7 @@ Check 8 (bubble): stand 19 studs from Pip: the bubble is readable at 1080p and o
 | Sound (in `SoundService`) | What it is for | Feel and length | `Volume` | `Looped` | Search words for the Creator Store | Asset id |
 |---|---|---|---|---|---|---|
 | `MusicDay` | the Solara tune | flute melody over fingerpicked guitar, major key, about 90 beats per minute, calm; a loop of 60 to 120 s that repeats without a click | 0.5 when active, 0 when not | true | "flute guitar loop", "folk adventure loop", "calm flute" | `ASSET_ID_MUSIC_DAY` |
-| `MusicNight` | the Lunara tune: **the same melody, key, tempo and length** as `MusicDay` | the same tune on a music box (celesta works too) | 0 when not active, 0.5 when active | true | "music box lullaby", "celesta loop" | `ASSET_ID_MUSIC_NIGHT` |
+| `MusicNight` | the Lunara tune: a different, darker track | creepy slow piano or music box over a low drone, minor key, no screams or sudden hits; a loop of 90 to 240 s | 0 when not active, 0.5 when active | true | "spooky", "dark ambient", "horror music box" | `ASSET_ID_MUSIC_NIGHT` |
 | `SfxSwitchDay` | played when you enter Day | short bright bell with a rising feel, 0.5 to 0.8 s | 0.7 | false | "chime", "bell rise", "sparkle up" | `ASSET_ID_SFX_SWITCH_DAY` |
 | `SfxSwitchNight` | played when you enter Night | short soft glassy chime, lower and softer than the Day one, 0.5 to 0.8 s | 0.7 | false | "chime soft", "glass bell down", "magic whoosh" | `ASSET_ID_SFX_SWITCH_NIGHT` |
 | `SfxDenied` | refused switch | a muffled low "thunk", 0.2 to 0.3 s, never harsh | 0.4 | false | "soft thud", "muted knock" | `ASSET_ID_SFX_DENIED` |
@@ -333,6 +333,8 @@ Mix rule: the chime is at most 0.8 s long and the cooldown is 0.5 s, so at most 
 
 ### 8.3 Music fallback if the owner finds only one tune (PLAN.md Q2 default)
 
+Not used since 19 Nov 2026 (Night has its own track); kept in case a single-track setup is needed again.
+
 Use one free track for `MusicDay`. For `MusicNight` use **the same asset id** with these child effects (starting values, tune by ear, VA5):
 
 | Child of `MusicNight` | Property | Value |
@@ -343,11 +345,11 @@ Use one free track for `MusicDay`. For `MusicNight` use **the same asset id** wi
 
 `MusicNight.PlaybackSpeed` stays 1. If `PitchShiftSoundEffect` changes the length or speed, use `Octave` 1 (no shift) and let the equaliser and reverb alone make the difference.
 
-### 8.4 Keeping the two tracks in step (PLAN.md 2.12)
+### 8.4 Two tracks, each on its own (PLAN.md 2.12)
 
-Both play from the first frame the player spawns. Every 10 s the client copies `MusicDay.TimePosition` to `MusicNight` if they differ by more than 0.1 s. Both files must have the same `TimeLength` (print it; they must match to 0.05 s).
+Both play from the first frame the player spawns and loop on their own; only their volumes change. They are different tunes of different lengths, so nothing keeps them in step (until 19 Nov 2026 the Night track was a second mix of the Day tune and was kept in step).
 
-Check 9 (audio): (a) `MusicDay.TimeLength` and `MusicNight.TimeLength` differ by less than 0.05 s; (b) after 20 switches the two `TimePosition` values differ by less than 0.15 s (PLAN.md 2.12); (c) no Sound in the list above has a `SoundId` that is empty; (d) every Sound's Creator Store link is written in the checklist. Any miss is a fail.
+Check 9 (audio): (a) both `TimeLength` values are above 0 (the files load); (b) after 20 switches both tracks are still playing, the active one at `Volume` 0.5 and the other at 0 (PLAN.md 2.12); (c) no Sound in the list above has a `SoundId` that is empty; (d) every Sound's Creator Store link is written in the checklist. Any miss is a fail.
 
 ---
 

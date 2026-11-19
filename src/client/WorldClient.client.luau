@@ -367,21 +367,14 @@ for _, other in Players:GetPlayers() do
 	watchPlayer(other)
 end
 
--- Both tunes always play, in step; only their volumes change. The first one fades in.
+-- Both tunes always play, each looping on its own (different tunes since 19 Nov 2026, PLAN.md
+-- 2.12); only their volumes change. The first one fades in.
 for _, sound in music do
 	sound.Looped = true
 	sound:Play()
 end
 music.Day.Volume = 0
 TweenService:Create(music.Day, TweenInfo.new(1.5, Enum.EasingStyle.Linear), { Volume = C.MusicVolume }):Play()
-task.spawn(function()
-	while true do
-		task.wait(10)
-		if math.abs(music.Day.TimePosition - music.Night.TimePosition) > 0.1 then
-			music.Night.TimePosition = music.Day.TimePosition
-		end
-	end
-end)
 
 -- Where the player last stood on solid ground, and in which world (PLAN.md 2.5). It goes
 -- to the server with every switch request, so a solo player's echo is left there.
