@@ -197,6 +197,42 @@ label("plain wall", -16, 13, -50)
 lensWall("LensWall_Narrow", -11, -8)
 label("lens wall 3 wide", -9.5, 13, -50)
 
+-- Milestone M17 (PLAN.md 2.14): cubes and lasers, in the strip z -55 to -44 east of the M16
+-- walls (the ledge ruler starts at z -39). Two lens walls face east (+X): A at x = 2, B at
+-- x = 62. The Night beam runs west along z = -48 at y 3.5 (a carried cube's height) into a
+-- Night portal on A, and out of a Day portal on B to the Day receiver at x = 80.
+local function signalPart(part, tag, signal)
+	CollectionService:AddTag(part, tag)
+	part:SetAttribute("Signal", signal)
+	return part
+end
+local function gate(name, x0, x1, z0, z1, signal)
+	local part = signalPart(block(name, x0, x1, 10, 10, (z0 + z1) / 2, z1 - z0, CREAM), "Mover", signal)
+	part:SetAttribute("MoveOffset", Vector3.new(0, 12, 0))
+	part:SetAttribute("MoveTime", 0.5)
+	return part
+end
+CollectionService:AddTag(block("CubeWall_A", 0, 2, 10, 10, -48, 8, STAR), "PortalWall")
+CollectionService:AddTag(block("CubeWall_B", 60, 62, 10, 10, -48, 8, STAR), "PortalWall")
+label("lens wall A", 1, 13, -48)
+label("lens wall B", 61, 13, -48)
+local cube = block("CubeNight", 8.5, 11.5, 3, 3, -52, 3, CYAN, "NightOnly")
+CollectionService:AddTag(cube, "Cube")
+label("Night cube", 10, 6, -52)
+local emitter = block("EmitterNight", 20.5, 21.5, 4, 1, -48, 1, CYAN, "NightOnly")
+emitter.Material = Enum.Material.Neon
+emitter.CFrame = CFrame.lookAt(emitter.Position, emitter.Position - Vector3.xAxis) -- shoots west
+CollectionService:AddTag(emitter, "LaserEmitter")
+label("Night laser", 21, 7, -48)
+block("DayFloor", 30, 40, 4, 1, -52, 6, GOLD, "DayOnly")
+label("DayOnly shelf: Night cubes fall through", 35, 7, -52)
+signalPart(block("PlateCube", 66, 72, 0.5, 1, -53, 4, GOLD, "DayOnly"), "Plate", "M17_Cube")
+gate("GateCube", 74, 76, -55, -51, "M17_Cube")
+label("Day plate -> gate", 69, 5, -53)
+signalPart(block("ReceiverDay", 80, 81, 6, 6, -48, 6, GOLD, "DayOnly"), "LaserReceiver", "M17_Laser")
+gate("GateLaser", 84, 86, -52, -44, "M17_Laser")
+label("Day receiver -> gate", 82, 9, -48)
+
 -- Jump settings (PLAN.md 3.1 and 5.1).
 workspace.Gravity = 196.2
 StarterPlayer.CharacterUseJumpPower = true

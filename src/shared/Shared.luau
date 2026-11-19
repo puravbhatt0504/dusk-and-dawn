@@ -69,6 +69,10 @@ Shared.C = {
 	PortalCooldown = 0.6, -- seconds between shots, and before a refused walk-in is tried again
 	PortalExitSpeed = 12, -- studs per second out of the exit portal, at least
 	PortalColor = { Day = Color3.fromHex("F2B53A"), Night = Color3.fromHex("5CE1E6") }, -- SolaraGold, LunaraCyan
+	CubeHoldDistance = 4, -- studs in front of the holder a carried cube floats (M17)
+	LaserHz = 10, -- beam traces per second (server)
+	LaserRange = 300, -- studs a beam reaches, over all its portals
+	LaserMaxPortals = 4, -- portals one beam can go through
 
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.

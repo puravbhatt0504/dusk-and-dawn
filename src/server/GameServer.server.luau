@@ -217,13 +217,15 @@ local function readLevel(folder: Instance): Level
 		data.signals[name] = data.signals[name] or { plates = {}, movers = {}, on = false, latched = false }
 		return data.signals[name]
 	end
-	for _, part in CollectionService:GetTagged("Plate") do
-		if part:IsA("BasePart") and part:IsDescendantOf(folder) then
-			local signal = signalFor(part)
-			if signal then
-				table.insert(signal.plates, part)
-				plateMaterial[part] = part.Material
-				part:SetAttribute("Pressed", false)
+	for _, tag in { "Plate", "LaserReceiver" } do -- a receiver is a plate of its Signal (2.14)
+		for _, part in CollectionService:GetTagged(tag) do
+			if part:IsA("BasePart") and part:IsDescendantOf(folder) then
+				local signal = signalFor(part)
+				if signal then
+					table.insert(signal.plates, part)
+					plateMaterial[part] = part.Material
+					part:SetAttribute("Pressed", false)
+				end
 			end
 		end
 	end
@@ -466,6 +468,8 @@ end
 local function trySwitch(player: Player, cause: string, groundCF: CFrame?, groundWorld: string?): (boolean, string?)
 	if cause == "Key" and player:GetAttribute("HoldingLantern") then
 		return false, "Lantern"
+	elseif cause == "Key" and player:GetAttribute("HoldingCube") then
+		return false, "Cube"
 	end
 	local mode = player:GetAttribute("SwitchMode") or "Normal"
 	if mode == "AutoFlip" then
@@ -728,8 +732,17 @@ do -- the examples from PLAN.md 5.3
 	plate:Destroy()
 end
 
--- A player whose world sees the plate, or the echo in a matching world, is on it.
+-- A player whose world sees the plate, the echo or a cube in a matching world, is on it.
+-- A laser receiver is pressed while it is Lit (Portals.tickLasers, PLAN.md 2.14).
 local function platePressed(plate: BasePart): boolean
+	if CollectionService:HasTag(plate, "LaserReceiver") then
+		return plate:GetAttribute("Lit") == true
+	end
+	for _, cube in Portals.cubesInLevel() do
+		if Shared.visibleIn(plate, Shared.partWorld(cube)) and isOnPlate(cube.Position, plate) then
+			return true
+		end
+	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -907,6 +920,7 @@ end
 local function respawn(player: Player)
 	lastRespawn[player] = os.clock()
 	dropLantern(player)
+	Portals.dropCube(player) -- where they were (2.14)
 	notify:FireClient(player, "Respawn", {})
 	task.wait(C.RespawnFade)
 	placeAtCheckpoint(player)
@@ -1018,6 +1032,7 @@ end
 local sincePlates = 0
 local sinceZones = 0
 local sincePortals = 0
+local sinceLasers = 0
 RunService.Heartbeat:Connect(function(dt)
 	-- Falling below the level's KillY sends you back too.
 	for _, player in Players:GetPlayers() do
@@ -1044,6 +1059,12 @@ RunService.Heartbeat:Connect(function(dt)
 	if sincePortals >= 1 / C.PortalHz then
 		sincePortals = 0
 		Portals.tick()
+		Portals.tickCubes()
+	end
+	sinceLasers += dt
+	if sinceLasers >= 1 / C.LaserHz then
+		sinceLasers = 0
+		Portals.tickLasers()
 	end
 	tickAutoFlip()
 
@@ -1089,7 +1110,7 @@ local function takeLantern(player: Player, pedestal: BasePart): boolean
 	local character = player.Character
 	local hand = character and character:FindFirstChild("RightHand")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not data or not data.lantern or holder or data.lanternOn ~= pedestal then
+	if not data or not data.lantern or holder or data.lanternOn ~= pedestal or player:GetAttribute("HoldingCube") then
 		return false
 	end
 	if not hand or not humanoid or humanoid.Health <= 0 then
@@ -1183,7 +1204,8 @@ local function resetLevel(n: number)
 	if not data then
 		return
 	end
-	Portals.clear() -- PLAN.md 2.14: level change and resetLevel clear every portal
+	Portals.clear() -- PLAN.md 2.14: level change and resetLevel clear every portal (and drop cubes)
+	Portals.resetCubes(data.folder)
 	for _, signal in data.signals do
 		signal.on = false
 		signal.latched = false
@@ -1217,6 +1239,7 @@ local function goToLevel(n: number, reason: string): boolean
 	resetLantern() -- the lantern of the level being left stays in that level
 	current = data
 	level, killY, checkpoints, signals = data.folder, data.killY, data.checkpoints, data.signals
+	Portals.setLevel(data.folder, data.killY)
 	sweepers = data.sweepers
 	hazards = data.hazards
 	zones = data.zones
@@ -1658,6 +1681,7 @@ local function onCharacter(player: Player, character: Model)
 	if humanoid then
 		(humanoid :: Humanoid).Died:Connect(function()
 			dropLantern(player)
+			Portals.dropCube(player)
 		end)
 	end
 	if character:WaitForChild("HumanoidRootPart", 5) then

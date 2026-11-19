@@ -82,6 +82,7 @@ local DENIED_TEXT = {
 	NoPair = "Shoot the other portal first",
 	NoPortals = "No portals here",
 	PortalBlocked = "Portal blocked",
+	Cube = "Holding a cube",
 }
 local FIELD_OF_VIEW = 70
 local INSTANT = TweenInfo.new(0)
@@ -98,7 +99,11 @@ local built: { [BasePart]: { any } } = {}
 local effects: { [BasePart]: { [Instance]: any } } = {}
 local decor: { [BasePart]: boolean } = {} -- parts of Decor_* models: never hint ghosts (M15)
 local function isEffect(inst: Instance): boolean
-	return inst:IsA("Light") or inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("LayerCollector")
+	return inst:IsA("Light")
+		or inst:IsA("ParticleEmitter")
+		or inst:IsA("Beam")
+		or inst:IsA("LayerCollector")
+		or inst:IsA("ProximityPrompt") -- a cube's prompt (M17)
 end
 local function track(inst: Instance)
 	if inst:IsA("BasePart") and not worldParts[inst] then
@@ -288,16 +293,26 @@ end
 
 applyWorld("Day", false)
 
--- World-tagged parts made during play (portals; later cubes and beams) show in their world only.
-for _, tag in { "DayOnly", "NightOnly" } do
-	CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst)
-		if inst:IsA("BasePart") then
-			track(inst)
-			if worldParts[inst] then
-				setVisible(inst, worldParts[inst] == world)
-			end
+-- World-tagged parts made during play (portals, beams) and cubes that change world (M17) show
+-- in their world only. A part whose tags change is put back as built, then tracked again, so
+-- it works whichever of the two tag signals comes first.
+local function retrack(inst: Instance)
+	if not inst:IsA("BasePart") then
+		return
+	end
+	if worldParts[inst] then
+		setVisible(inst, true)
+		worldParts[inst], built[inst], effects[inst], decor[inst] = nil, nil, nil, nil
+	end
+	if inst:IsDescendantOf(workspace) then -- a destroyed part (a redrawn beam) is just forgotten
+		track(inst)
+		if worldParts[inst] then
+			setVisible(inst, worldParts[inst] == world)
 		end
-	end)
+	end
+end
+for _, tag in { "DayOnly", "NightOnly" } do
+	CollectionService:GetInstanceAddedSignal(tag):Connect(retrack)
 	for _, inst in CollectionService:GetTagged(tag) do -- made before this player joined
 		if inst:IsA("BasePart") and not worldParts[inst] then
 			track(inst)
@@ -306,14 +321,7 @@ for _, tag in { "DayOnly", "NightOnly" } do
 			end
 		end
 	end
-	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst)
-		if inst:IsA("BasePart") then
-			worldParts[inst] = nil
-			built[inst] = nil
-			effects[inst] = nil
-			decor[inst] = nil
-		end
-	end)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(retrack)
 end
 
 -- A shard this player owns (the Shards attribute, saved, PLAN.md 5.7) is hidden for them in
@@ -417,6 +425,9 @@ local function requestSwitch(cause: string)
 	-- The lantern holder cannot switch by key (PLAN.md 2.7). The server refuses it too.
 	if cause == "Key" and player:GetAttribute("HoldingLantern") then
 		showDenied(DENIED_TEXT.Lantern)
+		return
+	elseif cause == "Key" and player:GetAttribute("HoldingCube") then
+		showDenied(DENIED_TEXT.Cube)
 		return
 	end
 	-- Zone rules (PLAN.md 2.8, 2.9), set by the server.
