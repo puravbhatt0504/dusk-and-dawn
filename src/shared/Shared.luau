@@ -367,7 +367,31 @@ Shared.Hints = {
 			Duo = "The Night player jumps first. Then press E for the other.",
 		},
 	},
+	-- Levels 5 and 6 (M18): section 9 of level-5-lens-workshop.md and level-6-mirror-works.md.
 	[5] = {
+		[0] = "Press 1 for the Lens. Click a brass wall. Each world has its own portal.",
+		[1] = "Shoot the far brass wall, press E, shoot the near one, then walk in.",
+		[2] = "You come out in the far portal's world. Put the Night one on the island.",
+		[3] = "Carry the sun cube through a portal. It turns Night. Set it on the plate.",
+		[4] = "Night portal where the beam hits, Day portal across from the receiver.",
+	},
+	[6] = {
+		[0] = "Cross by portal. Then stand on the sun plate and press E: your echo holds it.",
+		[1] = {
+			Solo = "Stand on the sun plate and press E. Your echo holds it while you pass.",
+			Duo = "One of you holds the sun plate while the other walks through.",
+		},
+		[2] = {
+			Solo = "Portals send your echo away. A cube stays: set it on the moon plate.",
+			Duo = "One stays on the moon plate. The other portals over to the sun plate.",
+		},
+		[3] = {
+			Solo = "Send the beam through your pair. Then let your echo hold the moon plate.",
+			Duo = "Make the beam pair. One holds the moon plate, the other walks out.",
+		},
+	},
+	-- Level 7, the Eclipse Tower (Level 5 until M18; its document is level-5-eclipse-tower.md).
+	[7] = {
 		[0] = {
 			Solo = "Sentries sleep at night; thorns only grow at night. Switch in the pockets.",
 			Duo = "Same rules as before. Each of you switches in the pockets.",
@@ -396,23 +420,23 @@ Shared.Hints = {
 	},
 }
 -- Rows that cover several Orders are entered once per Order (PLAN.md 5.3).
-local level5 = Shared.Hints[5]
-level5[7] = {
+local tower = Shared.Hints[7]
+tower[7] = {
 	Solo = "Wait for the right half of the clock, then cross. Rest on each pedestal.",
 	Duo = "Wait for the right half of the clock, then cross together.",
 }
-level5[8] = level5[7]
-level5[9] = {
+tower[8] = tower[7]
+tower[9] = {
 	Solo = "Start the moment the world changes. Each run takes about 3 seconds.",
 	Duo = 'Start the moment the world changes. Call "Wait!" if you are not ready.',
 }
-level5[10] = level5[9]
-level5[11] = {
+tower[10] = tower[9]
+tower[11] = {
 	Solo = "Run between pads. Sentries sleep at night; thorns sleep by day.",
 	Duo = "Run between pads together. Sentries sleep at night; thorns by day.",
 }
-level5[12] = level5[11]
-level5[13] = {
+tower[12] = tower[11]
+tower[13] = {
 	Solo = "Carry the lantern up the ramp and touch the Eclipse Lamp.",
 	Duo = "The lantern holder touches the Eclipse Lamp. Step on the plate first.",
 }
@@ -433,8 +457,10 @@ function Shared.selfTest()
 	assert(Shared.hintText(4, 1, "Solo") == "Jump toward the lamp whose colour is NOT the stone you stand on.", "hintText(4,1,Solo)")
 	assert(Shared.hintText(1, 9, "Solo") == "Look closely at the other world.", "hintText no entry")
 	assert(Shared.hintText(1, 2, "Solo") == "Jump from the last petal and press E in the air.", "hintText(1,2)")
-	assert(Shared.hintText(5, 3, "Duo") == Shared.hintText(5, 3, "Solo"), "one text for both modes")
-	assert(Shared.hintText(5, 8, "Duo") == "Wait for the right half of the clock, then cross together.", "hintText(5,8)")
+	assert(Shared.hintText(7, 3, "Duo") == Shared.hintText(7, 3, "Solo"), "one text for both modes")
+	assert(Shared.hintText(7, 8, "Duo") == "Wait for the right half of the clock, then cross together.", "hintText(7,8)")
+	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Lens. Click a brass wall. Each world has its own portal.", "hintText(5,0)")
+	assert(Shared.hintText(6, 2, "Duo") == "One stays on the moon plate. The other portals over to the sun plate.", "hintText(6,2,Duo)")
 	for _, row in { { 0, "" }, { 1, "" }, { 2, "OutlineRose" }, { 3, "OutlineRose" }, { 4, "OutlineRose,FlashStarburst" }, { 5, "OutlineRose,FlashStarburst,LanternMoonglass" } } do
 		assert(table.concat(Shared.shardCosmetics(row[1]), ",") == row[2], "shardCosmetics(" .. row[1] .. ")")
 	end

@@ -65,7 +65,7 @@ report("menu tabs", good == 3, string.format("%d of 3 tabs showed only their own
 player:SetAttribute("TestMenu", "Levels")
 task.wait(0.2)
 local wrong = 0
-for n = 1, 5 do
+for n = 1, 7 do
 	if menu.Levels["Level" .. n].Active ~= (n <= highest()) then
 		wrong += 1
 	end

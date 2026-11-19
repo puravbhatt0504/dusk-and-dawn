@@ -1,6 +1,7 @@
 -- M9Check: NOT a game script. Press Play, then paste the whole file into Studio's Command
 -- Bar (it runs on the client) and press Enter. It runs the milestone M9 checks from PLAN.md
--- (auto-flip, the clock, the end of the run, the timer) on Level 5 and prints one line per
+-- (auto-flip, the clock, the end of the run, the timer) on Level 7 (the Eclipse Tower, Level 5
+-- until M18) and prints one line per
 -- check. About 40 seconds. Solo or duo; with two players run it in one client window only.
 -- It moves the character itself and presses pedestal prompts by script, as M7Check does.
 -- Done by hand: the 60 s / 10 flips run of the 2.9 check, hearing SfxTick, a full run from
@@ -16,7 +17,7 @@ local root = player.Character.HumanoidRootPart
 local humanoid = player.Character.Humanoid
 local remotes = ReplicatedStorage.Remotes
 local hud = player.PlayerGui.HUD
-local level5 = workspace.Levels.Level5
+local level5 = workspace.Levels.Level7 -- the Eclipse Tower, Level 7 since M18 (the name stays)
 
 local failed = 0
 local function report(name, ok, detail)
@@ -40,7 +41,7 @@ end
 local ok, problem = pcall(Shared.selfTest)
 report("Shared self-test", ok, if ok then "flipPhase, secondsToFlip, formatTime examples hold" else tostring(problem))
 
-remotes.TestGoToLevel:FireServer(5)
+remotes.TestGoToLevel:FireServer(7)
 task.wait(2)
 
 -- 2. Entering the AutoFlip zone sets the clock's world at once.
@@ -121,7 +122,7 @@ local finishFrame = hud.Finish
 local shown = results ~= nil
 	and finishFrame.Visible
 	and finishFrame.TimeLabel.Text == Shared.formatTime(results.ms)
-	and finishFrame.RankLabel.Text == "Unranked" -- TestGoToLevel(5) is a Level Select, so unranked
+	and finishFrame.RankLabel.Text == "Unranked" -- TestGoToLevel(7) is a Level Select, so unranked
 	and world() == "Day"
 report(
 	"run finishes",

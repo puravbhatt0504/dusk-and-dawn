@@ -1,5 +1,7 @@
 # Level 5: Eclipse Tower
 
+**Since 19 Nov 2026 (PLAN.md M18) this is Level 7**, the last level: folder `Level7`, `LevelIndex` 7, built around X = 3600, Star Shard `ShardId="L7"` (part `StarShard_L7`). The file name and the part names (`L5_...`) are kept, so the numbers below still read "Level 5"; positions are relative to the origin as before. Section 8: a lens-wall way to the shard is on hold (PLAN.md Q19).
+
 Follows PLAN.md section 6 (template) exactly. Constants come from PLAN.md section 3; rules from sections 2.7 (lantern), 2.8 (linked switching), 2.9 (auto-flip), 4.2 and 4.3. Words defined in PLAN.md (stud, world, tag, attribute, echo, signal, check, pedestal, jump-flip, pair) are used the same way here. New words: **phase** (which world the clock says it is: Day for 6 seconds, then Night for 6 seconds, forever); **window** (one 6-second phase); **rest pad** (a Both island with a pedestal where you can stand safely at any phase); **dash** (a run from one rest pad to the next that must fit inside one window).
 
 **Level origin** = the floor top directly under the centre of the start pad `CP0_Pad` (PLAN.md 3.4). East = +X (the direction of travel), North = -Z, up = +Y. Positions are part centres relative to the origin. In the real map add `(2400, 0, 0)` because Level 5 is built around X = 2400 (PLAN.md 3.4). The tower is built as one long climb to the east that gains 79 studs of height with three ramps and two stone runs.
@@ -317,6 +319,8 @@ Check: for each row, reset there with no echo, in solo, with the lantern on that
 - **Duo:** both players share the world, so both can ride the same flip together; each collects their own shard.
 - **Why it is optional:** it is a side stone off the route and nothing is behind it. A miss drops you onto the Gear Floor hazard and costs a respawn at `PED_F`.
 - **Check:** a Day player touching `StarShard_L5` gets `"L5"` in `Shards` and hears `SfxShard`; a Night player cannot see or collect it; 10 attempts with the jump 0.1 to 0.75 s after the tick give at least 7 Perch landings; 10 attempts in the middle of a Day or Night window (no flip during the flight) give 0.
+
+- **Lens-wall way (M18): ON HOLD, not built (19 Nov 2026).** M18 asked for a lens-wall side puzzle here. The Perch and K1 are inside `L5_Zone_Auto` (`SwitchMode` `AutoFlip`, x 410..802), and PLAN.md 2.14 refuses portal travel in any mode but Normal ("No portals here"), so a pair here could never be used. Owner decision PLAN.md Q19: allow portals in the clock zone, or drop this side puzzle. Until then the shard is reached only by riding the flip, as above.
 
 ## 9. NPC hints
 

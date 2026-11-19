@@ -57,7 +57,20 @@ local MATERIALS = {
 		{ "^L4_RimWall", M.Sandstone }, { "^L4_Rim", M.Sandstone }, { "^L4_Wall", M.Slate },
 		{ "^L4_Perch", M.Slate }, { "^L4_B%d", M.Slate }, { "^L4_", M.WoodPlanks },
 	},
+	-- M18: the two portal levels. Lens panels are brass (Metal) and nothing else is, so a
+	-- player learns "brass = lens wall" (level-5-lens-workshop.md 10).
 	Level5 = {
+		{ "^CloudSea", false }, { "^Panel_", M.Metal }, { "^Floor_", M.WoodPlanks }, { "^Island_N", M.Glass },
+		{ "^Bridge_N", M.Glass }, { "^Wall", M.Brick }, { "^Header_", M.Brick }, { "^Shard", M.Brick },
+		{ "^Gate_", M.Wood }, { "^Door_", M.Wood }, { "^Cube_", M.WoodPlanks },
+	},
+	Level6 = {
+		{ "^CloudSea", false }, { "^Panel_", M.Metal }, { "^Floor_", M.Marble }, { "^Wall", M.Slate },
+		{ "^Header_", M.Slate }, { "^Shard", M.Slate }, { "^Gate_", M.Glass }, { "^Door_", M.Glass },
+		{ "^Cube_", M.Glass },
+	},
+	-- The Eclipse Tower (Level 5 until M18; its parts keep the L5_ names).
+	Level7 = {
 		{ "^L5_Zone", false }, { "^L5_ThornField", false },
 		{ "^L5_G1_Wall", M.Brick }, { "^L5_GearFloor", M.Metal }, { "^L5_Seesaw", M.Metal },
 		{ "^L5_F2_Stretch", M.Metal }, { "^L5_Bridge", M.Metal }, { "^L5_Run", M.Metal },
@@ -522,12 +535,28 @@ local function level4()
 	table.insert(built, f)
 end
 
-local function level5()
-	local f = levels:FindFirstChild("Level5")
+-- Levels 5 and 6 (M18): only clouds under the floors, so the lens panels stay the thing to
+-- look at. ponytail: no lights or props yet; add them after the owner has played the levels.
+local function portalLevel(name: string, O: Vector3, length: number)
+	local f = levels:FindFirstChild(name)
 	if not f then
 		return
 	end
-	local O = V(2400, 0, 0)
+	local d = freshModels(f)
+	for x = 0, length, 60 do
+		for _, z in { -40, 40 } do
+			cloud(d.Both, O + V(x + (z / 4), -18, z), 20)
+		end
+	end
+	table.insert(built, f)
+end
+
+local function tower()
+	local f = levels:FindFirstChild("Level7")
+	if not f then
+		return
+	end
+	local O = V(3600, 0, 0)
 	local d = freshModels(f)
 	lightsLeft = MAX_LIGHTS - 1 -- the lantern's own light
 	-- Brass pillars under every floor, down into the clouds (Both).
@@ -553,7 +582,7 @@ local function level5()
 	table.insert(built, f)
 end
 
--- Materials first: Level 5's pillars look for its Marble floors.
+-- Materials first: the tower's pillars look for its Marble floors.
 local materialCount = {}
 for _, f in levels:GetChildren() do
 	if MATERIALS[f.Name] then
@@ -564,7 +593,9 @@ level1()
 level2()
 level3()
 level4()
-level5()
+portalLevel("Level5", V(2400, 0, 0), 300)
+portalLevel("Level6", V(3000, 0, 0), 260)
+tower()
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Build decor")
 local lines = {}

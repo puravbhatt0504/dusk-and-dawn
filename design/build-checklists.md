@@ -427,11 +427,18 @@ Folder: `Workspace.Levels.Level4` with attributes `LevelIndex` = 4, `Title` = "S
 
 ---
 
-### Level 5: Eclipse Tower
+### Levels 5 and 6: Lens Workshop and Mirror Works (M18)
 
-Folder: `Workspace.Levels.Level5` with attributes `LevelIndex` = 5, `Title` = "Eclipse Tower", `KillY` = -40 (Floor 1 top is y 0, so -40 is 40 below it, PLAN.md 3.4).
+Built by `src/tools/BuildLevels.luau` from section 4 of `design/levels/level-5-lens-workshop.md` (folder `Level5`, X = 2400) and `design/levels/level-6-mirror-works.md` (folder `Level6`, X = 3000); the parts lists there are the checklists. Check by `src/tools/M18Check.luau`.
 
-- [ ] Folder Level5 | attributes LevelIndex=5, Title="Eclipse Tower", KillY=-40
+- [ ] Folder Level5 | LevelIndex=5, Title="Lens Workshop", KillY=-50 | 5 checkpoints, 11 PortalWall, 1 Cube, 1 LaserEmitter, 1 LaserReceiver, StarShard_L5
+- [ ] Folder Level6 | LevelIndex=6, Title="Mirror Works", KillY=-50 | 4 checkpoints, 7 PortalWall, 1 Cube, 1 LaserEmitter, 1 LaserReceiver, StarShard_L6
+
+### Level 7: Eclipse Tower (Level 5 until M18)
+
+Since M18 the tower is Level 7: folder `Workspace.Levels.Level7`, `LevelIndex` = 7, built around X = 3600, shard `StarShard_L7` with `ShardId` = "L7". Every row below keeps its `L5_` name and its position relative to the level origin. Attributes: `Title` = "Eclipse Tower", `KillY` = -40 (Floor 1 top is y 0, so -40 is 40 below it, PLAN.md 3.4).
+
+- [ ] Folder Level7 | attributes LevelIndex=7, Title="Eclipse Tower", KillY=-40
 
 **Beat 1: Sentry Gallery (floor 1)**
 - [ ] L5_G1_Floor | none | none | 120 x 2 x 12 | 50, -1, 0 | Both (top y 0)
@@ -680,7 +687,7 @@ Plain meanings of every tag and attribute in PLAN.md (sections 5.5 and 5.6), plu
 
 Tick each box only when its check passes. PLAN.md milestone M12 is done only when every box in this section is ticked.
 
-### 4.1 Install the 6 scripts (PLAN.md 5.3)
+### 4.1 Install the 7 scripts (PLAN.md 5.3; `Portals` since M16)
 
 Create the object in Studio at the Explorer location, with the exact name and type, open it, select all, paste the file's contents.
 
@@ -688,9 +695,10 @@ Create the object in Studio at the Explorer location, with the exact name and ty
 - [ ] `src/server/GameServer.server.luau` -> ServerScriptService.GameServer (Script). Check: Play prints no red error in the Output window.
 - [ ] `src/server/Data.luau` -> ServerScriptService.Data (ModuleScript). Check: join, collect a shard, leave, rejoin: the shard is still collected (PLAN.md 5.7).
 - [ ] `src/server/Shop.luau` -> ServerScriptService.Shop (ModuleScript). Check: monetization.md section 11 check 1 passes.
+- [ ] `src/server/Portals.luau` -> ServerScriptService.Portals (ModuleScript). Check: `M16Check` and `M17Check` pass.
 - [ ] `src/client/WorldClient.client.luau` -> StarterPlayer.StarterPlayerScripts.WorldClient (LocalScript). Check: pressing E changes the badge and the lighting.
 - [ ] `src/client/HUDClient.client.luau` -> StarterGui.HUD.HUDClient (LocalScript). Check: the HUD shows `WorldBadge`, `MenuButton`, `HintButton` and `ResetButton`.
-- [ ] Script count. Check: type `Script` in the Explorer filter box: exactly these 6 match (art-audio.md section 13 item 15).
+- [ ] Script count. Check: type `Script` in the Explorer filter box: exactly these 7 match (art-audio.md section 13 item 15).
 
 ### 4.2 Studio settings (PLAN.md 5.1)
 

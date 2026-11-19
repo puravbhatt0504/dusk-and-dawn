@@ -284,8 +284,9 @@ for _, name in { "Levels", "Shop", "Wardrobe" } do
 	page.ZIndex = 31
 	page.Visible = name == "Levels"
 end
-for n, title in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Eclipse Tower" } do
-	menuButtonAt(menu.Levels, "Level" .. n, n .. "   " .. title, UDim2.new(0, 0, 0, (n - 1) * 46), UDim2.new(1, 0, 0, 40))
+-- Seven since M18: rows 36 apart, so the Skip button and its note still fit below.
+for n, title in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Mirror Works", "Eclipse Tower" } do
+	menuButtonAt(menu.Levels, "Level" .. n, n .. "   " .. title, UDim2.new(0, 0, 0, (n - 1) * 36), UDim2.new(1, 0, 0, 32))
 end
 menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.new(0, 160, 0, 44))
 
@@ -324,12 +325,12 @@ banner.Text = ""
 banner.Visible = false
 panel(banner, 22)
 
-local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 236), UDim2.new(0, 280, 0, 40))
+local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 256), UDim2.new(0, 280, 0, 40))
 skip.BackgroundColor3 = Color3.fromHex("F2B53A") -- SolaraGold
 skip.TextColor3 = INK
 skip.Visible = false
 local skipNote = ensure(menu.Levels, "TextLabel", "SkipNote")
-skipNote.Position = UDim2.new(0, 0, 0, 280)
+skipNote.Position = UDim2.new(0, 0, 0, 300)
 skipNote.Size = UDim2.new(1, 0, 0, 20)
 skipNote.Text = "Try a free hint first. Skipped runs are not ranked."
 skipNote.ZIndex = 31

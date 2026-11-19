@@ -120,12 +120,12 @@ report("repeated receipt", string.find(decision, "PurchaseGranted") ~= nil and l
 decision = remotes.TestBuy:InvokeServer("SkipLevel", "away_" .. stamp, 1)
 report("buyer not in the server", string.find(decision, "NotProcessedYet") ~= nil, decision)
 
--- 8. Skip on Level 5 ends the run as "Skipped".
-remotes.TestGoToLevel:FireServer(5)
+-- 8. Skip on the last level (7 since M18) ends the run as "Skipped".
+remotes.TestGoToLevel:FireServer(7)
 task.wait(1.5)
 decision = remotes.TestBuy:InvokeServer("SkipLevel", "skip5_" .. stamp)
 task.wait(2.5)
-report("Skip on Level 5", hud.Finish.Visible and hud.Finish.TimeLabel.Text == "Skipped" and hud.Finish.RankLabel.Text == "Unranked", string.format("%s, Finish visible %s, '%s' '%s'", decision, tostring(hud.Finish.Visible), hud.Finish.TimeLabel.Text, hud.Finish.RankLabel.Text))
+report("Skip on the last level", hud.Finish.Visible and hud.Finish.TimeLabel.Text == "Skipped" and hud.Finish.RankLabel.Text == "Unranked", string.format("%s, Finish visible %s, '%s' '%s'", decision, tostring(hud.Finish.Visible), hud.Finish.TimeLabel.Text, hud.Finish.RankLabel.Text))
 remotes.TestGoToLevel:FireServer(1)
 task.wait(1.5)
 

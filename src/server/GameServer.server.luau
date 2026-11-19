@@ -277,6 +277,11 @@ for _, folder in levels:GetChildren() do
 		end
 	end
 end
+-- The last level ends the run (PLAN.md M18: follows the highest LevelIndex, 7 since M18).
+local lastLevel = 0
+for index in levelData do
+	lastLevel = math.max(lastLevel, index)
+end
 
 -- The level being played. Only goToLevel (further down) changes these seven.
 local level: Instance? = nil
@@ -1274,8 +1279,8 @@ local function goToLevel(n: number, reason: string): boolean
 	return true
 end
 
--- The end of a run, at the Level 5 exit (PLAN.md 5.8): the time, everyone back in Day for
--- the sunrise, the Finish screen. A Skip bought on Level 5 ends it as "Skipped", unranked.
+-- The end of a run, at the last level's exit (PLAN.md 5.8, Level 7 since M18): the time, everyone back in Day for
+-- the sunrise, the Finish screen. A Skip bought on the last level ends it as "Skipped", unranked.
 local function finishRun(skipped: boolean?)
 	local ms = math.floor((workspace:GetServerTimeNow() - (ReplicatedStorage:GetAttribute("RunStart") or 0)) * 1000)
 	if skipped then
@@ -1320,7 +1325,7 @@ local function completeLevel()
 	completing = true
 	local n = ReplicatedStorage:GetAttribute("Level")
 	print(string.format("[Level] level %d complete", n))
-	if n >= 5 then
+	if n >= lastLevel then
 		finishRun() -- `completing` stays true: the exit goes quiet until another level starts
 		return
 	end
@@ -1438,7 +1443,7 @@ local function moveTeam(n: number, reason: string)
 end
 
 requestLevel.OnServerEvent:Connect(function(player, n)
-	if typeof(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > 5 or moving then
+	if typeof(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > lastLevel or moving then
 		return
 	end
 	local highest = 1
@@ -1456,8 +1461,8 @@ end)
 -- Skip, hints, cosmetics, callouts (PLAN.md 2.11, 5.4, 5.9; design/monetization.md)
 ----------------------------------------------------------------------------------------
 
--- Called by Shop when a Skip Level purchase arrives. Levels 1 to 4: the team moves on and
--- everyone present gets the next level unlocked (E15). Level 5: the run ends as "Skipped".
+-- Called by Shop when a Skip Level purchase arrives. Before the last level: the team moves on and
+-- everyone present gets the next level unlocked (E15). Last level: the run ends as "Skipped".
 -- ponytail: while the team is already moving (or the level is completing) it returns false,
 -- so Roblox offers the receipt again later (on rejoin); queue it if players report it.
 local function skipLevel(player: Player): boolean
@@ -1467,7 +1472,7 @@ local function skipLevel(player: Player): boolean
 	local n = ReplicatedStorage:GetAttribute("Level") or 1
 	ReplicatedStorage:SetAttribute("RunRanked", false)
 	print(string.format("[Shop] %s skipped level %d", player.Name, n))
-	if n >= 5 then
+	if n >= lastLevel then
 		completing = true -- the exit goes quiet, as after a finished run
 		finishRun(true)
 		return true

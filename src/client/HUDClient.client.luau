@@ -43,7 +43,7 @@ local tabs: { [string]: TextButton } = {
 	Wardrobe = menu:WaitForChild("TabWardrobe"),
 }
 local levelButtons: { TextButton } = {}
-for n = 1, 5 do
+for n = 1, 7 do -- SetupPlace makes Level1 to Level7 (PLAN.md M18)
 	levelButtons[n] = pages.Levels:WaitForChild("Level" .. n)
 end
 local skipButton = pages.Levels:WaitForChild("SkipButton") :: TextButton

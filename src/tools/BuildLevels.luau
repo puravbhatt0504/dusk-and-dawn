@@ -5,7 +5,9 @@
 --   Workspace.Levels.Level2  level-2-sleeping-sentries.md  (M6)
 --   Workspace.Levels.Level3  level-3-the-relay.md          (M7)
 --   Workspace.Levels.Level4  level-4-seesaw.md             (M8)
---   Workspace.Levels.Level5  level-5-eclipse-tower.md      (M9)
+--   Workspace.Levels.Level5  level-5-lens-workshop.md      (M18)
+--   Workspace.Levels.Level6  level-6-mirror-works.md       (M18)
+--   Workspace.Levels.Level7  level-5-eclipse-tower.md      (M9; Level 5 until M18)
 -- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2).
 -- Safe to run again: it rebuilds only the level folders named above (and its own stand-in).
 -- Not built here: the NPCs with speech bubbles (section 9), decor models and the art pass
@@ -474,11 +476,167 @@ for _, row in {
 end
 
 ----------------------------------------------------------------------------------------
--- Level 5: Eclipse Tower
+-- Levels 5 and 6: Lens Workshop and Mirror Works (M18, the Portal Lens, PLAN.md 2.14)
 ----------------------------------------------------------------------------------------
 
-local O5 = V(2400, 0, 0)
-local L5 = levelFolder("Level5", 5, "Eclipse Tower", -40)
+local BRASS = EMBER -- lens panels, the only brass in these levels (level-5-lens-workshop.md 10)
+
+-- An 18-tall, 2-thick wall along z from x0 to x1, leaving out the 8-wide pieces centred on
+-- `holes` (lens panels, receivers and the shard wall fill those).
+local function wallLine(folder, origin, name, x0, x1, z, holes)
+	table.sort(holes)
+	local x = x0
+	for _, centre in holes do
+		if centre - 4 > x then
+			part(folder, origin, name, V(centre - 4 - x, 18, 2), V((x + centre - 4) / 2, 9, z), TEAL)
+		end
+		x = centre + 4
+	end
+	if x1 > x then
+		part(folder, origin, name, V(x1 - x, 18, 2), V((x + x1) / 2, 9, z), TEAL)
+	end
+end
+
+-- A lens panel (PortalWall, y 0..8) in a wall line, with a plain header above it (y 8..18):
+-- the wall stays flat and 18 tall, and every portal on it is centred at y 3.5 to 4.5.
+local function lensPanel(folder, origin, name, x, z, spec)
+	local inst = part(folder, origin, name, V(8, 8, 2), V(x, 4, z), BRASS, spec)
+	CollectionService:AddTag(inst, "PortalWall")
+	part(folder, origin, "Header_" .. name, V(8, 10, 2), V(x, 13, z), TEAL)
+	return inst
+end
+
+-- A Day receiver in the north wall line, a header above it and a wall behind it (in Night
+-- the receiver is gone and that wall closes the hole).
+local function receiver(folder, origin, name, x, signal)
+	part(folder, origin, name, V(8, 8, 2), V(x, 4, -7), GOLD, { tags = { "LaserReceiver", "DayOnly" }, attrs = { Signal = signal } })
+	part(folder, origin, "Header_" .. name, V(8, 10, 2), V(x, 13, -7), TEAL)
+	part(folder, origin, "Wall_RecvBack", V(8, 8, 2), V(x, 4, -9), TEAL)
+end
+
+-- A Night emitter in the south wall line, shooting north (LookVector -Z), flush with the wall.
+local function emitter(folder, origin, name, x)
+	local inst = part(folder, origin, name, V(2, 2, 2), V(x, 3.5, 6.9), VIOLET, { tags = { "LaserEmitter", "NightOnly" }, neon = true })
+	inst.CFrame = CFrame.lookAt(inst.Position, inst.Position - Vector3.zAxis)
+end
+
+-- A gate across the corridor that sinks 20 while its Signal is on.
+local function gate(folder, origin, name, x, signal, moveTime, latch)
+	part(folder, origin, name, V(2, 18, 12), V(x, 9, 0), CREAM, {
+		tags = { "Mover" },
+		attrs = { Signal = signal, MoveOffset = V(0, -20, 0), MoveTime = moveTime, Latch = latch },
+	})
+end
+
+local function plate(folder, origin, name, x, z, world, signal)
+	part(folder, origin, name, V(6, 1, 6), V(x, 0, z), if world == "Day" then GOLD else CYAN, {
+		tags = { "Plate", world .. "Only" },
+		attrs = { Signal = signal },
+	})
+end
+
+local function cube(folder, origin, name, position, world)
+	part(folder, origin, name, V(3, 3, 3), position, if world == "Day" then GOLD else CYAN, { tags = { "Cube", world .. "Only" } })
+end
+
+local function exitPortal(folder, origin, x)
+	part(folder, origin, "ExitPortal", V(2, 8, 8), V(x, 4, 0), GOLD, {
+		tags = { "Exit" },
+		attrs = { NeedsLantern = false },
+		solid = false,
+		see = 0.3,
+		neon = true,
+	})
+end
+
+-- The shard ledge: a 30-tall piece of north wall at x, a lens panel at y 20..28 in it and an
+-- 8 x 6 ledge in front, top y 20 (no jump reaches it: Night reach 16). `world` "Both" or a world.
+local function shardLedge(folder, origin, x, world, id)
+	local spec = if world == "Both" then nil else { tags = { world .. "Only" } }
+	part(folder, origin, "ShardWall", V(8, 20, 2), V(x, 10, -7), TEAL)
+	local panel = part(folder, origin, "Panel_S", V(8, 8, 2), V(x, 24, -7), BRASS, spec)
+	CollectionService:AddTag(panel, "PortalWall")
+	part(folder, origin, "ShardCap", V(8, 2, 2), V(x, 29, -7), TEAL)
+	part(folder, origin, "ShardLedge", V(8, 2, 6), V(x, 19, -3), CREAM, spec)
+	local tags = { "StarShard" }
+	if spec then
+		table.insert(tags, world .. "Only")
+	end
+	part(folder, origin, "StarShard_" .. id, V(2, 2, 2), V(x, 22, -3), STAR, { tags = tags, attrs = { ShardId = id }, solid = false, neon = true })
+end
+
+-- Level 5: Lens Workshop (level-5-lens-workshop.md section 4)
+local OW = V(2400, 0, 0)
+local LW = levelFolder("Level5", 5, "Lens Workshop", -50)
+part(LW, OW, "Floor_A", V(56, 2, 12), V(22, -1, 0), CREAM)
+part(LW, OW, "Floor_B", V(56, 2, 12), V(102, -1, 0), CREAM)
+part(LW, OW, "Island_N", V(26, 2, 12), V(167, -1, 0), STAR, night)
+part(LW, OW, "Floor_C1", V(20, 2, 12), V(190, -1, 0), CREAM)
+part(LW, OW, "Bridge_N", V(26, 2, 12), V(213, -1, 0), STAR, night)
+part(LW, OW, "Floor_C2", V(74, 2, 12), V(263, -1, 0), CREAM)
+part(LW, OW, "Wall_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
+part(LW, OW, "Wall_E", V(2, 18, 12), V(301, 9, 0), TEAL)
+part(LW, OW, "CloudSea", V(400, 1, 140), V(150, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+for _, run in { { -6, 50, { 16, 44 }, { 26 } }, { 74, 130, { 82, 102, 120 }, {} }, { 154, 180, { 162 }, {} }, { 180, 300, { 186, 244, 274 }, { 194, 274 } } } do
+	wallLine(LW, OW, "WallN", run[1], run[2], -7, run[3])
+	wallLine(LW, OW, "WallS", run[1], run[2], 7, run[4])
+end
+for _, row in { { "Panel_1", 16, -7 }, { "Panel_1S", 26, 7 }, { "Panel_2A", 44, -7 }, { "Panel_2B", 82, -7 }, { "Panel_3A", 120, -7 }, { "Panel_3B", 162, -7 }, { "Panel_4A", 186, -7 }, { "Panel_4B", 194, 7 }, { "Panel_5A", 244, -7 }, { "Panel_5B", 274, 7 } } do
+	lensPanel(LW, OW, row[1], row[2], row[3])
+end
+pad(LW, OW, 0, V(0, 0.5, 0))
+pad(LW, OW, 1, V(36, 0.5, 0))
+pad(LW, OW, 2, V(92, 0.5, 0))
+pad(LW, OW, 3, V(172, 0.5, 0), "Night")
+pad(LW, OW, 4, V(236, 0.5, 0), "Night")
+cube(LW, OW, "Cube_4", V(186, 1.5, 3), "Day")
+plate(LW, OW, "PlateNight_4", 194, -2, "Night", "L5_Gate")
+gate(LW, OW, "Gate_4", 229, "L5_Gate", 1, false)
+emitter(LW, OW, "Emitter_5", 244)
+receiver(LW, OW, "Receiver_5", 274, "L5_Exit")
+gate(LW, OW, "Door_5", 289, "L5_Exit", 2, true)
+exitPortal(LW, OW, 296)
+shardLedge(LW, OW, 102, "Both", "L5")
+
+-- Level 6: Mirror Works (level-6-mirror-works.md section 4)
+local OM = V(3000, 0, 0)
+local LM = levelFolder("Level6", 6, "Mirror Works", -50)
+part(LM, OM, "Floor_A", V(46, 2, 12), V(17, -1, 0), CREAM)
+part(LM, OM, "Floor_B", V(86, 2, 12), V(107, -1, 0), CREAM)
+part(LM, OM, "Floor_C", V(86, 2, 12), V(217, -1, 0), CREAM)
+part(LM, OM, "Wall_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
+part(LM, OM, "Wall_E", V(2, 18, 12), V(261, 9, 0), TEAL)
+part(LM, OM, "CloudSea", V(360, 1, 140), V(127, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+for _, run in { { -6, 40, { 32 }, {} }, { 64, 150, { 72, 144 }, {} }, { 174, 260, { 182, 198, 222, 236 }, { 236 } } } do
+	wallLine(LM, OM, "WallN", run[1], run[2], -7, run[3])
+	wallLine(LM, OM, "WallS", run[1], run[2], 7, run[4])
+end
+for _, row in { { "Panel_1A", 32, -7 }, { "Panel_1B", 72, -7 }, { "Panel_2A", 144, -7 }, { "Panel_2B", 182, -7 }, { "Panel_3A", 222, -7 }, { "Panel_3B", 236, 7 } } do
+	lensPanel(LM, OM, row[1], row[2], row[3])
+end
+pad(LM, OM, 0, V(0, 0.5, 0))
+pad(LM, OM, 1, V(78, 0.5, 0))
+pad(LM, OM, 2, V(108, 0.5, 0), "Night")
+pad(LM, OM, 3, V(216, 0.5, 0))
+plate(LM, OM, "PlateDay_1", 86, 0, "Day", "L6_Hold")
+gate(LM, OM, "Gate_1", 101, "L6_Hold", 1, false)
+cube(LM, OM, "Cube_2", V(120, 1.5, 3), "Night")
+plate(LM, OM, "PlateNight_2", 130, 0, "Night", "L6_Twin")
+plate(LM, OM, "PlateDay_2", 192, 0, "Day", "L6_Twin")
+gate(LM, OM, "Gate_2", 211, "L6_Twin", 2, true)
+emitter(LM, OM, "Emitter_3", 222)
+receiver(LM, OM, "Receiver_3", 236, "L6_Exit")
+plate(LM, OM, "PlateNight_3", 244, 0, "Night", "L6_Exit")
+gate(LM, OM, "Door_3", 249, "L6_Exit", 1, false)
+exitPortal(LM, OM, 256)
+shardLedge(LM, OM, 198, "Night", "L6")
+
+----------------------------------------------------------------------------------------
+-- Level 7: Eclipse Tower (Level 5 until M18; its parts keep their L5_ names, PLAN.md M18)
+----------------------------------------------------------------------------------------
+
+local O5 = V(3600, 0, 0)
+local L5 = levelFolder("Level7", 7, "Eclipse Tower", -40)
 
 -- A ramp (PLAN.md 3.4): a WedgePart whose high end points east. Orientation Y = 90 turns
 -- its own +Z (the high end) to +X. Verify V26.
@@ -614,9 +772,9 @@ pedestal(L5, O5, 7, V(436, 42, 6), "Day", "PED_E")
 pedestal(L5, O5, 8, V(494, 42, 6), "Day", "PED_F")
 pedestal(L5, O5, 9, V(550, 42, 6), "Day", "PED_G")
 part(L5, O5, "L5_Perch", V(12, 2, 12), V(494, 39, -29), GOLD, day)
-part(L5, O5, "StarShard_L5", V(2, 2, 2), V(494, 42, -29), GOLD, {
+part(L5, O5, "StarShard_L7", V(2, 2, 2), V(494, 42, -29), GOLD, {
 	tags = { "StarShard", "DayOnly" },
-	attrs = { ShardId = "L5" },
+	attrs = { ShardId = "L7" },
 	solid = false,
 	neon = true,
 })
@@ -735,11 +893,13 @@ end
 game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
 print(
 	string.format(
-		"[BuildLevels] done: Level1 built (%d parts), Level2 (%d), Level3 (%d), Level4 (%d), Level5 (%d)",
+		"[BuildLevels] done: Level1 built (%d parts), Level2 (%d), Level3 (%d), Level4 (%d), Level5 (%d), Level6 (%d), Level7 (%d)",
 		#L1:GetChildren(),
 		#L2:GetChildren(),
 		#L3:GetChildren(),
 		#L4:GetChildren(),
+		#LW:GetChildren(),
+		#LM:GetChildren(),
 		#L5:GetChildren()
 	)
 )

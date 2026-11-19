@@ -128,7 +128,7 @@ Pass store texts (descriptions are short and say exactly what is inside):
 
 ## 3. Star Shard cosmetics (free, never sold)
 
-There is one hidden Star Shard per level, five in all (PLAN.md 5.7). `Shared.shardCosmetics(count)` returns the list (PLAN.md 5.3).
+There is one hidden Star Shard per level, seven in all since M18 (PLAN.md 5.7; five before). The thresholds below (2, 4, 5) are unchanged: all three stay reachable, and the last two shards are a bonus. `Shared.shardCosmetics(count)` returns the list (PLAN.md 5.3).
 
 | Star Shards collected | Unlocked (free) | Slot | Look |
 |---|---|---|---|
@@ -292,7 +292,7 @@ Targets below are the owner's goals to start with, not predictions. Change them 
 | Week 4 | one new free cosmetic via an update, tied to Star Shards, never sold | shards per player | rising |
 | Weeks 5 to 8 | a weekly post of the best leaderboard times (solo and duo) with a short clip; reply to comments | players returning on day 7 | at least 10% to start with, adjust after data |
 
-Retention hooks that exist without new levels (all from PLAN.md): the Solo and Duo leaderboards, five Star Shards with three free cosmetics, the duo party mode, and cosmetics to collect. None uses pressure.
+Retention hooks that exist without new levels (all from PLAN.md): the Solo and Duo leaderboards, seven Star Shards with three free cosmetics, the duo party mode, and cosmetics to collect. None uses pressure.
 
 ### 7.4 What is left out on purpose
 
@@ -321,7 +321,7 @@ Retention hooks that exist without new levels (all from PLAN.md): the Solo and D
 | Field | Text |
 |---|---|
 | Title | Dusk & Dawn (working title; PLAN.md Q1) |
-| Description (starts here) | "The eclipse is stuck and the sky is split in two. You are a Lantern Keeper. Press one key to step between golden Solara (day) and starlit Lunara (night) and solve puzzles that only work when you use both worlds. Switch in mid-air for long jumps. Play solo and your echo holds the door for you. Bring one friend and split up across the two worlds. Five levels, a hidden Star Shard in each, and speedrun boards for solo and duo. Free to play. No random boxes. Optional cosmetics only. Private servers are free." |
+| Description (starts here) | "The eclipse is stuck and the sky is split in two. You are a Lantern Keeper. Press one key to step between golden Solara (day) and starlit Lunara (night) and solve puzzles that only work when you use both worlds. Switch in mid-air for long jumps. Play solo and your echo holds the door for you. Bring one friend and split up across the two worlds. Seven levels, a hidden Star Shard in each, and speedrun boards for solo and duo. Free to play. No random boxes. Optional cosmetics only. Private servers are free." |
 | Genre and tags | puzzle, platformer, co-op, adventure (the exact genre list is in the dashboard, MV7) |
 | Players | up to 2 |
 | Icon | art-audio.md section 11.1 |
