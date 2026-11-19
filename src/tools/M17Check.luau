@@ -75,21 +75,37 @@ end
 -- CubeHoldDistance in front, at the height of the root (y 103, the beam's line is 103.5).
 local function stand(x, z, fx, fz)
 	local at = O + Vector3.new(x, 3, z)
-	root().CFrame = CFrame.lookAt(at, at + Vector3.new(fx, 0, fz))
+	local dir = Vector3.new(fx, 0, fz).Unit
+	root().CFrame = CFrame.lookAt(at, at + dir)
 	root().AssemblyLinearVelocity = Vector3.zero
+	-- The camera keeps its own direction when the character is moved; turn it the same way, or
+	-- the cube can end up behind it and its prompt stays hidden (seen in Studio, 19 Nov 2026).
+	workspace.CurrentCamera.CFrame = CFrame.lookAt(at - dir * 10 + Vector3.new(0, 4, 0), at + dir * 4)
 	task.wait(0.4)
-end
--- F on the cube: the same as the player's own key press (ProximityPrompt, HoldDuration 0).
-local function pressF()
-	local prompt = cube:FindFirstChildOfClass("ProximityPrompt")
-	if prompt then
-		prompt:InputHoldBegin()
-		prompt:InputHoldEnd()
-	end
-	task.wait(0.5)
 end
 local function holding(): boolean
 	return player:GetAttribute("HoldingCube") == true
+end
+-- F on the cube: the same as the player's own key press (ProximityPrompt, HoldDuration 0).
+-- A scripted press can land while the client is still choosing which prompt to show (after a
+-- teleport) and then does nothing (seen in Studio, 19 Nov 2026), so press again, up to 3 times,
+-- until carrying changes. Every pressF in this file means to take or to drop.
+local function pressF()
+	local prompt = cube:FindFirstChildOfClass("ProximityPrompt")
+	local before = holding()
+	for _ = 1, 3 do
+		if prompt then
+			prompt:InputHoldBegin()
+			task.wait()
+			prompt:InputHoldEnd()
+		end
+		if within(0.6, function()
+			return holding() ~= before
+		end) then
+			break
+		end
+	end
+	task.wait(0.2)
 end
 -- Walk into a portal: stand 1.5 in front of it, facing it, and wait for the world change.
 local function walkInto(portal: BasePart): boolean
@@ -109,20 +125,33 @@ local function mine(w: string): BasePart?
 	end
 	return nil
 end
+-- Stand at (x, z) facing west and shoot `aim` (lane coordinates) until this world's portal is
+-- on the east face there. A shot right after a teleport can leave from where the server last
+-- saw the player (seen in Studio, 19 Nov 2026), so stand and shoot again, up to 3 times.
+local function shootFrom(x: number, z: number, aim: Vector3, w: string): BasePart?
+	for _ = 1, 3 do
+		stand(x, z, -1, 0)
+		task.wait(0.6)
+		remotes.ShootPortal:FireServer(O + aim)
+		if within(1.5, function()
+			local p = mine(w)
+			return p ~= nil and math.abs(p.Position.X - O.X - aim.X) < 0.5 and p.CFrame.LookVector.X > 0.9
+		end) then
+			break
+		end
+	end
+	return mine(w)
+end
 
 -- 1. The pair: Night portal on wall A, Day portal on wall B. The Night beam only reaches the
 -- Day receiver through it.
 goTo("Night")
-stand(8, -48, -1, 0)
-remotes.ShootPortal:FireServer(O + Vector3.new(2, 5, -48))
-task.wait(1)
+local nightPortal = shootFrom(8, -48, Vector3.new(2, 5, -48), "Night")
+task.wait(0.5)
 local litBefore = receiver:GetAttribute("Lit") == true
 goTo("Day")
-stand(68, -48, -1, 0)
-remotes.ShootPortal:FireServer(O + Vector3.new(62, 5, -48))
-local nightPortal, dayPortal = nil, nil
-local lit, litTime = within(0.5 + 1, function() -- the shot's round trip, then 0.5 s (2.14)
-	nightPortal, dayPortal = mine("Night"), mine("Day")
+local dayPortal = shootFrom(68, -48, Vector3.new(62, 5, -48), "Day")
+local lit, litTime = within(1, function() -- 0.5 s after the pair exists (2.14), and slack
 	return receiver:GetAttribute("Lit") == true
 end)
 local gateUp = within(1, function()

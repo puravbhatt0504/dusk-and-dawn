@@ -22,6 +22,10 @@ type Api = {
 }
 local api: Api
 
+type Cube = { part: BasePart, home: CFrame, homeWorld: string, holder: Player?, weld: WeldConstraint?, passed: number }
+local cubes: { [BasePart]: Cube } = {}
+local held: { [Player]: Cube } = {} -- also read by shoot, so declared up here
+
 local folder = workspace:FindFirstChild("Portals")
 if not folder then
 	folder = Instance.new("Folder")
@@ -44,7 +48,7 @@ function Portals.start(given: Api)
 	api = given
 	-- Collision groups (2.14): a loose cube only lands on parts of its own world; a carried
 	-- cube touches nothing.
-	for _, name in { "DayParts", "NightParts", "DayCubes", "NightCubes", "HeldCube" } do
+	for _, name in { "DayParts", "NightParts", "DayCubes", "NightCubes", "HeldCube", "Rays" } do
 		if not PhysicsService:IsCollisionGroupRegistered(name) then
 			PhysicsService:RegisterCollisionGroup(name)
 		end
@@ -55,6 +59,7 @@ function Portals.start(given: Api)
 	for _, other in PhysicsService:GetRegisteredCollisionGroups() do
 		PhysicsService:CollisionGroupSetCollidable("HeldCube", other.name, false)
 	end
+	PhysicsService:CollisionGroupSetCollidable("HeldCube", "Rays", true) -- a beam stops at a carried cube (2.14)
 	for _, part in workspace:WaitForChild("Levels"):GetDescendants() do
 		if part:IsA("BasePart") and not CollectionService:HasTag(part, "Cube") then
 			local world = Shared.partWorld(part)
@@ -67,11 +72,12 @@ function Portals.start(given: Api)
 end
 
 -- The first solid part of `world` on the line, ignoring characters, echoes, portals and the
--- other world's parts (as if they were not there).
-local function castInWorld(origin: Vector3, line: Vector3, world: string): RaycastResult?
+-- other world's parts (as if they were not there), and `ignore` if given. Carried cubes count.
+local function castInWorld(origin: Vector3, line: Vector3, world: string, ignore: Instance?): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip: { Instance } = { folder }
+	params.CollisionGroup = "Rays"
+	local skip: { Instance } = { folder, ignore }
 	for _, player in Players:GetPlayers() do
 		if player.Character then
 			table.insert(skip, player.Character)
@@ -155,7 +161,7 @@ function Portals.shoot(player: Player, aim: Vector3): (boolean, string?)
 	if line.Magnitude < 0.01 then
 		return false, "Wall"
 	end
-	local result = castInWorld(head.Position, line.Unit * C.PortalRange, world)
+	local result = castInWorld(head.Position, line.Unit * C.PortalRange, world, held[player] and held[player].part) -- not your own cube
 	local part = result and result.Instance
 	if not result or not part or not CollectionService:HasTag(part, "PortalWall") or math.abs(result.Normal.Y) > MAX_TILT then
 		return false, "Wall"
@@ -251,9 +257,6 @@ end
 -- Cubes (M17, PLAN.md 2.14)
 ----------------------------------------------------------------------------------------
 
-type Cube = { part: BasePart, home: CFrame, homeWorld: string, holder: Player?, weld: WeldConstraint?, passed: number }
-local cubes: { [BasePart]: Cube } = {}
-local held: { [Player]: Cube } = {}
 local level: Instance? = nil -- the level being played (Portals.setLevel)
 local killY = -math.huge
 
