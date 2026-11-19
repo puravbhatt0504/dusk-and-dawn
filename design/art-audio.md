@@ -29,7 +29,7 @@ The look in one line: **chunky low-poly toy diorama**. Big simple shapes, flat c
 | Props are drawn big | A door is 8 tall, a lantern is 3, a mushroom is 4 to 10, the Level 1 sunflower is 30. An R15 avatar is about 5 tall. | Toy scale makes the avatar the hero. |
 | Corners | No bevel, no rounded corners. Use a `Wedge` for slopes and roofs. | Cheap and consistent. |
 | Colours per island | at most 4 from the palette in section 2 (plus `UiInk`-dark shadows come from lighting, not paint) | Keeps the two-palette identity. |
-| Decals and Textures | Not used on level parts. The only images in the game are the icon, thumbnails, product icons and the sky. | Zero-budget, one style. |
+| Decals and Textures | Not used on level parts yet: surface detail comes from the built-in materials of 1.3 (M15). Uploaded textures wait for the owner (PLAN.md Q14 b). | Zero-budget, no uploads. |
 | Shadows | `CastShadow = true` for parts with any side 4 or longer; `CastShadow = false` for parts whose longest side is under 2 | Phone speed. Verify VA9. |
 
 ### 1.2 Part conventions
@@ -51,23 +51,30 @@ Why decor never collides: PLAN.md 2.3 blocks a switch when a solid destination p
 
 ### 1.3 Materials (Studio's built-in `Enum.Material` list only)
 
-> Superseded, 14 November 2026: the owner wants high-quality textures. This section and the "Decals and Textures" row in 1.1 are to be rewritten as set out in PLAN.md 9.2, Q14. Until then, do not build real level art from them.
+Rewritten 19 November 2026 for M15 (PLAN.md Q14, route a): the owner wants a richer look, so level parts use Roblox's detailed built-in materials (`MaterialService.Use2022Materials = true`). Nothing is uploaded. `src/tools/BuildDecor.luau` sets these on the level parts by name (its `MATERIALS` table is the exact list) and uses the same set for decor.
 
 | Material | Use | Notes |
 |---|---|---|
-| `SmoothPlastic` | the default for everything | flat colour, the low-poly look |
-| `Neon` | plates when pressed (the server sets this, PLAN.md 5.3 `tickPlates`), sentry beams, glowing mushroom caps, crystals, star river, clock hand glow | the thing that blooms |
-| `Glass` | Day glass bridges, windows | set `Transparency = 0.3`. It cannot change colour per world (it is a Day-only part anyway). |
-| `WoodPlanks` | dock decks, plank bridges | the only textured material allowed on walkable parts |
-| `Wood` | posts, beams, windmill blades | |
-| `Metal` | Level 5 brass floors, gears, clock | use with `SolaraGold` or `SolaraEmber` to read as brass |
-| `Marble` | statues (Level 2), pedestals | use `SolaraCream` |
-| `Fabric` | kites, sails, paper lantern shades | |
-| `Slate` | cave rock and canyon stone | |
+| `SmoothPlastic` | anything not listed below; plates, pads, pedestals' tops, zones | flat colour keeps the puzzle pieces easy to read |
+| `Neon` | plates when pressed (the server sets this, PLAN.md 5.3 `tickPlates`), sentry beams, mushroom gills and spots, Night crystals, star river, lantern shades | the thing that blooms. Gold Neon means a hazard beam: decor glow is cream, cyan, violet or star |
+| `Glass` | glass bridges, Sunwater, Day crystals | |
+| `WoodPlanks` | docks, islands, Level 4 decks, the drawbridge and the Dawn Door | |
+| `Wood` | rails, posts, pilings, gates, mine timbers, tree trunks | |
+| `Limestone` | Level 1 door walls, windmill tower | |
+| `Cobblestone` | Level 2 garden floors | |
+| `LeafyGrass` | Level 2 hedges, tree canopies | |
+| `Grass` | turf on decor islets | |
+| `Marble` | statues, pedestals, Level 5 floors and ramps | |
+| `Slate` | cave walls, stones, Level 4 walls and perch, rock under islands, cliffs | |
+| `Pebble` | Level 3 cave floors | |
+| `Sandstone` | Level 3 Day steps, Level 4 rim | |
+| `Brick` | Level 5 ground-floor walls | |
+| `Metal` | Level 5 gear floor, seesaw, stretches, bridges, runs and perch; gears, pillars, chain links, sundial | use with `SolaraGold` or `SolaraEmber` to read as brass |
+| `Fabric` | sunflower petals and faces, kites, windmill sails | |
 
-Not allowed: `ForceField`, `Foil`, `DiamondPlate`, `Pebble`, `Brick`, `Cobblestone`, `Concrete`, `Ice`, `Sand`, `Grass`, `Mud`, `Rock`, `Salt`, `Basalt`, `CrackedLava`, `Asphalt`, `LeafyGrass`, `Sandstone`, `Limestone`, `Pavement`. Reason: busy textures break the flat style. No Terrain is used anywhere; the sea and star rivers are Parts.
+Still not used: `ForceField`, `Foil`, `DiamondPlate`, `Ice`, `Sand`, `Mud`, `CrackedLava`, `Asphalt`, `Pavement`. No Terrain is used anywhere; the sea and star rivers are Parts. Colours stay in the palette of section 2; the material adds only surface detail.
 
-`MaterialService.Use2022Materials` is set to `false` (flatter, cheaper). Verify VA2.
+`MaterialService.Use2022Materials` is `true`. Scripts and the Command Bar can neither read nor set it: check it by eye in the Properties window (VA2).
 
 ### 1.4 Both parts and colour
 
@@ -145,7 +152,7 @@ PLAN.md 3.6 gives the starting values and lets this document tune them. **No val
 | `Atmosphere` | `Offset` | 0.25 |
 | `Bloom` (BloomEffect) | `Enabled` | true |
 | `ColorCorrection` | `Brightness` | 0 |
-| `MaterialService` | `Use2022Materials` | false |
+| `MaterialService` | `Use2022Materials` | true (M15) |
 
 `Ambient` `#2A2840` is the one hex code here that is not in PLAN.md 3.5. It is a darker version of `LunaraIndigo` used only for unlit shadow areas. It is the reason Level 3's caves are dark in Day. PLAN.md 3.6 allows it for `Ambient` only, and 5.1 sets these fixed values once in Studio.
 
@@ -515,7 +522,7 @@ Each item: what to check, what to do if wrong. These are in addition to PLAN.md 
 | # | Verify | If wrong |
 |---|---|---|
 | VA1 | `Lighting.Technology = ShadowMap` looks fine and runs smoothly on a low-end phone (device emulator is not enough; test a real phone) | Use `Compatibility`; drop shadows on small parts |
-| VA2 | `MaterialService.Use2022Materials = false` exists and gives the flat look | leave default and re-check the material table |
+| VA2 | `MaterialService.Use2022Materials = true` is ticked (seen in Properties, 19 Nov 2026) and the materials of 1.3 run smoothly on a low-end phone | untick it for the older, cheaper materials; the table of 1.3 still applies |
 | VA3 | Setting `ClockTime` instantly under the flash looks better than tweening it | tween it and accept a brief sunrise tint |
 | VA4 | A free sky from the Creator Store exists that fits both worlds, or Studio's default sky looks acceptable with the atmosphere | pick another; keep default faces |
 | VA5 | `PitchShiftSoundEffect.Octave = 2` keeps the same length and tempo | use `Octave` 1 and rely on equaliser and reverb |

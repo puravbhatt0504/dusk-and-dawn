@@ -87,6 +87,13 @@ local MUSIC_TWEEN = TweenInfo.new(C.MusicCrossfade, Enum.EasingStyle.Linear)
 -- add a DescendantAdded hook when a later milestone needs it.
 local worldParts: { [BasePart]: string } = {}
 local built: { [BasePart]: { any } } = {}
+-- Lights, particles, beams and guis inside a world part go off with it (PLAN.md 2.1, M15).
+-- Decals and Textures are hidden by Transparency (they have no Enabled).
+local effects: { [BasePart]: { [Instance]: any } } = {}
+local decor: { [BasePart]: boolean } = {} -- parts of Decor_* models: never hint ghosts (M15)
+local function isEffect(inst: Instance): boolean
+	return inst:IsA("Light") or inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("LayerCollector")
+end
 for _, inst in levels:GetDescendants() do
 	if inst:IsA("BasePart") then
 		local partWorld = Shared.partWorld(inst)
@@ -94,22 +101,39 @@ for _, inst in levels:GetDescendants() do
 			worldParts[inst] = partWorld
 			built[inst] = { inst.Transparency, inst.CanTouch }
 			Shared.rememberPart(inst)
+			local model = inst:FindFirstAncestorWhichIsA("Model")
+			decor[inst] = model ~= nil and string.find(model.Name, "^Decor_") ~= nil
+			for _, child in inst:GetDescendants() do
+				if isEffect(child) then
+					effects[inst] = effects[inst] or {}
+					effects[inst][child] = (child :: any).Enabled
+				elseif child:IsA("Decal") then -- Texture is a Decal subclass
+					effects[inst] = effects[inst] or {}
+					effects[inst][child] = child.Transparency
+				end
+			end
 		end
 	end
 end
 
 -- Show or hide one part on this client only. CanQuery is left alone (PLAN.md 2.1).
--- ponytail: parts only. Decals, lights and guis inside a hidden part are handled when a level needs them.
 -- During a hint a hidden part is a ghost: see-through but still not solid (PLAN.md showHint).
 local collected: { [BasePart]: boolean } = {} -- Star Shard parts this player already owns
 local hinting = false
 local function setVisible(part: BasePart, on: boolean)
-	local ghost = not on and hinting and not collected[part]
+	local ghost = not on and hinting and not collected[part] and not decor[part]
 	on = on and not collected[part]
 	local original = built[part]
 	part.Transparency = if on then original[1] elseif ghost then math.max(original[1], C.HintGhostTransparency) else 1
 	part.CanCollide = on and Shared.isSolid(part)
 	part.CanTouch = on and original[2]
+	for effect, start in effects[part] or {} do
+		if effect:IsA("Decal") then
+			effect.Transparency = if on then start else 1
+		else
+			(effect :: any).Enabled = on and start
+		end
+	end
 end
 
 -- Flash, chime and a small camera pulse (art-audio section 5, steps S1 to S3).

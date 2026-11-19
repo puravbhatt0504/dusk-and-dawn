@@ -8,8 +8,11 @@
 -- HUDClient from Shared.Passes and Shared.Cosmetics).
 -- Contract: PLAN.md 5.1, 5.2, 5.4; design/art-audio.md 3.1, 3.3, 9.1, 9.2.
 -- Safe to run again: it reuses what is there and never clears a SoundId.
--- Not done here: MaterialService (PLAN.md Q14 decides it), the Day lighting preset
--- (WorldClient applies it when the game starts) and the scripts themselves.
+-- Not done here: the Day lighting preset (WorldClient applies it when the game starts)
+-- and the scripts themselves.
+
+-- M15 (PLAN.md Q14): check by eye that MaterialService.Use2022Materials is ticked in the
+-- Properties window (it was, 19 Nov 2026): the Command Bar can neither read nor write it.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
