@@ -197,7 +197,9 @@ local function travel(player: Player, root: BasePart, portal: BasePart, world: s
 	elseif player:GetAttribute("HoldingLantern") then
 		api.deny(player, "Lantern")
 		return
-	elseif (player:GetAttribute("SwitchMode") or "Normal") ~= "Normal" then
+	end
+	local mode = player:GetAttribute("SwitchMode") or "Normal"
+	if mode ~= "Normal" and mode ~= "AutoFlip" then -- AutoFlip since Q19 (the tower's lens walls)
 		api.deny(player, "NoPortals")
 		return
 	end
@@ -220,6 +222,10 @@ local function travel(player: Player, root: BasePart, portal: BasePart, world: s
 	end
 	player.Character:PivotTo(arrive)
 	api.setWorld(player, target) -- also removes an echo of that world (2.5); no echo is made
+	if mode == "AutoFlip" then
+		-- Q19: the clock leaves you in the portal's world until its next flip (GameServer tickAutoFlip).
+		player:SetAttribute("FlipHeld", math.floor(workspace:GetServerTimeNow() / C.FlipInterval))
+	end
 	api.exitSpeed(player, speed)
 	print(string.format("[Portal] %s -> %s through %s's pair", player.Name, target, owner.Name))
 end

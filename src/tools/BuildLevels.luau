@@ -778,6 +778,12 @@ part(L5, O5, "StarShard_L7", V(2, 2, 2), V(494, 42, -29), GOLD, {
 	solid = false,
 	neon = true,
 })
+-- The lens-wall way to the shard (Q19): a Day portal on the Perch wall, a Night portal on the
+-- wall on K1's north-east corner (clear of the ride-the-flip take-off at x 494). Both 18 tall.
+for _, w in { { "L5_PerchLens", "L5_LensHeaderP", V(494, 44, -36) }, { "L5_DaisLens", "L5_LensHeaderD", V(502, 44, -11) } } do
+	CollectionService:AddTag(part(L5, O5, w[1], V(8, 8, 2), w[3], BRASS), "PortalWall")
+	part(L5, O5, w[2], V(8, 10, 2), w[3] + V(0, 9, 0), CREAM)
+end
 part(L5, O5, "L5_RunD1", V(10, 2, 8), V(571, 42, 0), GOLD, day)
 part(L5, O5, "L5_RunD2", V(10, 2, 8), V(585, 45, 0), GOLD, day)
 part(L5, O5, "L5_R1", V(24, 2, 24), V(606, 48, 0), CREAM)

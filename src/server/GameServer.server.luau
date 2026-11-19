@@ -698,7 +698,8 @@ local function tickAutoFlip()
 	local phase = Shared.flipPhase(t)
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
-		if root and player:GetAttribute("SwitchMode") == "AutoFlip" and player:GetAttribute("World") ~= phase then
+		local held = player:GetAttribute("FlipHeld") == math.floor(t / C.FlipInterval) -- a portal trip this phase (Q19)
+		if root and player:GetAttribute("SwitchMode") == "AutoFlip" and player:GetAttribute("World") ~= phase and not held then
 			if not Shared.wouldBlock(root.CFrame, phase) then
 				setWorld(player, phase)
 				print(string.format("[AutoFlip] %s -> %s at server time %.2f", player.Name, phase, t))

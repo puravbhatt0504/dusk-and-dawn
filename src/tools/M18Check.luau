@@ -86,6 +86,9 @@ for _, row in { { five, 5, 2, 1, 1, 1, 11 }, { six, 4, 3, 1, 1, 1, 7 } } do
 	)
 end
 
+-- 3b. The tower's two lens walls (Q19): L5_PerchLens and L5_DaisLens.
+report("Level7 lens walls", tagged(seven, "PortalWall") == 2 and seven:FindFirstChild("L5_PerchLens") ~= nil and seven:FindFirstChild("L5_DaisLens") ~= nil, tagged(seven, "PortalWall") .. " PortalWall parts (wanted 2)")
+
 -- 4. Shard ids: one per level, L1 to L7, the tower's is L7.
 local ids = {}
 for _, shard in CollectionService:GetTagged("StarShard") do
@@ -132,6 +135,7 @@ end
 -- 7. The tower is the last level: its exit ends the run (M9Check covers the rest).
 print("[M18Check] SKIP  the Level 7 exit ends the run  run M9Check (it now goes to Level 7)")
 print("[M18Check] SKIP  the beats  by hand: section 12 of level-5-lens-workshop.md and level-6-mirror-works.md")
+print("[M18Check] SKIP  the tower's lens-wall way  by hand: level-5-eclipse-tower.md section 8")
 
 remotes.TestGoToLevel:FireServer(1)
 print(string.format("[M18Check] done: %d failed", failed))

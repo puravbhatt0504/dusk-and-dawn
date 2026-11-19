@@ -74,7 +74,7 @@ local MATERIALS = {
 		{ "^L5_Zone", false }, { "^L5_ThornField", false },
 		{ "^L5_G1_Wall", M.Brick }, { "^L5_GearFloor", M.Metal }, { "^L5_Seesaw", M.Metal },
 		{ "^L5_F2_Stretch", M.Metal }, { "^L5_Bridge", M.Metal }, { "^L5_Run", M.Metal },
-		{ "^L5_Perch", M.Metal }, { "^L5_", M.Marble }, { "^PED_", M.Marble },
+		{ "^L5_%a+Lens$", M.Metal }, { "^L5_Perch", M.Metal }, { "^L5_", M.Marble }, { "^PED_", M.Marble },
 	},
 }
 
