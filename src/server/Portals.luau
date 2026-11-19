@@ -22,10 +22,6 @@ type Api = {
 }
 local api: Api
 
-type Cube = { part: BasePart, home: CFrame, homeWorld: string, holder: Player?, weld: WeldConstraint?, passed: number }
-local cubes: { [BasePart]: Cube } = {}
-local held: { [Player]: Cube } = {} -- also read by shoot, so declared up here
-
 local folder = workspace:FindFirstChild("Portals")
 if not folder then
 	folder = Instance.new("Folder")
@@ -72,12 +68,12 @@ function Portals.start(given: Api)
 end
 
 -- The first solid part of `world` on the line, ignoring characters, echoes, portals and the
--- other world's parts (as if they were not there), and `ignore` if given. Carried cubes count.
-local function castInWorld(origin: Vector3, line: Vector3, world: string, ignore: Instance?): RaycastResult?
+-- other world's parts (as if they were not there). Cubes count, carried ones too (shots and beams).
+local function castInWorld(origin: Vector3, line: Vector3, world: string): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.CollisionGroup = "Rays"
-	local skip: { Instance } = { folder, ignore }
+	local skip: { Instance } = { folder }
 	for _, player in Players:GetPlayers() do
 		if player.Character then
 			table.insert(skip, player.Character)
@@ -161,7 +157,7 @@ function Portals.shoot(player: Player, aim: Vector3): (boolean, string?)
 	if line.Magnitude < 0.01 then
 		return false, "Wall"
 	end
-	local result = castInWorld(head.Position, line.Unit * C.PortalRange, world, held[player] and held[player].part) -- not your own cube
+	local result = castInWorld(head.Position, line.Unit * C.PortalRange, world)
 	local part = result and result.Instance
 	if not result or not part or not CollectionService:HasTag(part, "PortalWall") or math.abs(result.Normal.Y) > MAX_TILT then
 		return false, "Wall"
@@ -257,6 +253,9 @@ end
 -- Cubes (M17, PLAN.md 2.14)
 ----------------------------------------------------------------------------------------
 
+type Cube = { part: BasePart, home: CFrame, homeWorld: string, holder: Player?, weld: WeldConstraint?, passed: number }
+local cubes: { [BasePart]: Cube } = {}
+local held: { [Player]: Cube } = {}
 local level: Instance? = nil -- the level being played (Portals.setLevel)
 local killY = -math.huge
 

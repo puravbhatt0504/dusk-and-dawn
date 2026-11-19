@@ -178,6 +178,16 @@ player:SetAttribute("TestSwitch", (player:GetAttribute("TestSwitch") or 0) + 1)
 task.wait(1.2)
 report("key refused while holding a cube", world() == "Night" and table.find(denials, "Holding a cube") ~= nil, "World " .. world() .. ", refusals: " .. table.concat(denials, ", "))
 
+-- A Lens shot stops at the cube you carry, as at any cube (owner, 19 Nov 2026). Facing wall A
+-- the cube is between you and the wall; without the cube the Night portal would move to z -46.5.
+stand(8, -48, -1, 0)
+task.wait(1) -- the server must see you (and the cube) turned to the wall before the shot
+table.clear(denials)
+remotes.ShootPortal:FireServer(O + Vector3.new(2, 4, -46.5))
+task.wait(1)
+local stayed = mine("Night") ~= nil and math.abs(mine("Night").Position.Z - nightPortal.Position.Z) < 0.1
+report("shot stops at a carried cube", holding() and stayed and table.find(denials, "Portals only stick to lens walls") ~= nil, string.format("Night portal z %.1f (was %.1f), refusals: %s", mine("Night") and mine("Night").Position.Z - O.Z or 0, nightPortal.Position.Z - O.Z, table.concat(denials, ", ")))
+
 -- 3. Through the pair with it, and onto the Day plate: the gate goes up 12.
 local through = walkInto(nightPortal)
 task.wait(0.3)
