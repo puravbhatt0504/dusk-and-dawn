@@ -86,9 +86,15 @@ local colorCorrection = ensureEffect("ColorCorrectionEffect", "ColorCorrection")
 colorCorrection.Enabled = true
 colorCorrection.Brightness = 0
 
--- Sounds (PLAN.md 2.12). The SoundIds stay empty until tracks are chosen (PLAN.md Q2).
-for _, name in { "MusicDay", "MusicNight" } do
+-- Sounds (PLAN.md 2.12, M14). Two mixes of one APM tune (free Roblox-licensed music), both
+-- 160.392 s long, so they crossfade in step (art-audio 8.4). Links in build-checklists.md.
+local MUSIC = {
+	MusicDay = "rbxassetid://9043424065", -- Peaceful Pastures (a)
+	MusicNight = "rbxassetid://9043426745", -- Peaceful Pastures (b)
+}
+for name, id in MUSIC do
 	local sound = ensure(SoundService, "Sound", name)
+	sound.SoundId = id
 	sound.Looped = true
 	sound.Volume = 0
 end

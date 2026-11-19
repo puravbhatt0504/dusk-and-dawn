@@ -187,6 +187,13 @@ else
 		drift < 0.15 and musicDay.IsPlaying and musicNight.IsPlaying,
 		string.format("drift %.3f s after 20 switches (allowed: under 0.15)", drift)
 	)
+	-- art-audio Check 9 (a): the two tracks must be the same length to keep in step.
+	local lengthGap = math.abs(musicDay.TimeLength - musicNight.TimeLength)
+	report(
+		"music lengths (art-audio 9a)",
+		musicDay.TimeLength > 0 and lengthGap < 0.05,
+		string.format("Day %.3f s, Night %.3f s (allowed gap: under 0.05)", musicDay.TimeLength, musicNight.TimeLength)
+	)
 end
 
 worldConnection:Disconnect()

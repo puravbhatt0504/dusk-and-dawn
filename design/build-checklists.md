@@ -740,6 +740,15 @@ Write the date and the answer for each item. A blank answer fails this box. If a
 
 - [ ] Every row above has a date and an answer for each item
 
+### 4.5b Audio links (art-audio.md Check 9 d)
+
+| Sound | Asset | Creator Store link | Length |
+|---|---|---|---|
+| `MusicDay` | Peaceful Pastures (a), APMOfficial, free | https://create.roblox.com/store/asset/9043424065 | 160.392 s |
+| `MusicNight` | Peaceful Pastures (b), APMOfficial, free | https://create.roblox.com/store/asset/9043426745 | 160.392 s |
+
+The two are mixes of one tune with the same length, so they crossfade in step (art-audio 8.4). Chosen 19 Nov 2026 (PLAN.md M14); the owner listens and keeps or swaps them.
+
 ### 4.6 Before publish
 
 - [ ] Every `ASSET_ID_*`, `PRODUCT_ID_*` and `PASS_ID_*` placeholder replaced (monetization.md check 2, art-audio.md section 13 item 16)
