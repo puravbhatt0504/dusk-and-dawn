@@ -288,6 +288,11 @@ local function applyWorld(newWorld: string, animate: boolean)
 	if animate then
 		playSwitchFx(newWorld)
 	end
+	local lens = player.Character and player.Character:FindFirstChild("Lens")
+	local core = lens and lens:FindFirstChild("Core")
+	if core and core:IsA("BasePart") then
+		core.Color = C.PortalColor[newWorld] -- M20: the Lens glows in your world's colour
+	end
 	print(string.format("[World] %s, gravity %.1f", newWorld, workspace.Gravity))
 end
 
@@ -565,6 +570,10 @@ local function watchLens(character: Model)
 	character.ChildAdded:Connect(function(child)
 		if child:IsA("Tool") and child.Name == "Lens" and not child:GetAttribute("Wired") then
 			child:SetAttribute("Wired", true)
+			local core = child:FindFirstChild("Core")
+			if core and core:IsA("BasePart") then
+				core.Color = C.PortalColor[world] -- M20; later switches recolour it in applyWorld
+			end
 			child.Activated:Connect(function()
 				local aim = mouse.Hit.Position
 				if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then

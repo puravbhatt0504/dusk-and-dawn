@@ -51,32 +51,71 @@ for _, name in { "RequestSwitch", "SwitchDenied", "RequestReset", "Notify", "Sho
 	ensure(remotes, "RemoteEvent", name)
 end
 
--- M16: the Lens tool (PLAN.md 2.14). GameServer clones it into Backpacks on Lens levels.
--- A brass ring with a glass disc, made of parts here (no imported model).
+-- M20: texture image ids, uploaded by the owner (design/build-checklists.md: Window, Asset
+-- Manager, Bulk Import of assets/textures/*.png, made by src/tools/make_textures.py). 0 = not
+-- uploaded yet: that set's MaterialVariant is not made and the parts show plain Metal.
+local TEXTURES = {
+	DD_Cube = { ColorMap = 0, NormalMap = 0, RoughnessMap = 0, MetalnessMap = 0, StudsPerTile = 3 },
+	DD_Lens = { ColorMap = 0, NormalMap = 0, RoughnessMap = 0, MetalnessMap = 0, StudsPerTile = 2 },
+}
+for name, set in TEXTURES do
+	if set.ColorMap ~= 0 and set.NormalMap ~= 0 and set.RoughnessMap ~= 0 and set.MetalnessMap ~= 0 then
+		local variant = ensure(game:GetService("MaterialService"), "MaterialVariant", name)
+		variant.BaseMaterial = Enum.Material.Metal
+		variant.StudsPerTile = set.StudsPerTile
+		for _, map in { "ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap" } do
+			variant[map] = "rbxassetid://" .. set[map]
+		end
+	end
+end
+
+-- M16, rebuilt in M20: the Lens tool (PLAN.md 2.14), a lens gun made of parts here (no
+-- imported model). GameServer clones it into Backpacks on Lens levels. The tool points along
+-- the Handle's -Z; the grip is the Handle, the barrel lies forward and up from it.
 do
 	local lens = ensure(game:GetService("ServerStorage"), "Tool", "Lens")
 	lens.ToolTip = "Portal Lens: click a lens wall"
 	lens.CanBeDropped = false
-	lens.Grip = CFrame.new(0, -0.6, 0)
+	lens.Grip = CFrame.new(0, -0.5, 0)
+	local BRASS = Color3.fromHex("E07A2E") -- SolaraEmber
 	local handle = ensure(lens, "Part", "Handle")
-	handle.Size = Vector3.new(0.5, 1.6, 0.5)
-	handle.Color = Color3.fromHex("E07A2E") -- SolaraEmber, brass with Metal
-	handle.Material = Enum.Material.Metal
-	handle.CanCollide = false
-	handle.Massless = true
-	local glass = ensure(lens, "Part", "Glass")
-	glass.Shape = Enum.PartType.Cylinder
-	glass.Size = Vector3.new(0.3, 1.8, 1.8)
-	glass.Color = Color3.fromHex("5CE1E6") -- LunaraCyan
-	glass.Material = Enum.Material.Glass
-	glass.Transparency = 0.3
-	glass.CanCollide = false
-	glass.Massless = true
-	-- On the handle's top, facing forward (the tool points along the handle's -Z).
-	glass.CFrame = handle.CFrame * CFrame.new(0, 1.4, 0) * CFrame.Angles(0, math.rad(90), 0)
-	local weld = ensure(glass, "WeldConstraint", "Weld")
-	weld.Part0 = handle
-	weld.Part1 = glass
+	handle.Size = Vector3.new(0.45, 1.3, 0.6)
+	handle.Color = Color3.fromHex("6C4AB6") -- LunaraViolet grip
+	handle.Material = Enum.Material.Fabric
+	handle.CFrame = CFrame.new()
+	-- name, shape, size, offset from the Handle, colour, material, transparency
+	local rows = {
+		{ "Barrel", Enum.PartType.Cylinder, Vector3.new(2.4, 0.7, 0.7), CFrame.new(0, 0.85, -0.7) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
+		{ "RingBack", Enum.PartType.Cylinder, Vector3.new(0.2, 0.95, 0.95), CFrame.new(0, 0.85, 0.3) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
+		{ "RingFront", Enum.PartType.Cylinder, Vector3.new(0.25, 1.2, 1.2), CFrame.new(0, 0.85, -1.85) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
+		{ "Glass", Enum.PartType.Cylinder, Vector3.new(0.1, 1, 1), CFrame.new(0, 0.85, -1.95) * CFrame.Angles(0, math.rad(90), 0), Color3.fromHex("E8F0FF"), Enum.Material.Glass, 0.4 },
+		{ "Core", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0.85, -1.4), Color3.fromHex("F2B53A"), Enum.Material.Neon, 0 },
+		{ "Sight", Enum.PartType.Block, Vector3.new(0.12, 0.2, 0.6), CFrame.new(0, 1.28, -0.4), BRASS, Enum.Material.Metal, 0 },
+	}
+	for _, row in rows do
+		local p = ensure(lens, "Part", row[1])
+		p.Shape = row[2]
+		p.Size = row[3]
+		p.CFrame = handle.CFrame * row[4]
+		p.Color = row[5]
+		p.Material = row[6]
+		p.Transparency = row[7]
+		local weld = ensure(p, "WeldConstraint", "Weld")
+		weld.Part0 = handle
+		weld.Part1 = p
+	end
+	for _, p in lens:GetChildren() do
+		if p:IsA("BasePart") then
+			p.Anchored = false
+			p.CanCollide = false
+			p.CanTouch = false
+			p.CanQuery = false
+			p.Massless = true
+			if p.Material == Enum.Material.Metal then
+				p.MaterialVariant = "DD_Lens"
+			end
+		end
+	end
 end
 
 -- Skies (art-audio 3.3). Both wait in ReplicatedStorage.Skies; WorldClient moves one into Lighting.
@@ -236,6 +275,7 @@ again.Position = UDim2.new(0.5, 0, 0, 160)
 again.Size = UDim2.new(0, 200, 0, 52)
 again.Text = "Again"
 again.ZIndex = 41
+again.Modal = true -- M19: frees the first-person mouse while the Finish screen shows
 panel(again, 24)
 
 ensure(SoundService, "Sound", "SfxTick").Volume = 0.5
@@ -288,10 +328,32 @@ end
 for n, title in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Mirror Works", "Eclipse Tower" } do
 	menuButtonAt(menu.Levels, "Level" .. n, n .. "   " .. title, UDim2.new(0, 0, 0, (n - 1) * 36), UDim2.new(1, 0, 0, 32))
 end
-menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.new(0, 160, 0, 44))
+menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.new(0, 160, 0, 44)).Modal = true -- M19: frees the mouse while the Menu is open
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false
+
+-- M19: first person only (owner, 20 Nov 2026). Roblox hides your own body but not a held
+-- Tool, so the Lens stays in view; the mouse is locked to the centre, where the dot is.
+do
+	local starterPlayer = game:GetService("StarterPlayer")
+	starterPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+	starterPlayer.CameraMinZoomDistance = 0.5
+	starterPlayer.CameraMaxZoomDistance = 0.5
+	local dot = ensure(hud, "Frame", "Crosshair")
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.Position = UDim2.fromScale(0.5, 0.5)
+	dot.Size = UDim2.fromOffset(6, 6)
+	dot.BackgroundColor3 = PAPER
+	dot.BorderSizePixel = 0
+	dot.Active = false
+	dot.ZIndex = 20
+	ensure(dot, "UICorner", "UICorner").CornerRadius = UDim.new(1, 0)
+	local ring = ensure(dot, "UIStroke", "UIStroke")
+	ring.Thickness = 1.5
+	ring.Color = INK
+	ring.Transparency = 0.3
+end
 
 -- M11: hints, callouts and Skip (PLAN.md 2.11, 5.2; design/art-audio.md 9.4).
 for _, name in { "Callout", "RequestHint", "Equip" } do

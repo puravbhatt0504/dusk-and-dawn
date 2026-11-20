@@ -218,6 +218,13 @@ label("lens wall A", 1, 13, -48)
 label("lens wall B", 61, 13, -48)
 local cube = block("CubeNight", 8.5, 11.5, 3, 3, -52, 3, CYAN, "NightOnly")
 CollectionService:AddTag(cube, "Cube")
+cube.Material = Enum.Material.Metal -- M20: as BuildLevels' cube helper
+cube.MaterialVariant = "DD_Cube"
+local cubeLight = Instance.new("PointLight")
+cubeLight.Color = CYAN
+cubeLight.Range = 8
+cubeLight.Brightness = 1
+cubeLight.Parent = cube
 label("Night cube", 10, 6, -52)
 local emitter = block("EmitterNight", 20.5, 21.5, 4, 1, -48, 1, CYAN, "NightOnly")
 emitter.Material = Enum.Material.Neon

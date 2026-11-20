@@ -758,6 +758,13 @@ Write the date and the answer for each item. A blank answer fails this box. If a
 
 Night was changed to a different, creepier track on 19 Nov 2026 at the owner's request (PLAN.md 2.12, M14 status); the two now loop each on its own (art-audio 8.4). The owner listens and keeps it or takes the backup.
 
+### 4.5c Cube and Lens textures (PLAN.md M20; the owner does this, the test agent never uploads)
+
+- [ ] Make the images: `python -I src/tools/make_textures.py` (writes 8 PNGs to `assets/textures/`).
+- [ ] In Studio: Window, Asset Manager, Bulk Import, pick the 8 files in `assets/textures/`. Each becomes an Image.
+- [ ] In the Asset Manager, right-click each image, Copy ID, and put the number in the `TEXTURES` table at the top of the Lens section of `src/tools/SetupPlace.luau` (`DD_Cube`: `cube_color`, `cube_normal`, `cube_roughness`, `cube_metalness`; `DD_Lens`: the four `lens_` files).
+- [ ] Run `SetupPlace` again (Command Bar, edit mode), then `M20Check` in Play: the two `textures` lines say PASS instead of SKIP.
+
 ### 4.6 Before publish
 
 - [ ] Every `ASSET_ID_*`, `PRODUCT_ID_*` and `PASS_ID_*` placeholder replaced (monetization.md check 2, art-audio.md section 13 item 16)
