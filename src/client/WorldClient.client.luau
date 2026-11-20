@@ -592,6 +592,51 @@ if player.Character then
 	watchLens(player.Character)
 end
 
+-- M19: in first person the held Lens hangs from the hand, below the view. So while it is
+-- held, this client hides the real tool and draws a copy of it (`Camera.LensView`, anchored,
+-- not queryable) at the bottom right of the camera, pointing where you aim. Others still see
+-- the real tool in your hand. ponytail: no sway or recoil; add them if the view feels stiff.
+local LENS_VIEW = CFrame.new(1.5, -1.35, -3.4) * CFrame.Angles(0, math.rad(-6), 0)
+local lensView: Model? = nil
+RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, function()
+	local character = player.Character
+	local lens = character and character:FindFirstChild("Lens")
+	if not (lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
+		if lensView then
+			lensView:Destroy()
+			lensView = nil
+		end
+		return
+	end
+	if not lensView or lensView.Parent == nil then
+		local copy = Instance.new("Model")
+		copy.Name = "LensView"
+		for _, p in lens:GetChildren() do
+			if p:IsA("BasePart") then
+				local c = p:Clone()
+				c:ClearAllChildren()
+				c.Anchored = true
+				c.CanQuery = false
+				c.CastShadow = false
+				c.Parent = copy
+			end
+		end
+		copy.PrimaryPart = copy:FindFirstChild("Handle") :: BasePart
+		copy.Parent = workspace.CurrentCamera
+		lensView = copy
+	end
+	for _, p in lens:GetChildren() do
+		if p:IsA("BasePart") then
+			p.LocalTransparencyModifier = 1
+		end
+	end
+	local core = (lensView :: Model):FindFirstChild("Core")
+	if core and core:IsA("BasePart") then
+		core.Color = C.PortalColor[world]
+	end
+	(lensView :: Model):PivotTo(workspace.CurrentCamera.CFrame * LENS_VIEW)
+end)
+
 -- A hint (PLAN.md showHint): for `seconds` the other world's parts show as ghosts. A switch
 -- during the hint keeps it right, because setVisible checks `hinting`. HUDClient fires HintNow.
 local hintCount = 0

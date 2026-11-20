@@ -36,14 +36,26 @@ local lens = player.Backpack:WaitForChild("Lens", 5) or player.Character:FindFir
 if lens then
 	player.Character.Humanoid:EquipTool(lens)
 	task.wait(1)
-	local worst, count = 0, 0
-	for _, p in lens:GetDescendants() do
-		if p:IsA("BasePart") then
-			count += 1
-			worst = math.max(worst, p.LocalTransparencyModifier)
+	-- The real tool is hidden on this client and a copy is drawn in front of the camera.
+	local camera = workspace.CurrentCamera
+	local view = camera:FindFirstChild("LensView")
+	local barrel = view and view:FindFirstChild("Barrel")
+	local onScreen, x, y = false, 0, 0
+	if barrel then
+		local point, visible = camera:WorldToViewportPoint(barrel.Position)
+		onScreen, x, y = visible, point.X / camera.ViewportSize.X, point.Y / camera.ViewportSize.Y
+	end
+	local hidden = true
+	for _, p in lens:GetChildren() do
+		if p:IsA("BasePart") and p.LocalTransparencyModifier < 0.99 then
+			hidden = false
 		end
 	end
-	report("Lens in view", count > 0 and worst < 0.1, string.format("%d parts, highest LocalTransparencyModifier %.2f (limit 0.1)", count, worst))
+	report(
+		"Lens in view",
+		onScreen and x > 0.5 and y > 0.5 and hidden,
+		string.format("LensView barrel on screen %s at %.2f, %.2f of the screen (wanted the bottom right quarter), real tool hidden %s", tostring(onScreen), x, y, tostring(hidden))
+	)
 else
 	report("Lens in view", false, "no Lens in the Backpack on the test course")
 end
