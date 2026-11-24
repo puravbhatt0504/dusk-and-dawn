@@ -139,19 +139,56 @@ local function shade(c: Color3, i: number): Color3
 	return c:Lerp(Color3.new(0, 0, 0), (i - 1) * 0.07)
 end
 
--- A bush: three leafy balls of different sizes. `firefly` adds a small warm glow (Night).
+-- M24c: the uploaded low-poly meshes (`ServerStorage.NatureMeshes`, from make_nature.py and
+-- Studio's 3D importer). A tree's pieces keep their place relative to its `<Kind>_Base` marker
+-- (its ground point; the importer turns the model round), scaled. A piece with no marker (bush,
+-- rocks) sits on the ground with `sink` of its height buried. Without NatureMeshes the part
+-- trees and bushes below are used.
+local NATURE = game:GetService("ServerStorage"):FindFirstChild("NatureMeshes")
+local function mesh(parent: Instance, name: string, marker: string?, base: CFrame, scale: number, color: Color3, material: Enum.Material, sink: number?)
+	local src = (NATURE :: Instance):FindFirstChild(name, true) :: BasePart
+	local rel = if marker
+		then ((NATURE :: Instance):FindFirstChild(marker, true) :: BasePart).CFrame:ToObjectSpace(src.CFrame)
+		else src.CFrame.Rotation + Vector3.new(0, src.Size.Y * (0.5 - (sink or 0)), 0)
+	local p = src:Clone()
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = true, false, false, false, true
+	p.Size = src.Size * scale
+	p.CFrame = base * CF(rel.Position * scale) * rel.Rotation
+	p.Color = color
+	p.Material = material
+	p.CastShadow = true
+	p.Parent = parent
+end
+-- Levels 1 to 4 build trees from fixed spots, so each gets a turn from its position.
+local function turned(base: CFrame): CFrame
+	return base * CFrame.Angles(0, (base.X * 7.3 + base.Z * 3.1) % (2 * math.pi), 0)
+end
+
+-- A bush: three leafy balls of different sizes (or the mesh bush, M24c). `firefly` adds a small
+-- warm glow (Night).
 local function bush(m: Instance, base: CFrame, h: number, leaf: Color3, firefly: boolean)
-	for i, row in { { 0, 0.45, 0, 1 }, { 0.35, 0.3, 0.2, 0.75 }, { -0.3, 0.3, -0.25, 0.7 } } do
-		local s = h * row[4]
-		deco(m, "Leaves", V(s, s * 0.85, s), base * CF(row[1] * h, row[2] * h, row[3] * h), shade(leaf, i), M.SmoothPlastic, Enum.PartType.Ball)
+	if NATURE then
+		mesh(m, "Bush_Leaves", nil, turned(base), h / 2.7, leaf, M.SmoothPlastic, 0.15)
+	else
+		for i, row in { { 0, 0.45, 0, 1 }, { 0.35, 0.3, 0.2, 0.75 }, { -0.3, 0.3, -0.25, 0.7 } } do
+			local s = h * row[4]
+			deco(m, "Leaves", V(s, s * 0.85, s), base * CF(row[1] * h, row[2] * h, row[3] * h), shade(leaf, i), M.SmoothPlastic, Enum.PartType.Ball)
+		end
 	end
 	if firefly then
 		glow(deco(m, "Firefly", V(0.3, 0.3, 0.3), base * CF(h * 0.4, h * 1.1, 0), FIREFLY, M.Neon, Enum.PartType.Ball), FIREFLY, 8)
 	end
 end
 
--- A tree: a bark trunk, two branches and a canopy of five leafy balls.
+-- A tree: a bark trunk, two branches and a canopy of five leafy balls (or the mesh oak, M24c,
+-- scaled so its top is near the old canopy top, about 1.17 h; the oak mesh is 21.7 tall).
 local function tree(m: Instance, base: CFrame, h: number, canopy: Color3)
+	if NATURE then
+		local at, scale = turned(base), h * 1.17 / 21.7
+		mesh(m, "Oak_Trunk", "Oak_Base", at, scale, BARK, M.Wood)
+		mesh(m, "Oak_Leaves", "Oak_Base", at, scale, canopy, M.SmoothPlastic)
+		return
+	end
 	local w = math.max(1.2, h / 12)
 	deco(m, "Trunk", V(h * 0.8, w, w), base * CF(0, h * 0.4, 0) * UPRIGHT, BARK, M.Wood, Enum.PartType.Cylinder)
 	deco(m, "Trunk", V(h * 0.3, w * 0.7, w * 0.7), base * CF(0, h * 0.85, 0) * UPRIGHT, BARK, M.Wood, Enum.PartType.Cylinder)
@@ -587,26 +624,7 @@ local function ruin(d, base: CFrame, rng: Random)
 	end
 end
 
--- M24c: the uploaded low-poly meshes (`ServerStorage.NatureMeshes`, from make_nature.py and
--- Studio's 3D importer). A tree's pieces keep their place relative to its `<Kind>_Base` marker
--- (its ground point; the importer turns the model round), scaled. A piece with no marker (bush,
--- rocks) sits on the ground with `sink` of its height buried. Trunks and rocks are in both
--- worlds; leaves are a Day and a darker Night copy. Without NatureMeshes the part trees are used.
-local NATURE = game:GetService("ServerStorage"):FindFirstChild("NatureMeshes")
-local function mesh(parent: Instance, name: string, marker: string?, base: CFrame, scale: number, color: Color3, material: Enum.Material, sink: number?)
-	local src = (NATURE :: Instance):FindFirstChild(name, true) :: BasePart
-	local rel = if marker
-		then ((NATURE :: Instance):FindFirstChild(marker, true) :: BasePart).CFrame:ToObjectSpace(src.CFrame)
-		else src.CFrame.Rotation + Vector3.new(0, src.Size.Y * (0.5 - (sink or 0)), 0)
-	local p = src:Clone()
-	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = true, false, false, false, true
-	p.Size = src.Size * scale
-	p.CFrame = base * CF(rel.Position * scale) * rel.Rotation
-	p.Color = color
-	p.Material = material
-	p.CastShadow = true
-	p.Parent = parent
-end
+-- M24c island trees: trunks and rocks in both worlds, leaves a Day and a darker Night copy.
 local function meshTree(d, kind: string, base: CFrame, scale: number, bark: Color3, leaf: Color3)
 	mesh(d.Both, kind .. "_Trunk", kind .. "_Base", base, scale, bark, if kind == "Birch" then M.SmoothPlastic else M.Wood)
 	mesh(d.Day, kind .. "_Leaves", kind .. "_Base", base, scale, leaf, M.SmoothPlastic)
