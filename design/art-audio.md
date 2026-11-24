@@ -143,11 +143,11 @@ PLAN.md 3.6 gives the starting values and lets this document tune them. **No val
 
 | Object | Property | Value |
 |---|---|---|
-| `Lighting` | `Technology` | `ShadowMap` (not `Future`: lighter on phones, VA1) |
+| `Lighting` | `LightingStyle` | `Realistic` (M22, 24 Nov 2026; was `Technology = ShadowMap`, which this Studio no longer exposes to scripts; VA1 still tests a low-end phone) |
 | `Lighting` | `GlobalShadows` | true |
 | `Lighting` | `ShadowSoftness` | 0.2 |
 | `Lighting` | `Ambient` | `#2A2840` = 42, 40, 64 (the colour of covered areas such as caves and under docks; one colour for both worlds) |
-| `Lighting` | `EnvironmentDiffuseScale` / `EnvironmentSpecularScale` | 0.5 / 0.5 |
+| `Lighting` | `EnvironmentDiffuseScale` / `EnvironmentSpecularScale` | 1 / 1 (M22, was 0.5 / 0.5) |
 | `Lighting` | `ExposureCompensation` | 0 |
 | `Atmosphere` | `Offset` | 0.25 |
 | `Bloom` (BloomEffect) | `Enabled` | true |

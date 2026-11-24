@@ -560,30 +560,144 @@ notifyRemote.OnClientEvent:Connect(function(kind, data)
 	end
 end)
 
--- The Portal Lens (PLAN.md 2.14): a click (gamepad R2, a tap) shoots at the point under the
--- mouse; on a touch screen without a mouse, at the centre of the screen.
+-- The portal gun (PLAN.md 2.14, M19, M23). The tool is still called `Lens`. A click (gamepad R2,
+-- a tap) shoots at what is under the screen centre (the mouse is locked there in first person; on
+-- a touch screen without a mouse, the centre too). The aim skips parts this client has hidden,
+-- so it lands where you see. Everything below except the FireServer is cosmetic (M23).
 local shootPortalRemote: RemoteEvent = need(remotes, "ShootPortal")
-local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
+local GREY = Color3.fromHex("8A8A99")
+local GUN_VIEW = CFrame.new(1.6, -1.65, -3.2) * CFrame.Angles(0, math.rad(8), 0) -- turned in toward the crosshair
+local gun = { view = nil :: Model?, raise = 0, recoil = 0, swayX = 0, swayY = 0, lastLook = nil :: Vector3?, lastFire = -math.huge, muzzle = Vector3.zero, flash = 0 }
+
+local function sfx(name: string)
+	local sound = SoundService:FindFirstChild(name) -- made only once the owner uploads it (M23)
+	if sound and sound:IsA("Sound") then
+		SoundService:PlayLocalSound(sound)
+	end
+end
+
+-- First visible part along the screen-centre ray, at most PortalRange away.
+local function aimRay(): (Vector3, RaycastResult?)
+	local camera = workspace.CurrentCamera
+	local size = camera.ViewportSize
+	local ray = camera:ViewportPointToRay(size.X / 2, size.Y / 2)
+	local params = RaycastParams.new()
+	local skip: { Instance } = { player.Character :: Instance, camera }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	for _ = 1, 8 do
+		params.FilterDescendantsInstances = skip
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * C.PortalRange, params)
+		if not hit then
+			break
+		end
+		local part = hit.Instance
+		if part:IsA("BasePart") and (part.Transparency >= 1 or part.LocalTransparencyModifier >= 1) and not part.CanCollide then
+			table.insert(skip, part) -- hidden by this client (2.1) or an invisible zone
+		else
+			return hit.Position, hit
+		end
+	end
+	return ray.Origin + ray.Direction * C.PortalRange, nil
+end
+
+local function impact(at: Vector3, colour: Color3, count: number)
+	local spot = Instance.new("Part")
+	spot.Name = "Impact"
+	spot.Anchored, spot.CanCollide, spot.CanQuery, spot.CanTouch = true, false, false, false
+	spot.Transparency = 1
+	spot.Size = Vector3.one * 0.2
+	spot.Position = at
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new(colour)
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new(0.35, 0)
+	sparks.Lifetime = NumberRange.new(0.25, 0.5)
+	sparks.Speed = NumberRange.new(8, 16)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Drag = 4
+	sparks.Enabled = false
+	sparks.Parent = spot
+	spot.Parent = workspace.CurrentCamera
+	sparks:Emit(count)
+	Debris:AddItem(spot, 1)
+end
+
+-- A Neon bolt with a trail from the muzzle to the aimed point at 400 studs per second.
+local function bolt(from: Vector3, to: Vector3, colour: Color3, landed: () -> ())
+	local part = Instance.new("Part")
+	part.Name = "Bolt"
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.one * 0.35
+	part.Material = Enum.Material.Neon
+	part.Color = colour
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+	part.Position = from
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(0, 0.12, 0), Vector3.new(0, -0.12, 0)
+	a0.Parent, a1.Parent = part, part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(colour)
+	trail.LightEmission = 1
+	trail.Lifetime = 0.12
+	trail.Transparency = NumberSequence.new(0, 1)
+	trail.Parent = part
+	part.Parent = workspace.CurrentCamera
+	local distance = (to - from).Magnitude
+	local travelled = 0
+	local conn: RBXScriptConnection
+	conn = RunService.RenderStepped:Connect(function(dt)
+		travelled += 400 * dt
+		if travelled >= distance then
+			conn:Disconnect()
+			part.Position = to
+			Debris:AddItem(part, trail.Lifetime)
+			landed()
+		else
+			part.Position = from:Lerp(to, travelled / distance)
+		end
+	end)
+end
+
+local function fire()
+	local now = os.clock()
+	if now - gun.lastFire < C.PortalCooldown then
+		return -- the server would refuse it too (Portals.shoot)
+	end
+	gun.lastFire = now
+	local aim, hit = aimRay()
+	shootPortalRemote:FireServer(aim)
+	-- Cosmetic guess of the server's answer (2.14): a lens wall face that is near vertical.
+	local sticks = hit ~= nil and CollectionService:HasTag(hit.Instance, "PortalWall") and math.abs(hit.Normal.Y) < 0.3
+	local colour = C.PortalColor[world]
+	gun.recoil = 1
+	gun.flash = 0.06
+	sfx("SfxGunFire")
+	local view = gun.view
+	local handle = view and view:FindFirstChild("Handle") :: BasePart?
+	local from = if handle then handle.CFrame * gun.muzzle else workspace.CurrentCamera.CFrame.Position
+	bolt(from, aim, colour, function()
+		if sticks then
+			impact(aim, colour, 20)
+			sfx("SfxPortalOpen")
+		else
+			impact(aim, GREY, 8)
+			sfx("SfxGunDenied")
+		end
+	end)
+end
+
 local mouse = player:GetMouse()
 local function watchLens(character: Model)
 	mouse.TargetFilter = character -- aim past your own body
 	character.ChildAdded:Connect(function(child)
-		if child:IsA("Tool") and child.Name == "Lens" and not child:GetAttribute("Wired") then
-			child:SetAttribute("Wired", true)
-			local core = child:FindFirstChild("Core")
-			if core and core:IsA("BasePart") then
-				core.Color = C.PortalColor[world] -- M20; later switches recolour it in applyWorld
+		if child:IsA("Tool") and child.Name == "Lens" then
+			gun.raise = 1 -- every equip raises the gun into view
+			if not child:GetAttribute("Wired") then
+				child:SetAttribute("Wired", true)
+				child.Activated:Connect(fire)
 			end
-			child.Activated:Connect(function()
-				local aim = mouse.Hit.Position
-				if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
-					local camera = workspace.CurrentCamera
-					local size = camera.ViewportSize
-					local ray = camera:ViewportPointToRay(size.X / 2, size.Y / 2)
-					aim = ray.Origin + ray.Direction * C.PortalRange
-				end
-				shootPortalRemote:FireServer(aim)
-			end)
 		end
 	end)
 end
@@ -592,23 +706,22 @@ if player.Character then
 	watchLens(player.Character)
 end
 
--- M19: in first person the held Lens hangs from the hand, below the view. So while it is
--- held, this client hides the real tool and draws a copy of it (`Camera.LensView`, anchored,
--- not queryable) at the bottom right of the camera, pointing where you aim. Others still see
--- the real tool in your hand. ponytail: no sway or recoil; add them if the view feels stiff.
-local LENS_VIEW = CFrame.new(1.5, -1.35, -3.4) * CFrame.Angles(0, math.rad(-6), 0)
-local lensView: Model? = nil
-RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, function()
+-- M19 and M23: in first person a held tool hangs below the view, so while the gun is held this
+-- client hides the real tool and draws a copy of it (`Camera.LensView`, anchored, not
+-- queryable) at the bottom right of the camera, with raise, sway, bob, recoil and a muzzle flash.
+-- Others still see the real tool in your hand.
+RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local character = player.Character
 	local lens = character and character:FindFirstChild("Lens")
-	if not (lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
-		if lensView then
-			lensView:Destroy()
-			lensView = nil
+	local camera = workspace.CurrentCamera
+	if not (character and lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
+		if gun.view then
+			gun.view:Destroy()
+			gun.view = nil
 		end
 		return
 	end
-	if not lensView or lensView.Parent == nil then
+	if not gun.view or gun.view.Parent == nil then
 		local copy = Instance.new("Model")
 		copy.Name = "LensView"
 		for _, p in lens:GetChildren() do
@@ -622,19 +735,60 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 			end
 		end
 		copy.PrimaryPart = copy:FindFirstChild("Handle") :: BasePart
-		copy.Parent = workspace.CurrentCamera
-		lensView = copy
+		local muzzle = (lens :: any).Handle:FindFirstChild("Muzzle")
+		gun.muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle.Position else Vector3.new(0, 0.85, -2)
+		local flash = Instance.new("Part")
+		flash.Name = "Flash"
+		flash.Shape = Enum.PartType.Ball
+		flash.Size = Vector3.one * 0.45
+		flash.Material = Enum.Material.Neon
+		flash.Anchored, flash.CanCollide, flash.CanQuery, flash.CanTouch, flash.CastShadow = true, false, false, false, false
+		local light = Instance.new("PointLight")
+		light.Range = 10
+		light.Brightness = 3
+		light.Parent = flash
+		flash.Parent = copy
+		copy.Parent = camera
+		gun.view = copy
 	end
 	for _, p in lens:GetChildren() do
 		if p:IsA("BasePart") then
 			p.LocalTransparencyModifier = 1
 		end
 	end
-	local core = (lensView :: Model):FindFirstChild("Core")
+	local view = gun.view :: Model
+	local colour = C.PortalColor[world]
+	local core = view:FindFirstChild("Core")
 	if core and core:IsA("BasePart") then
-		core.Color = C.PortalColor[world]
+		core.Color = colour
 	end
-	(lensView :: Model):PivotTo(workspace.CurrentCamera.CFrame * LENS_VIEW)
+	-- sway: lag the turn by a spring, at most 4 degrees
+	local look = camera.CFrame.LookVector
+	if gun.lastLook then
+		local d = camera.CFrame:VectorToObjectSpace(gun.lastLook)
+		gun.swayX = math.clamp(gun.swayX + d.X * 0.6, -math.rad(4), math.rad(4))
+		gun.swayY = math.clamp(gun.swayY + d.Y * 0.6, -math.rad(4), math.rad(4))
+	end
+	gun.lastLook = look
+	local settle = math.exp(-12 * dt)
+	gun.swayX *= settle
+	gun.swayY *= settle
+	-- bob while walking on the ground: 0.05 studs at 2 steps per second
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local walking = humanoid ~= nil and humanoid.MoveDirection.Magnitude > 0.1 and humanoid.FloorMaterial ~= Enum.Material.Air
+	local bob = if walking then 0.05 * math.sin(os.clock() * 2 * math.pi * 2) else 0
+	gun.raise = math.max(0, gun.raise - dt / 0.25)
+	gun.recoil = math.max(0, gun.recoil - dt / 0.2)
+	local offset = CFrame.new(0, bob - gun.raise, 0.3 * gun.recoil) * CFrame.Angles(math.rad(5) * gun.recoil + gun.swayY, gun.swayX, 0)
+	view:PivotTo(camera.CFrame * GUN_VIEW * offset)
+	local flash = view:FindFirstChild("Flash") :: BasePart
+	gun.flash = math.max(0, gun.flash - dt)
+	flash.Color = colour
+	flash.Transparency = if gun.flash > 0 then 0 else 1
+	local light = flash:FindFirstChildOfClass("PointLight") :: PointLight
+	light.Color = colour
+	light.Enabled = gun.flash > 0
+	flash.CFrame = (view.PrimaryPart :: BasePart).CFrame * CFrame.new(gun.muzzle)
 end)
 
 -- A hint (PLAN.md showHint): for `seconds` the other world's parts show as ghosts. A switch

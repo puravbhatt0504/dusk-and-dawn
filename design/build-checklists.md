@@ -758,12 +758,20 @@ Write the date and the answer for each item. A blank answer fails this box. If a
 
 Night was changed to a different, creepier track on 19 Nov 2026 at the owner's request (PLAN.md 2.12, M14 status); the two now loop each on its own (art-audio 8.4). The owner listens and keeps it or takes the backup.
 
-### 4.5c Cube and Lens textures (PLAN.md M20; the owner does this, the test agent never uploads)
+### 4.5c Textures (PLAN.md M20 and M22; the owner does this, the test agent never uploads)
 
-- [ ] Make the images: `python -I src/tools/make_textures.py` (writes 8 PNGs to `assets/textures/`).
-- [ ] In Studio: Window, Asset Manager, Bulk Import, pick the 8 files in `assets/textures/`. Each becomes an Image.
-- [ ] In the Asset Manager, right-click each image, Copy ID, and put the number in the `TEXTURES` table at the top of the Lens section of `src/tools/SetupPlace.luau` (`DD_Cube`: `cube_color`, `cube_normal`, `cube_roughness`, `cube_metalness`; `DD_Lens`: the four `lens_` files).
-- [ ] Run `SetupPlace` again (Command Bar, edit mode), then `M20Check` in Play: the two `textures` lines say PASS instead of SKIP.
+- [ ] The images are already in `assets/textures/`: 4 procedural `cube_*.png` (`python -I src/tools/make_textures.py`, M20) and 44 CC0 photo `*.jpg` maps for 14 materials (`python -I src/tools/fetch_textures.py <a scratch folder outside the repo>`, M22). The `lens_*.png` files are no longer used.
+- [ ] In Studio: Window, Asset Manager, Bulk Import, pick the 4 `cube_*.png` and the 44 `*.jpg` files. Each becomes an Image.
+- [ ] In the Asset Manager, right-click each image, Copy ID, and put the number into its row of the `TEXTURES` table in `src/tools/SetupPlace.luau`: the columns are ColorMap (`<material>_color`), NormalMap (`_normal`), RoughnessMap (`_roughness`) and MetalnessMap (`_metalness`, only `woodplanks` and `metal` have one; leave 0 for the rest). `DD_Cube` takes the four `cube_` files. Or send the ids to the test agent, who fills them in.
+- [ ] Run `SetupPlace` again (Command Bar, edit mode), then `M20Check` and `M22Check` in Play: the texture lines say PASS instead of SKIP.
+
+### 4.5d Portal gun mesh (PLAN.md M23; the owner does this)
+
+- [ ] `python -I src/tools/make_gun.py` writes `assets/models/portal_gun.obj` and `.mtl`.
+- [ ] In Studio: File, Import 3D, pick `assets/models/portal_gun.obj`. In the importer: File Dimensions in studs, keep the parts separate (one Model of MeshParts), Import.
+- [ ] Rename the new Model to `PortalGunMesh` and drag it into `ServerStorage` (Explorer).
+- [ ] Run `SetupPlace` again: the Lens tool is rebuilt from the mesh. `M23Check` in Play: the mesh line says PASS instead of SKIP.
+- [ ] Sounds: `python -I src/tools/make_sfx.py` writes 3 WAVs to `assets/audio/`. Bulk Import them in the Asset Manager (Audio), copy each id into the `SFX` table in `SetupPlace.luau`, and run `SetupPlace` again.
 
 ### 4.6 Before publish
 

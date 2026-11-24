@@ -78,7 +78,7 @@ end
 report("cube look", cubes > 0 and #plain == 0, string.format("%d cubes, without DD_Cube or a light: %s", cubes, if #plain == 0 then "none" else table.concat(plain, ", ")))
 
 -- 4. Uploaded texture sets.
-for _, name in { "DD_Cube", "DD_Lens" } do
+for _, name in { "DD_Cube" } do -- DD_Lens went in M22 (the gun becomes a mesh, M23)
 	local variant = MaterialService:FindFirstChild(name)
 	if not variant then
 		print(string.format("[M20Check] SKIP  %s textures  not made yet: the owner uploads assets/textures and fills TEXTURES in SetupPlace", name))

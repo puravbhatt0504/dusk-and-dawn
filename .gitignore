@@ -6,3 +6,6 @@
 # Python
 __pycache__/
 *.pyc
+
+# CC0 photo textures, fetched again with src/tools/fetch_textures.py (about 40 MB)
+assets/textures/*.jpg

@@ -51,58 +51,138 @@ for _, name in { "RequestSwitch", "SwitchDenied", "RequestReset", "Notify", "Sho
 	ensure(remotes, "RemoteEvent", name)
 end
 
--- M20: texture image ids, uploaded by the owner (design/build-checklists.md: Window, Asset
--- Manager, Bulk Import of assets/textures/*.png, made by src/tools/make_textures.py). 0 = not
--- uploaded yet: that set's MaterialVariant is not made and the parts show plain Metal.
+-- M20 and M22: texture image ids, uploaded by the owner (design/build-checklists.md 4.5c: Window,
+-- Asset Manager, Bulk Import of assets/textures/*). 0 = not uploaded yet: that row makes nothing
+-- and the parts keep Roblox's own material. M22 rows (CC0 ambientCG photo sets, made by
+-- src/tools/fetch_textures.py) also become the base override of their material, so every part of
+-- that material uses them; metalness is optional there. DD_Cube is used by name (cube helpers).
+local MaterialService = game:GetService("MaterialService")
+local M = Enum.Material
 local TEXTURES = {
-	DD_Cube = { ColorMap = 0, NormalMap = 0, RoughnessMap = 0, MetalnessMap = 0, StudsPerTile = 3 },
-	DD_Lens = { ColorMap = 0, NormalMap = 0, RoughnessMap = 0, MetalnessMap = 0, StudsPerTile = 2 },
+	-- name, base material, StudsPerTile, ColorMap, NormalMap, RoughnessMap, MetalnessMap, override
+	{ "DD_Cube", M.Metal, 3, 0, 0, 0, 0, false },
+	{ "DD_Grass", M.Grass, 12, 0, 0, 0, 0, true },
+	{ "DD_WoodPlanks", M.WoodPlanks, 8, 0, 0, 0, 0, true },
+	{ "DD_Wood", M.Wood, 6, 0, 0, 0, 0, true },
+	{ "DD_Brick", M.Brick, 8, 0, 0, 0, 0, true },
+	{ "DD_Sandstone", M.Sandstone, 10, 0, 0, 0, 0, true },
+	{ "DD_Cobblestone", M.Cobblestone, 8, 0, 0, 0, 0, true },
+	{ "DD_Fabric", M.Fabric, 4, 0, 0, 0, 0, true },
+	{ "DD_Slate", M.Slate, 10, 0, 0, 0, 0, true },
+	{ "DD_Basalt", M.Basalt, 10, 0, 0, 0, 0, true },
+	{ "DD_Granite", M.Granite, 8, 0, 0, 0, 0, true },
+	{ "DD_Glacier", M.Glacier, 12, 0, 0, 0, 0, true },
+	{ "DD_Ice", M.Ice, 12, 0, 0, 0, 0, true },
+	{ "DD_Marble", M.Marble, 10, 0, 0, 0, 0, true },
+	{ "DD_Metal", M.Metal, 4, 0, 0, 0, 0, true },
 }
-for name, set in TEXTURES do
-	if set.ColorMap ~= 0 and set.NormalMap ~= 0 and set.RoughnessMap ~= 0 and set.MetalnessMap ~= 0 then
-		local variant = ensure(game:GetService("MaterialService"), "MaterialVariant", name)
-		variant.BaseMaterial = Enum.Material.Metal
-		variant.StudsPerTile = set.StudsPerTile
-		for _, map in { "ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap" } do
-			variant[map] = "rbxassetid://" .. set[map]
+for _, row in TEXTURES do
+	local name, base, tile, color, normal, rough, metal, override = table.unpack(row)
+	if color ~= 0 and normal ~= 0 and rough ~= 0 then
+		local variant = ensure(MaterialService, "MaterialVariant", name)
+		variant.BaseMaterial = base
+		variant.StudsPerTile = tile
+		variant.ColorMap = "rbxassetid://" .. color
+		variant.NormalMap = "rbxassetid://" .. normal
+		variant.RoughnessMap = "rbxassetid://" .. rough
+		variant.MetalnessMap = if metal ~= 0 then "rbxassetid://" .. metal else ""
+		if override then
+			MaterialService:SetBaseMaterialOverride(base, name)
 		end
 	end
 end
 
--- M16, rebuilt in M20: the Lens tool (PLAN.md 2.14), a lens gun made of parts here (no
--- imported model). GameServer clones it into Backpacks on Lens levels. The tool points along
--- the Handle's -Z; the grip is the Handle, the barrel lies forward and up from it.
+-- M16, rebuilt in M20 and M23: the Lens tool (PLAN.md 2.14), the portal gun. GameServer clones
+-- it into Backpacks on Lens levels. When the owner has imported assets/models/portal_gun.obj as
+-- `ServerStorage.PortalGunMesh` (build-checklists 4.5d), the gun is built from its MeshParts;
+-- until then it is the M20 gun of parts. The muzzle points along -Z; `Muzzle` is at its tip.
 do
-	local lens = ensure(game:GetService("ServerStorage"), "Tool", "Lens")
-	lens.ToolTip = "Portal Lens: click a lens wall"
+	local ServerStorage = game:GetService("ServerStorage")
+	local lens = ensure(ServerStorage, "Tool", "Lens")
+	lens.ToolTip = "Portal Gun"
 	lens.CanBeDropped = false
-	lens.Grip = CFrame.new(0, -0.5, 0)
 	local BRASS = Color3.fromHex("E07A2E") -- SolaraEmber
-	local handle = ensure(lens, "Part", "Handle")
-	handle.Size = Vector3.new(0.45, 1.3, 0.6)
-	handle.Color = Color3.fromHex("6C4AB6") -- LunaraViolet grip
-	handle.Material = Enum.Material.Fabric
-	handle.CFrame = CFrame.new()
-	-- name, shape, size, offset from the Handle, colour, material, transparency
-	local rows = {
-		{ "Barrel", Enum.PartType.Cylinder, Vector3.new(2.4, 0.7, 0.7), CFrame.new(0, 0.85, -0.7) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
-		{ "RingBack", Enum.PartType.Cylinder, Vector3.new(0.2, 0.95, 0.95), CFrame.new(0, 0.85, 0.3) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
-		{ "RingFront", Enum.PartType.Cylinder, Vector3.new(0.25, 1.2, 1.2), CFrame.new(0, 0.85, -1.85) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
-		{ "Glass", Enum.PartType.Cylinder, Vector3.new(0.1, 1, 1), CFrame.new(0, 0.85, -1.95) * CFrame.Angles(0, math.rad(90), 0), Color3.fromHex("E8F0FF"), Enum.Material.Glass, 0.4 },
-		{ "Core", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0.85, -1.4), Color3.fromHex("F2B53A"), Enum.Material.Neon, 0 },
-		{ "Sight", Enum.PartType.Block, Vector3.new(0.12, 0.2, 0.6), CFrame.new(0, 1.28, -0.4), BRASS, Enum.Material.Metal, 0 },
-	}
-	for _, row in rows do
-		local p = ensure(lens, "Part", row[1])
-		p.Shape = row[2]
-		p.Size = row[3]
-		p.CFrame = handle.CFrame * row[4]
-		p.Color = row[5]
-		p.Material = row[6]
-		p.Transparency = row[7]
-		local weld = ensure(p, "WeldConstraint", "Weld")
-		weld.Part0 = handle
-		weld.Part1 = p
+	local mesh = ServerStorage:FindFirstChild("PortalGunMesh")
+	local handle: BasePart
+	local muzzle: Vector3 -- in the Handle's space
+	if mesh and mesh:FindFirstChild("Grip") then
+		lens:ClearAllChildren()
+		local grip = mesh:FindFirstChild("Grip") :: BasePart
+		-- name -> colour, material (PLAN.md M23)
+		local look = {
+			Grip = { Color3.fromHex("2A2840"), Enum.Material.Metal },
+			Body = { Color3.fromHex("E8E2D4"), Enum.Material.Metal },
+			Shroud = { Color3.fromHex("33334A"), Enum.Material.Metal },
+			Barrel = { Color3.fromHex("4A4A55"), Enum.Material.Metal },
+			Prongs = { BRASS, Enum.Material.Metal },
+			Rings = { BRASS, Enum.Material.Metal },
+			Core = { Color3.fromHex("F2B53A"), Enum.Material.Neon },
+			Sight = { Color3.fromHex("1A1A22"), Enum.Material.SmoothPlastic },
+			Vents = { Color3.fromHex("3A3A44"), Enum.Material.SmoothPlastic },
+		}
+		local origin = grip.CFrame
+		-- Studio's importer (Front, Top) turned the OBJ round, so the barrel came out on +Z
+		-- (24 Nov 2026). Turn it back so the muzzle points along -Z of the Handle either way.
+		local barrelSrc = mesh:FindFirstChild("Barrel", true) :: BasePart
+		local flip = if origin:PointToObjectSpace(barrelSrc.Position).Z > 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
+		for _, src in mesh:GetDescendants() do
+			if src:IsA("MeshPart") and look[src.Name] then
+				local p = src:Clone()
+				p:ClearAllChildren()
+				p.Name = src.Name
+				p.Color, p.Material = look[src.Name][1], look[src.Name][2]
+				p.CFrame = flip * origin:ToObjectSpace(src.CFrame) -- the Handle sits at the origin
+				p.Parent = lens
+			end
+		end
+		-- An invisible, unrotated Handle at the grip, so the turned grip mesh is just another part.
+		handle = Instance.new("Part")
+		handle.Name = "Handle"
+		handle.Size = Vector3.new(0.3, 0.3, 0.3)
+		handle.Transparency = 1
+		handle.CFrame = CFrame.new()
+		handle.Parent = lens
+		for _, p in lens:GetChildren() do
+			if p:IsA("BasePart") and p ~= handle then
+				local weld = Instance.new("WeldConstraint")
+				weld.Name = "Weld"
+				weld.Part0 = handle
+				weld.Part1 = p
+				weld.Parent = p
+			end
+		end
+		local barrel = lens:FindFirstChild("Barrel") :: BasePart
+		muzzle = barrel.Position - Vector3.new(0, 0, barrel.Size.Z / 2) -- Handle at the origin, unrotated
+		lens.Grip = CFrame.new(0, 0.1, 0)
+	else
+		lens.Grip = CFrame.new(0, -0.5, 0)
+		handle = ensure(lens, "Part", "Handle")
+		handle.Size = Vector3.new(0.45, 1.3, 0.6)
+		handle.Color = Color3.fromHex("6C4AB6") -- LunaraViolet grip
+		handle.Material = Enum.Material.Fabric
+		handle.CFrame = CFrame.new()
+		-- name, shape, size, offset from the Handle, colour, material, transparency
+		local rows = {
+			{ "Barrel", Enum.PartType.Cylinder, Vector3.new(2.4, 0.7, 0.7), CFrame.new(0, 0.85, -0.7) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
+			{ "RingBack", Enum.PartType.Cylinder, Vector3.new(0.2, 0.95, 0.95), CFrame.new(0, 0.85, 0.3) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
+			{ "RingFront", Enum.PartType.Cylinder, Vector3.new(0.25, 1.2, 1.2), CFrame.new(0, 0.85, -1.85) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, 0 },
+			{ "Glass", Enum.PartType.Cylinder, Vector3.new(0.1, 1, 1), CFrame.new(0, 0.85, -1.95) * CFrame.Angles(0, math.rad(90), 0), Color3.fromHex("E8F0FF"), Enum.Material.Glass, 0.4 },
+			{ "Core", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0.85, -1.4), Color3.fromHex("F2B53A"), Enum.Material.Neon, 0 },
+			{ "Sight", Enum.PartType.Block, Vector3.new(0.12, 0.2, 0.6), CFrame.new(0, 1.28, -0.4), BRASS, Enum.Material.Metal, 0 },
+		}
+		for _, row in rows do
+			local p = ensure(lens, "Part", row[1])
+			p.Shape = row[2]
+			p.Size = row[3]
+			p.CFrame = handle.CFrame * row[4]
+			p.Color = row[5]
+			p.Material = row[6]
+			p.Transparency = row[7]
+			local weld = ensure(p, "WeldConstraint", "Weld")
+			weld.Part0 = handle
+			weld.Part1 = p
+		end
+		muzzle = Vector3.new(0, 0.85, -2)
 	end
 	for _, p in lens:GetChildren() do
 		if p:IsA("BasePart") then
@@ -111,11 +191,10 @@ do
 			p.CanTouch = false
 			p.CanQuery = false
 			p.Massless = true
-			if p.Material == Enum.Material.Metal then
-				p.MaterialVariant = "DD_Lens"
-			end
 		end
 	end
+	ensure(handle, "Attachment", "Muzzle").Position = muzzle
+	print(string.format("[SetupPlace] Lens: %s gun, %d parts", if mesh then "mesh" else "parts", #lens:GetChildren()))
 end
 
 -- Skies (art-audio 3.3). Both wait in ReplicatedStorage.Skies; WorldClient moves one into Lighting.
@@ -142,13 +221,15 @@ nightSky.StarCount = 3000
 nightSky.CelestialBodiesShown = true
 
 -- Lighting, fixed values (art-audio 3.1)
--- Lighting.Technology cannot be set from a script or the Command Bar (tried 15 Nov 2026).
--- It is checked from the saved file instead: python -I src/tools/read_rbxl.py DuskAndDawn.rbxl
+-- Lighting.Technology cannot be set or read from the Command Bar (tried 15 Nov 2026); this Studio
+-- (24 Nov 2026) uses LightingStyle instead, which can: Realistic (M22) gives the sharp
+-- Future-style lighting the PBR textures need. ponytail: no phone fallback; VA1 tests one.
+Lighting.LightingStyle = Enum.LightingStyle.Realistic
 Lighting.GlobalShadows = true
 Lighting.ShadowSoftness = 0.2
 Lighting.Ambient = Color3.fromHex("2A2840")
-Lighting.EnvironmentDiffuseScale = 0.5
-Lighting.EnvironmentSpecularScale = 0.5
+Lighting.EnvironmentDiffuseScale = 1 -- M22, was 0.5
+Lighting.EnvironmentSpecularScale = 1
 Lighting.ExposureCompensation = 0
 ensureEffect("Atmosphere", "Atmosphere").Offset = 0.25
 ensureEffect("BloomEffect", "Bloom").Enabled = true
@@ -172,6 +253,16 @@ end
 ensure(SoundService, "Sound", "SfxSwitchDay").Volume = 0.7
 ensure(SoundService, "Sound", "SfxSwitchNight").Volume = 0.7
 ensure(SoundService, "Sound", "SfxDenied").Volume = 0.4
+-- M23: portal gun sounds made by src/tools/make_sfx.py, uploaded by the owner (build-checklists
+-- 4.5d). 0 = not uploaded yet: no Sound is made, and WorldClient plays nothing for it.
+local SFX = { SfxGunFire = 0, SfxPortalOpen = 0, SfxGunDenied = 0 }
+for name, id in SFX do
+	if id ~= 0 then
+		local sound = ensure(SoundService, "Sound", name)
+		sound.SoundId = "rbxassetid://" .. id
+		sound.Volume = 0.6
+	end
+end
 
 -- HUD (art-audio 9.1 and 9.2)
 local INK = Color3.fromHex("1E1B2E")
