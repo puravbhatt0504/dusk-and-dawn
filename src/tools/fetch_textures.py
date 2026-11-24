@@ -11,7 +11,8 @@ import zipfile
 SETS = {"Grass": "Grass004", "WoodPlanks": "Planks037A", "Wood": "Bark014", "Brick": "Bricks105",
         "Sandstone": "Rock063", "Cobblestone": "PavingStones150", "Fabric": "Fabric086",
         "Slate": "Rock058", "Basalt": "Rock035", "Granite": "Granite002A", "Glacier": "Ice002",
-        "Ice": "Ice003", "Marble": "Marble012", "Metal": "Metal049A"}
+        "Ice": "Ice003", "Marble": "Marble012", "Metal": "Metal049A",
+        "Limestone": "Tiles143", "LeafyGrass": "Grass001", "Pebble": "Gravel023"}
 MAPS = {"Color": "color", "NormalGL": "normal", "Roughness": "roughness", "Metalness": "metalness"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "textures")
 
@@ -37,7 +38,8 @@ def main():
         path = os.path.join(zips, asset + ".zip")
         if not os.path.exists(path):
             url = f"https://ambientcg.com/get?file={asset}_1K-JPG.zip"
-            urllib.request.urlretrieve(url, path)
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})  # the default agent gets 403
+            open(path, "wb").write(urllib.request.urlopen(req).read())
         z = zipfile.ZipFile(path)
         wrote = []
         for key, short in MAPS.items():

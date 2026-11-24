@@ -11,7 +11,7 @@ local function report(name, ok, detail)
 end
 
 local made = 0
-for _, material in { "Grass", "WoodPlanks", "Wood", "Brick", "Sandstone", "Cobblestone", "Fabric", "Slate", "Basalt", "Granite", "Glacier", "Ice", "Marble", "Metal" } do
+for _, material in { "Grass", "WoodPlanks", "Wood", "Brick", "Sandstone", "Cobblestone", "Fabric", "Slate", "Basalt", "Granite", "Glacier", "Ice", "Marble", "Metal", "Limestone", "LeafyGrass", "Pebble" } do
 	local name = "DD_" .. material
 	local variant = MaterialService:FindFirstChild(name)
 	if not (variant and variant:IsA("MaterialVariant")) then

@@ -97,16 +97,17 @@ Shared.C = {
 		},
 		Night = {
 			ClockTime = 0,
-			Lighting = { Brightness = 1.2, OutdoorAmbient = Color3.fromHex("3A3A8C") },
+			-- M25 moonlit night (owner: "the dark world also looks bad"; was 1.2, #3A3A8C, violet haze)
+			Lighting = { Brightness = 2, OutdoorAmbient = Color3.fromHex("6A74A0") },
 			Atmosphere = {
-				Density = 0.35,
-				Haze = 1.5,
+				Density = 0.30,
+				Haze = 1.0,
 				Glare = 0,
-				Color = Color3.fromHex("4B3FA8"),
-				Decay = Color3.fromHex("2A2466"),
+				Color = Color3.fromHex("6B78A8"),
+				Decay = Color3.fromHex("3A4670"),
 			},
-			Bloom = { Intensity = 1.0, Size = 32, Threshold = 0.9 },
-			ColorCorrection = { Saturation = 0.10, Contrast = 0.10, TintColor = Color3.fromHex("D8E4FF") },
+			Bloom = { Intensity = 0.7, Size = 24, Threshold = 1.1 },
+			ColorCorrection = { Saturation = -0.05, Contrast = 0.08, TintColor = Color3.fromHex("D0DCFF") },
 		},
 	},
 }

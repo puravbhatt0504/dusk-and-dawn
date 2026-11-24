@@ -22,6 +22,13 @@ local CYAN = Color3.fromHex("5CE1E6")
 local VIOLET = Color3.fromHex("6C4AB6")
 local STAR = Color3.fromHex("E8F0FF")
 local INDIGO = Color3.fromHex("2A2466")
+-- M25 (owner: "these sunflowers look really dumb"): natural tints over the M22 photo textures.
+local BARK = Color3.fromHex("6B4F38")
+local LEAF = Color3.fromHex("5E7D34")
+local LEAF_NIGHT = Color3.fromHex("3E5A4A")
+local STONE = Color3.fromHex("8A8580")
+local TURF = Color3.fromHex("7A9A48")
+local FIREFLY = Color3.fromHex("FFE9A8")
 
 local M = Enum.Material
 local V = Vector3.new
@@ -136,52 +143,28 @@ local function glow(part: BasePart, color: Color3, range: number)
 	light.Parent = part
 end
 
--- A sunflower: stem, two leaves and a head facing `facing` (open petals) or a closed bud.
-local function sunflower(m: Instance, base: CFrame, h: number, facing: Vector3, open: boolean)
-	local thick = math.max(0.6, h / 20)
-	deco(m, "Stem", V(h, thick, thick), base * CF(0, h / 2, 0) * UPRIGHT, TEAL)
-	deco(m, "Leaf", V(h / 6, 0.5, h / 12), base * CF(h / 12, h * 0.4, 0) * CFrame.Angles(0, 0, math.rad(25)), TEAL)
-	deco(m, "Leaf", V(h / 6, 0.5, h / 12), base * CF(-h / 12, h * 0.55, 0) * CFrame.Angles(0, 0, math.rad(-25)), TEAL)
-	local centre = (base * CF(0, h, 0)).Position
-	local head = CFrame.lookAt(centre, centre + facing) * CFrame.Angles(0, math.pi / 2, 0)
-	if not open then
-		deco(m, "Bud", V(h / 6, h / 6, h / 6), head, VIOLET, M.SmoothPlastic, Enum.PartType.Ball)
-		return
+-- A bush: three leafy balls of different sizes. `firefly` adds a small warm glow (Night).
+local function bush(m: Instance, base: CFrame, h: number, leaf: Color3, firefly: boolean)
+	for _, row in { { 0, 0.45, 0, 1 }, { 0.35, 0.3, 0.2, 0.75 }, { -0.3, 0.3, -0.25, 0.7 } } do
+		local s = h * row[4]
+		deco(m, "Leaves", V(s, s * 0.85, s), base * CF(row[1] * h, row[2] * h, row[3] * h), leaf, M.LeafyGrass, Enum.PartType.Ball)
 	end
-	local r = h / 7
-	deco(m, "Face", V(0.6, r * 1.6, r * 1.6), head, EMBER, M.Fabric, Enum.PartType.Cylinder)
-	for i = 0, 7 do
-		deco(m, "Petal", V(0.5, r * 1.1, r * 0.7), head * CFrame.Angles(i * math.pi / 4, 0, 0) * CF(0, r * 1.25, 0), GOLD, M.Fabric)
+	if firefly then
+		glow(deco(m, "Firefly", V(0.3, 0.3, 0.3), base * CF(h * 0.4, h * 1.1, 0), FIREFLY, M.Neon, Enum.PartType.Ball), FIREFLY, 8)
 	end
 end
 
--- A mushroom: pale stem, a wide cap, a glowing underside and spots. `light` adds a PointLight.
-local function mushroom(m: Instance, base: CFrame, h: number, capColor: Color3, light: boolean)
-	local w = h * 0.9
-	deco(m, "Stem", V(h, h / 4, h / 4), base * CF(0, h / 2, 0) * UPRIGHT, STAR)
-	local cap = deco(m, "Cap", V(h / 4, w, w), base * CF(0, h + h / 8, 0) * UPRIGHT, capColor, M.SmoothPlastic, Enum.PartType.Cylinder)
-	local gill = deco(m, "Gill", V(0.5, w * 0.8, w * 0.8), base * CF(0, h - 0.2, 0) * UPRIGHT, CYAN, M.Neon, Enum.PartType.Cylinder)
-	for i = 1, 3 do
-		local a = i * 2.1
-		deco(m, "Spot", V(w / 6, w / 6, w / 6), base * CF(math.cos(a) * w / 4, h + h / 4, math.sin(a) * w / 4), CYAN, M.Neon, Enum.PartType.Ball)
+-- A tree: a bark trunk, two branches and a canopy of five leafy balls.
+local function tree(m: Instance, base: CFrame, h: number, canopy: Color3)
+	local w = math.max(1.2, h / 12)
+	deco(m, "Trunk", V(h * 0.8, w, w), base * CF(0, h * 0.4, 0) * UPRIGHT, BARK, M.Wood, Enum.PartType.Cylinder)
+	deco(m, "Trunk", V(h * 0.3, w * 0.7, w * 0.7), base * CF(0, h * 0.85, 0) * UPRIGHT, BARK, M.Wood, Enum.PartType.Cylinder)
+	for _, a in { 0.6, 2.8 } do
+		deco(m, "Branch", V(h * 0.3, w * 0.45, w * 0.45), base * CF(0, h * 0.6, 0) * CFrame.Angles(0, a, math.rad(40)) * CF(h * 0.13, 0, 0), BARK, M.Wood, Enum.PartType.Cylinder)
 	end
-	if light then
-		glow(gill, CYAN, 14)
-	end
-	return cap
-end
-
--- A tree: a trunk and a three-ball canopy. `fruit` adds glowing balls (Night).
-local function tree(m: Instance, base: CFrame, h: number, canopy: Color3, fruit: boolean)
-	deco(m, "Trunk", V(1.5, h, 1.5), base * CF(0, h / 2, 0), EMBER, M.Wood)
-	local s = h * 0.45
-	for _, off in { V(0, h, 0), V(s * 0.35, h - s * 0.25, s * 0.2), V(-s * 0.3, h - s * 0.2, -s * 0.25) } do
-		deco(m, "Leaves", V(s, s, s), base * CF(off), canopy, M.LeafyGrass, Enum.PartType.Ball)
-	end
-	if fruit then
-		for _, off in { V(s * 0.5, h - s * 0.1, 0), V(-s * 0.2, h + s * 0.3, s * 0.4) } do
-			deco(m, "Fruit", V(1, 1, 1), base * CF(off), CYAN, M.Neon, Enum.PartType.Ball)
-		end
+	local s = h * 0.42
+	for _, off in { V(0, 1, 0), V(0.3, 0.85, 0.2), V(-0.3, 0.88, -0.2), V(0.1, 0.8, -0.32), V(-0.15, 0.95, 0.3) } do
+		deco(m, "Leaves", V(s, s * 0.8, s), base * CF(off.X * h, off.Y * h, off.Z * h), canopy, M.LeafyGrass, Enum.PartType.Ball)
 	end
 end
 
@@ -213,16 +196,8 @@ local function rockUnder(m: Instance, top: Vector3, sx: number, sz: number)
 	for i = 1, 3 do
 		local h = 3 + i * 2
 		local size = V(math.max(2, sx * (1 - i * 0.22)), h, math.max(2, sz * (1 - i * 0.22)))
-		deco(m, "Rock", size, CF(top.X, y - h / 2, top.Z), INDIGO, M.Slate)
+		deco(m, "Rock", size, CF(top.X, y - h / 2, top.Z), STONE, M.Slate)
 		y -= h
-	end
-end
-
--- A cloud (Both): four cream balls.
-local function cloud(m: Instance, pos: Vector3, s: number)
-	for _, off in { V(0, 0, 0), V(s * 0.6, -s * 0.15, 0), V(-s * 0.6, -s * 0.2, s * 0.1), V(s * 0.1, s * 0.25, s * 0.2) } do
-		local p = deco(m, "Cloud", V(s, s, s), CF(pos + off), CREAM, M.SmoothPlastic, Enum.PartType.Ball)
-		p.CastShadow = false
 	end
 end
 
@@ -299,7 +274,7 @@ local function edgeSpots(floor: BasePart, step: number, inset: number): { { any 
 	return spots
 end
 
--- Day flower or Night mushroom on every free edge spot of these floors.
+-- A bush (Day and Night) on every free edge spot of these floors.
 local function dressEdges(folder: Folder, models, names: { string }, step: number, rng: Random)
 	local n = 0
 	for _, name in names do
@@ -308,22 +283,24 @@ local function dressEdges(folder: Folder, models, names: { string }, step: numbe
 			for _, spot in edgeSpots(floor, step, 1.5) do
 				if clear(folder, floor, spot[1], V(3, 8, 3)) then
 					n += 1
-					sunflower(models.Day, spot[1], rng:NextNumber(6, 9), spot[2], true)
-					mushroom(models.Night, spot[1], rng:NextNumber(3, 6), if n % 2 == 0 then VIOLET else CYAN, n % 3 == 0)
+					local h = rng:NextNumber(3, 5)
+					bush(models.Day, spot[1], h, LEAF, false)
+					bush(models.Night, spot[1], h, LEAF_NIGHT, n % 3 == 0)
 				end
 			end
 		end
 	end
 end
 
--- Background islets: rock (Both) with a tree in Day and a glowing mushroom at Night.
+-- Background islets: rock (Both) with a tree in each world.
 local function islets(models, spots: { Vector3 }, rng: Random)
 	for _, top in spots do
 		local w = rng:NextNumber(10, 16)
 		rockUnder(models.Both, top, w, w)
-		deco(models.Both, "Turf", V(w, 1, w), CF(top - V(0, 0.5, 0)), TEAL, M.Grass)
-		tree(models.Day, CF(top), rng:NextNumber(9, 14), TEAL, false)
-		mushroom(models.Night, CF(top), rng:NextNumber(6, 9), VIOLET, false)
+		deco(models.Both, "Turf", V(w, 1, w), CF(top - V(0, 0.5, 0)), TURF, M.Grass)
+		local h = rng:NextNumber(9, 14)
+		tree(models.Day, CF(top), h, LEAF)
+		tree(models.Night, CF(top), h, LEAF_NIGHT)
 	end
 end
 
@@ -354,20 +331,20 @@ local function level1()
 			local bottom = floor.Position.Y - half.Y
 			for _, c in { V(1, 0, 1), V(-1, 0, 1), V(1, 0, -1), V(-1, 0, -1) } do
 				local h = bottom + 11
-				deco(d.Both, "Piling", V(1.5, h, 1.5), CF(floor.Position.X + c.X * (half.X - 1), bottom - h / 2, floor.Position.Z + c.Z * (half.Z - 1)), EMBER, M.Wood)
+				deco(d.Both, "Piling", V(1.5, h, 1.5), CF(floor.Position.X + c.X * (half.X - 1), bottom - h / 2, floor.Position.Z + c.Z * (half.Z - 1)), BARK, M.Wood)
 			end
 		end
 	end
 	dressEdges(f, d, { "DockMain", "SunIsland", "Plaza", "DawnIsle" }, 7, rng)
-	-- The landmark sunflower (level doc 10): replaces the greybox block, on its own islet.
+	-- The landmark tree (level doc 10; a sunflower until M25): replaces the greybox block, on its own islet.
 	local big = f:FindFirstChild("BigSunflower") :: BasePart
 	if big then
 		big.Transparency = 1
 		local foot = big.Position - V(0, big.Size.Y / 2, 0)
 		rockUnder(d.Both, foot, 12, 12)
-		deco(d.Both, "Turf", V(12, 1, 12), CF(foot - V(0, 0.5, 0)), TEAL, M.Grass)
-		sunflower(d.Day, CF(foot), 30, V(0, 0, -1), true)
-		sunflower(d.Night, CF(foot), 30, V(0, 0, -1), false)
+		deco(d.Both, "Turf", V(12, 1, 12), CF(foot - V(0, 0.5, 0)), TURF, M.Grass)
+		tree(d.Day, CF(foot), 30, LEAF)
+		tree(d.Night, CF(foot), 30, LEAF_NIGHT)
 	end
 	-- A windmill on its own islet north of DawnIsle (Day).
 	local mill = O + V(176, 6, -34)
@@ -377,19 +354,13 @@ local function level1()
 	for i = 0, 3 do
 		deco(d.Day, "Blade", V(0.5, 8, 2), CF(mill + V(0, 13, 3)) * CFrame.Angles(0, 0, i * math.pi / 2 + 0.3) * CF(0, 4.5, 0), CREAM, M.Fabric)
 	end
-	-- Background islets, kites (Day), a star river and lanterns (Night), clouds (Both).
+	-- Background islets, kites (Day) and lanterns (Night).
 	islets(d, { O + V(30, 2, -40), O + V(70, 6, 46), O + V(120, 4, -44), O + V(150, 8, 40), O + V(215, 4, -40) }, rng)
 	for i, pos in { V(40, 34, -20), V(95, 40, 18), V(150, 36, -22), V(200, 42, 16) } do
 		kite(d.Day, O + pos, if i % 2 == 0 then TEAL else GOLD)
 	end
-	for _, z in { -22, 20, 36 } do
-		deco(d.Night, "StarRiver", V(230, 0.5, 2), CF(O + V(105, -9.6, z)), STAR, M.Neon)
-	end
 	for _, pos in { V(0, 2, -7.5), V(0, 2, 7.5), V(116, 11, -11), V(160, 11, -11) } do
 		lanternPost(d.Night, CF(O + pos), true)
-	end
-	for _, pos in { V(20, 60, -80), V(110, 70, 90), V(190, 55, -90), V(60, 50, 110) } do
-		cloud(d.Both, O + pos, 14)
 	end
 	table.insert(built, f)
 end
@@ -410,16 +381,16 @@ local function level2()
 			rockUnder(d.Both, floor.Position - V(0, floor.Size.Y / 2, 0), floor.Size.X, floor.Size.Z + 4)
 		end
 	end
-	-- Trees outside the hedges, taller than them: teal in Day, violet with glowing fruit at Night.
+	-- Trees outside the hedges, taller than them.
 	local x = 0
 	while x <= 340 do
 		for _, z in { -38, 28 } do -- beyond the Nook (z -29) and the Dais (z 19)
 			local base = CF(O + V(x + rng:NextNumber(-3, 3), 0, z + rng:NextNumber(-2, 2)))
 			rockUnder(d.Both, base.Position, 7, 7)
-			deco(d.Both, "Turf", V(7, 1, 7), base * CF(0, -0.5, 0), TEAL, M.Grass)
+			deco(d.Both, "Turf", V(7, 1, 7), base * CF(0, -0.5, 0), TURF, M.Grass)
 			local h = rng:NextNumber(22, 28)
-			tree(d.Day, base, h, TEAL, false)
-			tree(d.Night, base, h, VIOLET, true)
+			tree(d.Day, base, h, LEAF)
+			tree(d.Night, base, h, LEAF_NIGHT)
 		end
 		x += 30
 	end
@@ -434,9 +405,6 @@ local function level2()
 				lanternPost(d.Night, CF(top + V(dx, 0, 0)), n % 2 == 0)
 			end
 		end
-	end
-	for _, pos in { V(60, 50, -90), V(200, 60, 90), V(300, 45, -80), V(120, 55, 100) } do
-		cloud(d.Both, O + pos, 16)
 	end
 	table.insert(built, f)
 end
@@ -529,25 +497,17 @@ local function level4()
 	for i, pos in { V(80, 30, -16), V(170, 36, 16), V(260, 40, -16) } do
 		kite(d.Day, O + pos, if i % 2 == 0 then TEAL else GOLD)
 	end
-	for _, z in { -30, 30 } do
-		deco(d.Night, "StarRiver", V(500, 0.5, 2), CF(O + V(190, -9.6, z)), STAR, M.Neon)
-	end
 	table.insert(built, f)
 end
 
--- Levels 5 and 6 (M18): only clouds under the floors, so the lens panels stay the thing to
--- look at. ponytail: no lights or props yet; add them after the owner has played the levels.
-local function portalLevel(name: string, O: Vector3, length: number)
+-- Levels 5 and 6 (M18): no decor yet, so the lens panels stay the thing to look at (their
+-- part clouds went in M25; the M22 ocean is below). M24 rebuilds them as open islands.
+local function portalLevel(name: string)
 	local f = levels:FindFirstChild(name)
 	if not f then
 		return
 	end
-	local d = freshModels(f)
-	for x = 0, length, 60 do
-		for _, z in { -40, 40 } do
-			cloud(d.Both, O + V(x + (z / 4), -18, z), 20)
-		end
-	end
+	freshModels(f)
 	table.insert(built, f)
 end
 
@@ -559,7 +519,7 @@ local function tower()
 	local O = V(3600, 0, 0)
 	local d = freshModels(f)
 	lightsLeft = MAX_LIGHTS - 1 -- the lantern's own light
-	-- Brass pillars under every floor, down into the clouds (Both).
+	-- Brass pillars under every floor (Both).
 	for _, inst in f:GetChildren() do
 		if inst:IsA("Part") and inst.Material == M.Marble and inst.Size.X >= 16 and inst.Size.Z >= 8 then
 			local bottom = inst.Position.Y - inst.Size.Y / 2
@@ -573,12 +533,6 @@ local function tower()
 		gear(d.Day, centre, row[3], EMBER)
 		gear(d.Night, centre, row[3], VIOLET)
 	end
-	-- A cloud sea below the tower (Both).
-	for x = 0, 900, 60 do
-		for _, z in { -50, 0, 50 } do
-			cloud(d.Both, O + V(x + (z / 5), -18, z), 22)
-		end
-	end
 	table.insert(built, f)
 end
 
@@ -589,12 +543,23 @@ for _, f in levels:GetChildren() do
 		materialCount[f] = applyMaterials(f)
 	end
 end
+-- M25: an ocean of Terrain water under every level (owner: "when we fall down the down view is
+-- also bad"). Its top (y -70) is below every KillY (-40 to -52), so a fall respawns you before
+-- you reach it; the hazard sheets at y -10.5 are invisible now. Filling again changes nothing.
+local terrain = workspace.Terrain
+terrain:FillBlock(CF(2200, -82, 0), V(6000, 24, 2400), Enum.Material.Water)
+terrain.WaterColor = Color3.fromHex("1E5A6E")
+terrain.WaterTransparency = 0.3
+terrain.WaterReflectance = 0.6
+terrain.WaterWaveSize = 0.3
+terrain.WaterWaveSpeed = 8
+
 level1()
 level2()
 level3()
 level4()
-portalLevel("Level5", V(2400, 0, 0), 300)
-portalLevel("Level6", V(3000, 0, 0), 260)
+portalLevel("Level5")
+portalLevel("Level6")
 tower()
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Build decor")

@@ -60,21 +60,24 @@ local MaterialService = game:GetService("MaterialService")
 local M = Enum.Material
 local TEXTURES = {
 	-- name, base material, StudsPerTile, ColorMap, NormalMap, RoughnessMap, MetalnessMap, override
-	{ "DD_Cube", M.Metal, 3, 0, 0, 0, 0, false },
-	{ "DD_Grass", M.Grass, 12, 0, 0, 0, 0, true },
-	{ "DD_WoodPlanks", M.WoodPlanks, 8, 0, 0, 0, 0, true },
-	{ "DD_Wood", M.Wood, 6, 0, 0, 0, 0, true },
-	{ "DD_Brick", M.Brick, 8, 0, 0, 0, 0, true },
-	{ "DD_Sandstone", M.Sandstone, 10, 0, 0, 0, 0, true },
-	{ "DD_Cobblestone", M.Cobblestone, 8, 0, 0, 0, 0, true },
-	{ "DD_Fabric", M.Fabric, 4, 0, 0, 0, 0, true },
-	{ "DD_Slate", M.Slate, 10, 0, 0, 0, 0, true },
-	{ "DD_Basalt", M.Basalt, 10, 0, 0, 0, 0, true },
-	{ "DD_Granite", M.Granite, 8, 0, 0, 0, 0, true },
-	{ "DD_Glacier", M.Glacier, 12, 0, 0, 0, 0, true },
-	{ "DD_Ice", M.Ice, 12, 0, 0, 0, 0, true },
-	{ "DD_Marble", M.Marble, 10, 0, 0, 0, 0, true },
-	{ "DD_Metal", M.Metal, 4, 0, 0, 0, 0, true },
+	{ "DD_Cube", M.Metal, 3, 108261377718406, 99465641330956, 110451873692208, 97431297621346, false },
+	{ "DD_Grass", M.Grass, 12, 112831663027115, 130773945619971, 111179528262902, 0, true },
+	{ "DD_WoodPlanks", M.WoodPlanks, 8, 110203851817056, 115972405824671, 107992502258110, 101126505467575, true },
+	{ "DD_Wood", M.Wood, 6, 77792097707589, 89206972340737, 89692417415022, 0, true },
+	{ "DD_Brick", M.Brick, 8, 95034689498393, 136971027644783, 114089794166761, 0, true },
+	{ "DD_Sandstone", M.Sandstone, 10, 108685480900760, 93537674089791, 113133629668624, 0, true },
+	{ "DD_Cobblestone", M.Cobblestone, 8, 118760419692715, 140519133889881, 115740682594136, 0, true },
+	{ "DD_Fabric", M.Fabric, 4, 109442167302851, 78413360100032, 91440494367032, 0, true },
+	{ "DD_Slate", M.Slate, 10, 78908558036254, 79089070657162, 79577562758263, 0, true },
+	{ "DD_Basalt", M.Basalt, 10, 90527596798747, 104159953873379, 95459014658277, 0, true },
+	{ "DD_Granite", M.Granite, 8, 76507688972673, 108142248800706, 97020898630447, 0, true },
+	{ "DD_Glacier", M.Glacier, 12, 104862940673452, 134324415027534, 81561778664739, 0, true },
+	{ "DD_Ice", M.Ice, 12, 82932142081379, 128138765066947, 110587744675371, 0, true },
+	{ "DD_Marble", M.Marble, 10, 89055864446209, 73153788506111, 116658279413003, 0, true },
+	{ "DD_Metal", M.Metal, 4, 130038852238464, 113607149963483, 73626892117150, 91662374121937, true },
+	{ "DD_Limestone", M.Limestone, 8, 79970825272151, 75610106274398, 101021567297818, 0, true },
+	{ "DD_LeafyGrass", M.LeafyGrass, 10, 126802082564141, 131793746966667, 109256803277995, 0, true },
+	{ "DD_Pebble", M.Pebble, 8, 130281032793564, 137664602888145, 111438300561379, 0, true },
 }
 for _, row in TEXTURES do
 	local name, base, tile, color, normal, rough, metal, override = table.unpack(row)
@@ -236,6 +239,10 @@ ensureEffect("BloomEffect", "Bloom").Enabled = true
 local colorCorrection = ensureEffect("ColorCorrectionEffect", "ColorCorrection")
 colorCorrection.Enabled = true
 colorCorrection.Brightness = 0
+-- M25: real clouds in the sky instead of the cream part balls BuildDecor made before.
+local clouds = ensure(workspace.Terrain, "Clouds", "Clouds")
+clouds.Cover = 0.55
+clouds.Density = 0.6
 
 -- Sounds (PLAN.md 2.12, M14). Day: a calm APM tune; Night: a different, creepier track (owner,
 -- 19 Nov 2026). Both free Roblox-licensed music; each loops on its own (art-audio 8.4).

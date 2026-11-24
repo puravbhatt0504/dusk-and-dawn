@@ -758,10 +758,10 @@ Write the date and the answer for each item. A blank answer fails this box. If a
 
 Night was changed to a different, creepier track on 19 Nov 2026 at the owner's request (PLAN.md 2.12, M14 status); the two now loop each on its own (art-audio 8.4). The owner listens and keeps it or takes the backup.
 
-### 4.5c Textures (PLAN.md M20 and M22; the owner does this, the test agent never uploads)
+### 4.5c Textures (PLAN.md M20 and M22; the owner does this, or the agent when the owner asks, as on 24 Nov)
 
-- [ ] The images are already in `assets/textures/`: 4 procedural `cube_*.png` (`python -I src/tools/make_textures.py`, M20) and 44 CC0 photo `*.jpg` maps for 14 materials (`python -I src/tools/fetch_textures.py <a scratch folder outside the repo>`, M22). The `lens_*.png` files are no longer used.
-- [ ] In Studio: Window, Asset Manager, Bulk Import, pick the 4 `cube_*.png` and the 44 `*.jpg` files. Each becomes an Image.
+- [ ] The images are already in `assets/textures/`: 4 procedural `cube_*.png` (`python -I src/tools/make_textures.py`, M20) and 53 CC0 photo `*.jpg` maps for 17 materials (`python -I src/tools/fetch_textures.py <a scratch folder outside the repo>`, M22). The `lens_*.png` files are no longer used.
+- [ ] In Studio: Window, Asset Manager, Bulk Import, pick the 4 `cube_*.png` and the 53 `*.jpg` files. Each becomes an Image.
 - [ ] In the Asset Manager, right-click each image, Copy ID, and put the number into its row of the `TEXTURES` table in `src/tools/SetupPlace.luau`: the columns are ColorMap (`<material>_color`), NormalMap (`_normal`), RoughnessMap (`_roughness`) and MetalnessMap (`_metalness`, only `woodplanks` and `metal` have one; leave 0 for the rest). `DD_Cube` takes the four `cube_` files. Or send the ids to the test agent, who fills them in.
 - [ ] Run `SetupPlace` again (Command Bar, edit mode), then `M20Check` and `M22Check` in Play: the texture lines say PASS instead of SKIP.
 

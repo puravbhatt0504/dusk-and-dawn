@@ -47,13 +47,14 @@ local function levelFolder(name, index, title, killY)
 end
 
 -- One row of a parts list. `spec` may hold: tags = { ... }, attrs = { name = value },
--- solid = false (CanCollide off), see = 0..1 (Transparency), neon = true.
+-- solid = false (CanCollide off), see = 0..1 (Transparency), neon = true, mat = Enum.Material
+-- (M21: each place's own materials, PLAN.md 2.15; mat wins over neon).
 local function part(folder, origin, name, size, position, color, spec)
 	spec = spec or {}
 	local inst = Instance.new("Part")
 	inst.Name = name
 	inst.Anchored = true
-	inst.Material = if spec.neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	inst.Material = spec.mat or if spec.neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	inst.Color = color
 	inst.Size = size
 	inst.Position = origin + position
@@ -144,7 +145,7 @@ part(L1, O, "BrokenStub_E", V(4, 1, 6), V(44, 10.5, 0), CYAN, nightDecor)
 part(L1, O, "SunIsland", V(20, 2, 16), V(56, 10, 0), CREAM)
 pad(L1, O, 2, V(50, 11.5, 0))
 -- The sea: the level's only hazard. Walk-through, but it still feels a touch.
-part(L1, O, "Sunwater", V(250, 1, 80), V(105, -10.5, 0), TEAL, { tags = { "Hazard" }, solid = false, see = 0.2 })
+part(L1, O, "Sunwater", V(250, 1, 80), V(105, -10.5, 0), TEAL, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
 
 -- Beat 3: petal hop
 for index, x in { 72, 82, 92 } do
@@ -220,7 +221,7 @@ part(L2, O2, "Hedge_I1N", V(50, 18, 2), V(197, 9, -7), TEAL)
 part(L2, O2, "Hedge_I1S", V(50, 18, 2), V(197, 9, 7), TEAL)
 part(L2, O2, "Hedge_N2N", V(106, 18, 2), V(297, 9, -7), TEAL)
 part(L2, O2, "Hedge_N2S", V(106, 18, 2), V(297, 9, 7), TEAL)
-part(L2, O2, "CloudSea", V(400, 1, 140), V(160, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+part(L2, O2, "CloudSea", V(400, 1, 140), V(160, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
 
 -- Checkpoints. CP3 starts in Night: you arrive on the island over the Night bridge.
 pad(L2, O2, 0, V(0, 0.5, 0))
@@ -426,7 +427,7 @@ local zone4 = part(L4, O4, "L4_Zone", V(364, 72, 100), V(212, 24, 0), CYAN, {
 })
 zone4.CanTouch = false
 zone4.CanQuery = false
-part(L4, O4, "L4_CloudSea", V(520, 1, 160), V(190, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+part(L4, O4, "L4_CloudSea", V(520, 1, 160), V(190, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
 
 -- Docks, checkpoints, the Perch side trip
 part(L4, O4, "L4_Dock2", V(24, 2, 24), V(142, 7, 0), CREAM)
@@ -536,7 +537,16 @@ local function plate(folder, origin, name, x, z, world, signal)
 end
 
 local function cube(folder, origin, name, position, world)
-	part(folder, origin, name, V(3, 3, 3), position, if world == "Day" then GOLD else CYAN, { tags = { "Cube", world .. "Only" } })
+	-- M20: metal with the uploaded DD_Cube textures (plain Metal until SetupPlace makes the
+	-- MaterialVariant) and a glow in its world's colour (hidden with the cube, PLAN.md 2.1).
+	local colour = if world == "Day" then GOLD else CYAN
+	local inst = part(folder, origin, name, V(3, 3, 3), position, colour, { tags = { "Cube", world .. "Only" }, mat = Enum.Material.Metal })
+	inst.MaterialVariant = "DD_Cube"
+	local light = Instance.new("PointLight")
+	light.Color = colour
+	light.Range = 8
+	light.Brightness = 1
+	light.Parent = inst
 end
 
 local function exitPortal(folder, origin, x)
@@ -576,7 +586,7 @@ part(LW, OW, "Bridge_N", V(26, 2, 12), V(213, -1, 0), STAR, night)
 part(LW, OW, "Floor_C2", V(74, 2, 12), V(263, -1, 0), CREAM)
 part(LW, OW, "Wall_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
 part(LW, OW, "Wall_E", V(2, 18, 12), V(301, 9, 0), TEAL)
-part(LW, OW, "CloudSea", V(400, 1, 140), V(150, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+part(LW, OW, "CloudSea", V(400, 1, 140), V(150, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
 for _, run in { { -6, 50, { 16, 44 }, { 26 } }, { 74, 130, { 82, 102, 120 }, {} }, { 154, 180, { 162 }, {} }, { 180, 300, { 186, 244, 274 }, { 194, 274 } } } do
 	wallLine(LW, OW, "WallN", run[1], run[2], -7, run[3])
 	wallLine(LW, OW, "WallS", run[1], run[2], 7, run[4])
@@ -606,7 +616,7 @@ part(LM, OM, "Floor_B", V(86, 2, 12), V(107, -1, 0), CREAM)
 part(LM, OM, "Floor_C", V(86, 2, 12), V(217, -1, 0), CREAM)
 part(LM, OM, "Wall_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
 part(LM, OM, "Wall_E", V(2, 18, 12), V(261, 9, 0), TEAL)
-part(LM, OM, "CloudSea", V(360, 1, 140), V(127, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 0.2 })
+part(LM, OM, "CloudSea", V(360, 1, 140), V(127, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
 for _, run in { { -6, 40, { 32 }, {} }, { 64, 150, { 72, 144 }, {} }, { 174, 260, { 182, 198, 222, 236 }, { 236 } } } do
 	wallLine(LM, OM, "WallN", run[1], run[2], -7, run[3])
 	wallLine(LM, OM, "WallS", run[1], run[2], 7, run[4])
