@@ -985,11 +985,11 @@ local function tickHazards()
 end
 
 -- Makes this pad or pedestal the player's checkpoint, if its Order is higher than theirs.
--- Checkpoints never go back (PLAN.md 2.6).
+-- Checkpoints never go back (PLAN.md 2.6), except island site pads (`AnyOrder`, 2.16, 3.3).
 local function setCheckpoint(player: Player, checkpoint: BasePart)
 	local order = checkpoint:GetAttribute("Order")
 	local reached = checkpointOf[player] and checkpointOf[player]:GetAttribute("Order") or 0
-	if order <= reached then
+	if checkpoint == checkpointOf[player] or (order <= reached and not checkpoint:GetAttribute("AnyOrder")) then
 		return
 	end
 	checkpointOf[player] = checkpoint

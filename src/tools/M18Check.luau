@@ -57,7 +57,7 @@ if not (five and six and seven) then
 end
 
 -- 3. Each new level has what its parts list says (level documents section 4).
-for _, row in { { five, 5, 2, 1, 1, 1, 11 }, { six, 4, 3, 1, 1, 1, 7 } } do
+for _, row in { { five, 4, 3, 1, 1, 1, 10 }, { six, 4, 4, 1, 1, 1, 10 } } do -- M24 islands
 	local folder, pads, signals = row[1], row[2], {}
 	for _, inst in CollectionService:GetTagged("Plate") do
 		if inst:IsDescendantOf(folder) then

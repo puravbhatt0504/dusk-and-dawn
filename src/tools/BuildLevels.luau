@@ -477,68 +477,61 @@ for _, row in {
 end
 
 ----------------------------------------------------------------------------------------
--- Levels 5 and 6: Lens Workshop and Mirror Works (M18, the Portal Lens, PLAN.md 2.14)
+-- Levels 5 and 6: open islands (M24, PLAN.md 2.16; the Portal Lens, 2.14)
 ----------------------------------------------------------------------------------------
+-- Owner, 24 Nov 2026: "make the world in portal level wayy open its closed like with all these
+-- big walls". Each level is an island of Terrain (grass on rock cliffs rising out of the M25
+-- ocean) in the box x -40..440, z -280..280 around its origin: a hub (CP0) on the south-west,
+-- a moat crossed by portal, then three sites A, B, C in any order, each with a landmark tower.
+-- Each site's seal Signal raises its Beacon and sinks its SealGate on the exit bridge (east).
+-- Lens panels stand on free monoliths; there are no corridor walls. Terrain is shared by both
+-- worlds; world-only pieces are Parts. Positions below are relative to the level origin.
+-- ponytail: 2.15's two places per island (a Day and a Night route) are not built yet; the
+-- ground is the same in both worlds and the sites carry the world puzzles.
 
 local BRASS = EMBER -- lens panels, the only brass in these levels (level-5-lens-workshop.md 10)
+local STONE = Color3.fromHex("8A8580")
+local BARK = Color3.fromHex("6B4F38")
+local terrain = workspace.Terrain
+local CF = CFrame.new
 
--- An 18-tall, 2-thick wall along z from x0 to x1, leaving out the 8-wide pieces centred on
--- `holes` (lens panels, receivers and the shard wall fill those).
-local function wallLine(folder, origin, name, x0, x1, z, holes)
-	table.sort(holes)
-	local x = x0
-	for _, centre in holes do
-		if centre - 4 > x then
-			part(folder, origin, name, V(centre - 4 - x, 18, 2), V((x + centre - 4) / 2, 9, z), TEAL)
-		end
-		x = centre + 4
-	end
-	if x1 > x then
-		part(folder, origin, name, V(x1 - x, 18, 2), V((x + x1) / 2, 9, z), TEAL)
-	end
+-- Island ground: rock from y -72 up to `top`, the top 4 studs grass. Corners on a 4-stud grid.
+local function ground(origin, x1, z1, x2, z2, top)
+	top = top or 0
+	local mid = origin + V((x1 + x2) / 2, 0, (z1 + z2) / 2)
+	terrain:FillBlock(CF(mid + V(0, (top - 72) / 2, 0)), V(x2 - x1, top + 72, z2 - z1), Enum.Material.Rock)
+	terrain:FillBlock(CF(mid + V(0, top - 2, 0)), V(x2 - x1, 4, z2 - z1), Enum.Material.Grass)
 end
 
--- A lens panel (PortalWall, y 0..8) in a wall line, with a plain header above it (y 8..18):
--- the wall stays flat and 18 tall, and every portal on it is centred at y 3.5 to 4.5.
-local function lensPanel(folder, origin, name, x, z, spec)
-	local inst = part(folder, origin, name, V(8, 8, 2), V(x, 4, z), BRASS, spec)
-	CollectionService:AddTag(inst, "PortalWall")
-	part(folder, origin, "Header_" .. name, V(8, 10, 2), V(x, 13, z), TEAL)
+-- Rotate a part built by `part` so its front (-Z) looks along `facing`.
+local function face(inst, facing)
+	inst.CFrame = CFrame.lookAt(inst.Position, inst.Position + facing)
 	return inst
 end
 
--- A Day receiver in the north wall line, a header above it and a wall behind it (in Night
--- the receiver is gone and that wall closes the hole).
-local function receiver(folder, origin, name, x, signal)
-	part(folder, origin, name, V(8, 8, 2), V(x, 4, -7), GOLD, { tags = { "LaserReceiver", "DayOnly" }, attrs = { Signal = signal } })
-	part(folder, origin, "Header_" .. name, V(8, 10, 2), V(x, 13, -7), TEAL)
-	part(folder, origin, "Wall_RecvBack", V(8, 8, 2), V(x, 4, -9), TEAL)
+-- A free lens monolith: a stone slab 12 wide, 16 tall, 3 deep behind an 8 x 8 brass panel
+-- (PortalWall) whose face looks along `facing` (an axis). `y` lifts the panel (shard ledge).
+local function monolith(folder, origin, name, base, facing, spec, y)
+	y = y or 0
+	local tags = spec and spec.tags or {}
+	local look = CFrame.lookAt(origin + base, origin + base + facing)
+	local slab = part(folder, origin, "Mono_" .. name, V(12, 16 + y, 3), V(), STONE, { tags = tags, mat = Enum.Material.Slate })
+	slab.CFrame = look * CF(0, (16 + y) / 2, 1.5)
+	local panel = part(folder, origin, "Panel_" .. name, V(8, 8, 2), V(), BRASS, { tags = tags, mat = Enum.Material.Metal })
+	panel.CFrame = look * CF(0, 4 + y, -1)
+	CollectionService:AddTag(panel, "PortalWall")
+	return panel
 end
 
--- A Night emitter in the south wall line, shooting north (LookVector -Z), flush with the wall.
-local function emitter(folder, origin, name, x)
-	local inst = part(folder, origin, name, V(2, 2, 2), V(x, 3.5, 6.9), VIOLET, { tags = { "LaserEmitter", "NightOnly" }, neon = true })
-	inst.CFrame = CFrame.lookAt(inst.Position, inst.Position - Vector3.zAxis)
-end
-
--- A gate across the corridor that sinks 20 while its Signal is on.
-local function gate(folder, origin, name, x, signal, moveTime, latch)
-	part(folder, origin, name, V(2, 18, 12), V(x, 9, 0), CREAM, {
-		tags = { "Mover" },
-		attrs = { Signal = signal, MoveOffset = V(0, -20, 0), MoveTime = moveTime, Latch = latch },
-	})
-end
-
-local function plate(folder, origin, name, x, z, world, signal)
-	part(folder, origin, name, V(6, 1, 6), V(x, 0, z), if world == "Day" then GOLD else CYAN, {
+local function plate(folder, origin, name, position, world, signal)
+	return part(folder, origin, name, V(6, 1, 6), position, if world == "Day" then GOLD else CYAN, {
 		tags = { "Plate", world .. "Only" },
 		attrs = { Signal = signal },
 	})
 end
 
 local function cube(folder, origin, name, position, world)
-	-- M20: metal with the uploaded DD_Cube textures (plain Metal until SetupPlace makes the
-	-- MaterialVariant) and a glow in its world's colour (hidden with the cube, PLAN.md 2.1).
+	-- M20: metal with the uploaded DD_Cube textures and a glow in its world's colour.
 	local colour = if world == "Day" then GOLD else CYAN
 	local inst = part(folder, origin, name, V(3, 3, 3), position, colour, { tags = { "Cube", world .. "Only" }, mat = Enum.Material.Metal })
 	inst.MaterialVariant = "DD_Cube"
@@ -549,97 +542,117 @@ local function cube(folder, origin, name, position, world)
 	light.Parent = inst
 end
 
-local function exitPortal(folder, origin, x)
-	part(folder, origin, "ExitPortal", V(2, 8, 8), V(x, 4, 0), GOLD, {
-		tags = { "Exit" },
-		attrs = { NeedsLantern = false },
-		solid = false,
-		see = 0.3,
-		neon = true,
-	})
+-- A Night lamp on a stone plinth, shooting along `facing` 3.5 above the ground.
+local function emitter(folder, origin, name, base, facing)
+	part(folder, origin, "Plinth_" .. name, V(3, 2.5, 3), base + V(0, 1.25, 0), STONE, { mat = Enum.Material.Slate })
+	face(part(folder, origin, name, V(2, 2, 2), base + V(0, 3.5, 0), VIOLET, { tags = { "LaserEmitter", "NightOnly" }, neon = true }), facing)
 end
 
--- The shard ledge: a 30-tall piece of north wall at x, a lens panel at y 20..28 in it and an
--- 8 x 6 ledge in front, top y 20 (no jump reaches it: Night reach 16). `world` "Both" or a world.
-local function shardLedge(folder, origin, x, world, id)
-	local spec = if world == "Both" then nil else { tags = { world .. "Only" } }
-	part(folder, origin, "ShardWall", V(8, 20, 2), V(x, 10, -7), TEAL)
-	local panel = part(folder, origin, "Panel_S", V(8, 8, 2), V(x, 24, -7), BRASS, spec)
-	CollectionService:AddTag(panel, "PortalWall")
-	part(folder, origin, "ShardCap", V(8, 2, 2), V(x, 29, -7), TEAL)
-	part(folder, origin, "ShardLedge", V(8, 2, 6), V(x, 19, -3), CREAM, spec)
-	local tags = { "StarShard" }
-	if spec then
-		table.insert(tags, world .. "Only")
+-- A Day receiver 8 x 8 on a stone back, its face looking along `facing`.
+local function receiver(folder, origin, name, base, facing, signal)
+	face(part(folder, origin, name, V(8, 8, 2), base + V(0, 4, 0), GOLD, { tags = { "LaserReceiver", "DayOnly" }, attrs = { Signal = signal } }), facing)
+	face(part(folder, origin, "Back_" .. name, V(10, 10, 1), base + V(0, 5, 0) - facing * 1.5, STONE, { mat = Enum.Material.Slate }), facing)
+end
+
+-- The parts every island shares. `n` is the level number, `title` its name. Returns the folder.
+local function island(name, n, title, origin)
+	local folder = levelFolder(name, n, title, -50)
+	-- Clear the box (not the ocean below y -70), then lay the ground.
+	terrain:FillBlock(CF(origin + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+	ground(origin, -36, 160, 44, 260) -- the hub
+	ground(origin, -36, -120, 372, 132) -- the main plain
+	ground(origin, 160, -252, 372, -120) -- site C's ground
+	ground(origin, 316, 52, 364, 124, 20) -- site B's mesa, 20 high (no jump reaches it)
+	ground(origin, 404, -40, 436, -8) -- the exit islet
+	-- Hub (CP0) and the moat (28 wide, z 132..160): far panel first (it faces the hub), then
+	-- the near one; you come out on the plain, 20 north of the moat.
+	pad(folder, origin, 0, V(0, 0.5, 210))
+	monolith(folder, origin, "Hub_Near", V(4, 0, 172), Vector3.zAxis)
+	monolith(folder, origin, "Hub_Far", V(4, 0, 112), Vector3.zAxis)
+	-- Site pads (AnyOrder, 2.16), landmark towers (Neon cap in the site colour) and beacons.
+	for _, row in { { "A", 1, V(30, 0.5, -96), V(-20, 0, -100), GOLD }, { "B", 2, V(240, 0.5, 88), V(356, 20, 116), TEAL }, { "C", 3, V(220, 0.5, -120), V(330, 0, -130), VIOLET } } do
+		local site, order, padAt, towerAt, colour = row[1], row[2], row[3], row[4], row[5]
+		pad(folder, origin, order, padAt):SetAttribute("AnyOrder", true)
+		part(folder, origin, "Tower_" .. site, V(8, 44, 8), towerAt + V(0, 22, 0), STONE, { mat = Enum.Material.Basalt })
+		part(folder, origin, "TowerCap_" .. site, V(10, 2, 10), towerAt + V(0, 45, 0), colour, { neon = true })
+		part(folder, origin, "Beacon_" .. site, V(4, 20, 4), towerAt + V(0, 34, 0), colour, {
+			tags = { "Mover" },
+			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, 20, 0), MoveTime = 3, Latch = true },
+			solid = false,
+			neon = true,
+		})
 	end
-	part(folder, origin, "StarShard_" .. id, V(2, 2, 2), V(x, 22, -3), STAR, { tags = tags, attrs = { ShardId = id }, solid = false, neon = true })
+	-- The exit: a bridge (x 372..404) to the islet, three seal gates across it, wider than it.
+	part(folder, origin, "Bridge_Exit", V(32, 2, 8), V(388, -1, -24), BARK, { mat = Enum.Material.WoodPlanks })
+	for i, site in { "A", "B", "C" } do
+		part(folder, origin, "SealGate_" .. site, V(2, 18, 28), V(372 + i * 8, 9, -24), STONE, {
+			tags = { "Mover" },
+			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, -20, 0), MoveTime = 2, Latch = true },
+			mat = Enum.Material.Slate,
+		})
+	end
+	part(folder, origin, "ExitPortal", V(2, 8, 8), V(424, 4, -24), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = false }, solid = false, see = 0.3, neon = true })
+	-- The Star Shard: a 24-tall rock pillar off the routes with a ledge on top; a high lens
+	-- panel stands on the ledge facing west, its partner on the ground west of the pillar.
+	part(folder, origin, "ShardPillar", V(16, 24, 16), V(150, 12, 40), STONE, { mat = Enum.Material.Basalt })
+	monolith(folder, origin, "Shard_High", V(156, 24, 40), -Vector3.xAxis)
+	monolith(folder, origin, "Shard_Low", V(110, 0, 40), -Vector3.xAxis)
+	part(folder, origin, "StarShard_L" .. n, V(2, 2, 2), V(146, 26, 40), STAR, { tags = { "StarShard" }, attrs = { ShardId = "L" .. n }, solid = false, neon = true })
+	return folder
 end
 
--- Level 5: Lens Workshop (level-5-lens-workshop.md section 4)
+-- Level 5: Lens Workshop (level-5-lens-workshop.md, M24 island)
 local OW = V(2400, 0, 0)
-local LW = levelFolder("Level5", 5, "Lens Workshop", -50)
-part(LW, OW, "Floor_A", V(56, 2, 12), V(22, -1, 0), CREAM)
-part(LW, OW, "Floor_B", V(56, 2, 12), V(102, -1, 0), CREAM)
-part(LW, OW, "Island_N", V(26, 2, 12), V(167, -1, 0), STAR, night)
-part(LW, OW, "Floor_C1", V(20, 2, 12), V(190, -1, 0), CREAM)
-part(LW, OW, "Bridge_N", V(26, 2, 12), V(213, -1, 0), STAR, night)
-part(LW, OW, "Floor_C2", V(74, 2, 12), V(263, -1, 0), CREAM)
-part(LW, OW, "Wall_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
-part(LW, OW, "Wall_E", V(2, 18, 12), V(301, 9, 0), TEAL)
-part(LW, OW, "CloudSea", V(400, 1, 140), V(150, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
-for _, run in { { -6, 50, { 16, 44 }, { 26 } }, { 74, 130, { 82, 102, 120 }, {} }, { 154, 180, { 162 }, {} }, { 180, 300, { 186, 244, 274 }, { 194, 274 } } } do
-	wallLine(LW, OW, "WallN", run[1], run[2], -7, run[3])
-	wallLine(LW, OW, "WallS", run[1], run[2], 7, run[4])
-end
-for _, row in { { "Panel_1", 16, -7 }, { "Panel_1S", 26, 7 }, { "Panel_2A", 44, -7 }, { "Panel_2B", 82, -7 }, { "Panel_3A", 120, -7 }, { "Panel_3B", 162, -7 }, { "Panel_4A", 186, -7 }, { "Panel_4B", 194, 7 }, { "Panel_5A", 244, -7 }, { "Panel_5B", 274, 7 } } do
-	lensPanel(LW, OW, row[1], row[2], row[3])
-end
-pad(LW, OW, 0, V(0, 0.5, 0))
-pad(LW, OW, 1, V(36, 0.5, 0))
-pad(LW, OW, 2, V(92, 0.5, 0))
-pad(LW, OW, 3, V(172, 0.5, 0), "Night")
-pad(LW, OW, 4, V(236, 0.5, 0), "Night")
-cube(LW, OW, "Cube_4", V(186, 1.5, 3), "Day")
-plate(LW, OW, "PlateNight_4", 194, -2, "Night", "L5_Gate")
-gate(LW, OW, "Gate_4", 229, "L5_Gate", 1, false)
-emitter(LW, OW, "Emitter_5", 244)
-receiver(LW, OW, "Receiver_5", 274, "L5_Exit")
-gate(LW, OW, "Door_5", 289, "L5_Exit", 2, true)
-exitPortal(LW, OW, 296)
-shardLedge(LW, OW, 102, "Both", "L5")
+local LW = island("Level5", 5, "Lens Workshop", OW)
+-- A: a sea stack that is only there at night, 38 north of the plain. Night portal on its
+-- panel (it faces the plain), Day portal on the near panel; the seal plate is on the stack.
+part(LW, OW, "Stack_A", V(36, 74, 36), V(30, -37, -176), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Basalt })
+monolith(LW, OW, "A_Near", V(30, 0, -108), Vector3.zAxis)
+monolith(LW, OW, "A_Far", V(30, 0, -186), Vector3.zAxis, night)
+plate(LW, OW, "PlateSeal_A", V(30, 0, -166), "Night", "L5_SealA")
+-- B: a Day cube by the mesa; carry it through your Day portal up onto the mesa, where it
+-- turns Night, and set it on the Night plate.
+cube(LW, OW, "Cube_B", V(264, 1.5, 104), "Day")
+monolith(LW, OW, "B_Near", V(280, 0, 88), -Vector3.xAxis)
+monolith(LW, OW, "B_Far", V(332, 20, 88), -Vector3.xAxis)
+plate(LW, OW, "PlateSeal_B", V(348, 20, 72), "Night", "L5_SealB")
+-- C: a Night lamp shoots east at a panel; out of the Day panel the beam goes north to the
+-- Day receiver.
+emitter(LW, OW, "Emitter_C", V(240, 0, -150), Vector3.xAxis)
+monolith(LW, OW, "C_Beam", V(270, 0, -150), -Vector3.xAxis)
+monolith(LW, OW, "C_Out", V(300, 0, -190), -Vector3.zAxis)
+receiver(LW, OW, "Receiver_C", V(300, 0, -224), Vector3.zAxis, "L5_SealC")
 
--- Level 6: Mirror Works (level-6-mirror-works.md section 4)
+-- Level 6: Mirror Works (level-6-mirror-works.md, M24 island)
 local OM = V(3000, 0, 0)
-local LM = levelFolder("Level6", 6, "Mirror Works", -50)
-part(LM, OM, "Floor_A", V(46, 2, 12), V(17, -1, 0), CREAM)
-part(LM, OM, "Floor_B", V(86, 2, 12), V(107, -1, 0), CREAM)
-part(LM, OM, "Floor_C", V(86, 2, 12), V(217, -1, 0), CREAM)
-part(LM, OM, "Wall_W", V(2, 18, 12), V(-7, 9, 0), TEAL)
-part(LM, OM, "Wall_E", V(2, 18, 12), V(261, 9, 0), TEAL)
-part(LM, OM, "CloudSea", V(360, 1, 140), V(127, -10.5, 0), CREAM, { tags = { "Hazard" }, solid = false, see = 1 }) -- M25: invisible, the ocean far below is the look
-for _, run in { { -6, 40, { 32 }, {} }, { 64, 150, { 72, 144 }, {} }, { 174, 260, { 182, 198, 222, 236 }, { 236 } } } do
-	wallLine(LM, OM, "WallN", run[1], run[2], -7, run[3])
-	wallLine(LM, OM, "WallS", run[1], run[2], 7, run[4])
-end
-for _, row in { { "Panel_1A", 32, -7 }, { "Panel_1B", 72, -7 }, { "Panel_2A", 144, -7 }, { "Panel_2B", 182, -7 }, { "Panel_3A", 222, -7 }, { "Panel_3B", 236, 7 } } do
-	lensPanel(LM, OM, row[1], row[2], row[3])
-end
-pad(LM, OM, 0, V(0, 0.5, 0))
-pad(LM, OM, 1, V(78, 0.5, 0))
-pad(LM, OM, 2, V(108, 0.5, 0), "Night")
-pad(LM, OM, 3, V(216, 0.5, 0))
-plate(LM, OM, "PlateDay_1", 86, 0, "Day", "L6_Hold")
-gate(LM, OM, "Gate_1", 101, "L6_Hold", 1, false)
-cube(LM, OM, "Cube_2", V(120, 1.5, 3), "Night")
-plate(LM, OM, "PlateNight_2", 130, 0, "Night", "L6_Twin")
-plate(LM, OM, "PlateDay_2", 192, 0, "Day", "L6_Twin")
-gate(LM, OM, "Gate_2", 211, "L6_Twin", 2, true)
-emitter(LM, OM, "Emitter_3", 222)
-receiver(LM, OM, "Receiver_3", 236, "L6_Exit")
-plate(LM, OM, "PlateNight_3", 244, 0, "Night", "L6_Exit")
-gate(LM, OM, "Door_3", 249, "L6_Exit", 1, false)
-exitPortal(LM, OM, 256)
-shardLedge(LM, OM, 198, "Night", "L6")
+local LM = island("Level6", 6, "Mirror Works", OM)
+-- A: cross the 30 gap to a plateau by portal; there your echo holds the Day plate while
+-- you cross the bridge gate in Night to the seal plate on the islet.
+ground(OM, -36, -252, 80, -152) -- the plateau
+ground(OM, 104, -236, 136, -204) -- the islet
+monolith(LM, OM, "A_Near", V(20, 0, -110), Vector3.zAxis)
+monolith(LM, OM, "A_Far", V(20, 0, -172), Vector3.zAxis)
+plate(LM, OM, "PlateHold_A", V(56, 0, -200), "Day", "L6_HoldA")
+part(LM, OM, "Bridge_A", V(24, 2, 8), V(92, -1, -220), BARK, { mat = Enum.Material.WoodPlanks })
+part(LM, OM, "Gate_A", V(2, 18, 28), V(92, 9, -220), STONE, {
+	tags = { "Mover" },
+	attrs = { Signal = "L6_HoldA", MoveOffset = V(0, -20, 0), MoveTime = 1, Latch = false },
+	mat = Enum.Material.Slate,
+})
+plate(LM, OM, "PlateSeal_A", V(120, 0, -220), "Night", "L6_SealA")
+-- B: two plates together. The Night cube holds the Night plate (a portal would send an echo
+-- away; a cube stays), then you portal up the mesa to the Day plate.
+cube(LM, OM, "Cube_B", V(264, 1.5, 104), "Night")
+plate(LM, OM, "PlateSeal_B1", V(250, 0, 120), "Night", "L6_SealB")
+monolith(LM, OM, "B_Near", V(280, 0, 88), -Vector3.xAxis)
+monolith(LM, OM, "B_Far", V(332, 20, 88), -Vector3.xAxis)
+plate(LM, OM, "PlateSeal_B2", V(348, 20, 72), "Day", "L6_SealB")
+-- C: the beam through your pair lights the Day receiver while your echo holds the Night plate.
+emitter(LM, OM, "Emitter_C", V(240, 0, -150), Vector3.xAxis)
+monolith(LM, OM, "C_Beam", V(270, 0, -150), -Vector3.xAxis)
+monolith(LM, OM, "C_Out", V(300, 0, -190), -Vector3.zAxis)
+receiver(LM, OM, "Receiver_C", V(300, 0, -224), Vector3.zAxis, "L6_SealC")
+plate(LM, OM, "PlateSeal_C", V(226, 0, -176), "Night", "L6_SealC")
 
 ----------------------------------------------------------------------------------------
 -- Level 7: Eclipse Tower (Level 5 until M18; its parts keep their L5_ names, PLAN.md M18)

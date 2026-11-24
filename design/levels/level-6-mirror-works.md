@@ -2,6 +2,16 @@
 
 Follows PLAN.md section 6 (template). Constants come from PLAN.md section 3; the Portal Lens rules are PLAN.md 2.14. **Level origin** = the floor top under the centre of `CP0_Pad`. East = +X, North = -Z, up = +Y. Positions are part centres relative to the level origin; in the real map add `(3000, 0, 0)` (PLAN.md M18). All Level 6 parts live in `Workspace.Levels.Level6`. Written 19 Nov 2026 without Studio: every number is worked out from PLAN.md 3.1 and 2.14, nothing here has been played yet (**verify in Studio**).
 
+## M24 island (24 Nov 2026)
+
+The level is now an open island (PLAN.md 2.16, M24). Sections 3 to 8 below describe the old corridor build and are kept for history; where they differ, this section wins. Shared layout (hub, moat pair, site pads, towers, beacons, seal gates, exit, shard pillar): PLAN.md M24. Positions are relative to the level origin.
+
+- **Hub.** As Level 5.
+- **Site A.** A plateau x -36..80 z -252..-152 over a 32 gap; portal pair `A_Near` (20, 0, -110) and `A_Far` (20, 0, -172). On the plateau stand on `PlateHold_A` (Day, (56, 0, -200)), press E: the echo holds `Gate_A` (on `L6_HoldA`, not latched) down while you cross `Bridge_A` in Night to `PlateSeal_A` (Night, (120, 0, -220)) on the islet -> `L6_SealA`.
+- **Site B.** `Cube_B` (Night, (264, 1.5, 104)) on `PlateSeal_B1` (Night, (250, 0, 120)); then portal from `B_Near` up to `B_Far` on the mesa and stand on `PlateSeal_B2` (Day, (348, 20, 72)). Both together -> `L6_SealB`.
+- **Site C.** Level 5's beam layout, plus `PlateSeal_C` (Night, (226, 0, -176)): the echo holds the plate while the beam lights `Receiver_C` -> `L6_SealC`.
+- **Star Shard.** As Level 5 (`StarShard_L6`).
+
 ## 1. Summary
 
 New idea: **portals meet the echo.** The echo holds a plate while you walk on, as in Levels 1 to 3, but a portal trip always lands you in the echo's world and sends it away, so across a portal a cube has to do the echo's job. Location: the Mirror Works, a glass foundry on floating floors. Beats: 3. Target time: **solo 5 to 7 minutes, duo 3 to 5 minutes** (duo needs no echo or cube: one player holds a plate).

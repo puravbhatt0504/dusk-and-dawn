@@ -371,19 +371,19 @@ Shared.Hints = {
 	-- Levels 5 and 6 (M18): section 9 of level-5-lens-workshop.md and level-6-mirror-works.md.
 	[5] = {
 		[0] = "Press 1 for the Lens. Click a brass wall. Each world has its own portal.",
-		[1] = "Shoot the far brass wall, press E, shoot the near one, then walk in.",
-		[2] = "You come out in the far portal's world. Put the Night one on the island.",
-		[3] = "Carry the sun cube through a portal. It turns Night. Set it on the plate.",
-		[4] = "Night portal where the beam hits, Day portal across from the receiver.",
+		-- M24 island: Orders 1 to 3 are sites A to C, done in any order.
+		[1] = "The stone stack is only there at night. Put your Night portal on it.",
+		[2] = "Set both portals first. Then carry the sun cube into your Day portal.",
+		[3] = "Night portal where the beam hits, Day portal facing the receiver.",
 	},
 	[6] = {
-		[0] = "Cross by portal. Then stand on the sun plate and press E: your echo holds it.",
+		[0] = "Far brass wall first, press E, then the near one, and walk in.",
 		[1] = {
-			Solo = "Stand on the sun plate and press E. Your echo holds it while you pass.",
+			Solo = "Over the gap, stand on the sun plate and press E: your echo holds the gate.",
 			Duo = "One of you holds the sun plate while the other walks through.",
 		},
 		[2] = {
-			Solo = "Portals send your echo away. A cube stays: set it on the moon plate.",
+			Solo = "Cube on the moon plate, then take your Night portal up to the sun plate.",
 			Duo = "One stays on the moon plate. The other portals over to the sun plate.",
 		},
 		[3] = {

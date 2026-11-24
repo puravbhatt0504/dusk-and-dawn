@@ -243,6 +243,7 @@ colorCorrection.Brightness = 0
 local clouds = ensure(workspace.Terrain, "Clouds", "Clouds")
 clouds.Cover = 0.55
 clouds.Density = 0.6
+workspace.Terrain.Decoration = true -- M24: grass blades on the island Terrain
 
 -- Sounds (PLAN.md 2.12, M14). Day: a calm APM tune; Night: a different, creepier track (owner,
 -- 19 Nov 2026). Both free Roblox-licensed music; each loops on its own (art-audio 8.4).

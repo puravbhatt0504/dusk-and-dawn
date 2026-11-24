@@ -64,18 +64,7 @@ local MATERIALS = {
 		{ "^L4_RimWall", M.Sandstone }, { "^L4_Rim", M.Sandstone }, { "^L4_Wall", M.Slate },
 		{ "^L4_Perch", M.Slate }, { "^L4_B%d", M.Slate }, { "^L4_", M.WoodPlanks },
 	},
-	-- M18: the two portal levels. Lens panels are brass (Metal) and nothing else is, so a
-	-- player learns "brass = lens wall" (level-5-lens-workshop.md 10).
-	Level5 = {
-		{ "^CloudSea", false }, { "^Panel_", M.Metal }, { "^Floor_", M.WoodPlanks }, { "^Island_N", M.Glass },
-		{ "^Bridge_N", M.Glass }, { "^Wall", M.Brick }, { "^Header_", M.Brick }, { "^Shard", M.Brick },
-		{ "^Gate_", M.Wood }, { "^Door_", M.Wood }, { "^Cube_", M.WoodPlanks },
-	},
-	Level6 = {
-		{ "^CloudSea", false }, { "^Panel_", M.Metal }, { "^Floor_", M.Marble }, { "^Wall", M.Slate },
-		{ "^Header_", M.Slate }, { "^Shard", M.Slate }, { "^Gate_", M.Glass }, { "^Door_", M.Glass },
-		{ "^Cube_", M.Glass },
-	},
+	-- Levels 5 and 6 (M24 islands): BuildLevels sets their materials itself.
 	-- The Eclipse Tower (Level 5 until M18; its parts keep the L5_ names).
 	Level7 = {
 		{ "^L5_Zone", false }, { "^L5_ThornField", false },
@@ -500,14 +489,40 @@ local function level4()
 	table.insert(built, f)
 end
 
--- Levels 5 and 6 (M18): no decor yet, so the lens panels stay the thing to look at (their
--- part clouds went in M25; the M22 ocean is below). M24 rebuilds them as open islands.
-local function portalLevel(name: string)
+-- Levels 5 and 6 (M24 islands): trees and bushes on the island grass, each at least 12 from
+-- every level part (so none hides a puzzle) and from each other, the same plant in both worlds.
+local function islandDecor(name: string, O: Vector3, seed: number)
 	local f = levels:FindFirstChild(name)
 	if not f then
 		return
 	end
-	freshModels(f)
+	local d = freshModels(f)
+	local rng = Random.new(seed)
+	lightsLeft = MAX_LIGHTS
+	local down = RaycastParams.new()
+	down.FilterType = Enum.RaycastFilterType.Include
+	down.FilterDescendantsInstances = { workspace.Terrain }
+	down.IgnoreWater = true
+	local near = OverlapParams.new()
+	near.FilterType = Enum.RaycastFilterType.Include
+	near.FilterDescendantsInstances = { f }
+	local placed = 0
+	for _ = 1, 600 do
+		local hit = workspace:Raycast(O + V(rng:NextNumber(-30, 430), 100, rng:NextNumber(-270, 270)), V(0, -200, 0), down)
+		if placed < 90 and hit and hit.Material == Enum.Material.Grass and #workspace:GetPartBoundsInBox(CF(hit.Position + V(0, 10, 0)), V(24, 20, 24), near) == 0 then
+			placed += 1
+			local base = CF(hit.Position)
+			if placed % 3 == 0 then
+				local h = rng:NextNumber(14, 24)
+				tree(d.Day, base, h, LEAF)
+				tree(d.Night, base, h, LEAF_NIGHT)
+			else
+				local h = rng:NextNumber(3, 6)
+				bush(d.Day, base, h, LEAF, false)
+				bush(d.Night, base, h, LEAF_NIGHT, placed % 7 == 0)
+			end
+		end
+	end
 	table.insert(built, f)
 end
 
@@ -558,8 +573,8 @@ level1()
 level2()
 level3()
 level4()
-portalLevel("Level5")
-portalLevel("Level6")
+islandDecor("Level5", V(2400, 0, 0), 5)
+islandDecor("Level6", V(3000, 0, 0), 6)
 tower()
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Build decor")
