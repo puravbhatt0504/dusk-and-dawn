@@ -83,6 +83,7 @@ local DENIED_TEXT = {
 	NoPortals = "No portals here",
 	PortalBlocked = "Portal blocked",
 	Cube = "Holding a cube",
+	Lobby = "Pick Solo or Duo first", -- M29
 }
 local FIELD_OF_VIEW = 70
 local INSTANT = TweenInfo.new(0)
@@ -428,7 +429,10 @@ local function requestSwitch(cause: string)
 		return
 	end
 	-- The lantern holder cannot switch by key (PLAN.md 2.7). The server refuses it too.
-	if cause == "Key" and player:GetAttribute("HoldingLantern") then
+	if ReplicatedStorage:GetAttribute("Phase") == "Lobby" then
+		showDenied(DENIED_TEXT.Lobby) -- M29; the server refuses it too
+		return
+	elseif cause == "Key" and player:GetAttribute("HoldingLantern") then
 		showDenied(DENIED_TEXT.Lantern)
 		return
 	elseif cause == "Key" and player:GetAttribute("HoldingCube") then

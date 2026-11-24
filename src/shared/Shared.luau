@@ -51,6 +51,8 @@ Shared.C = {
 	FlipWarning = 1, -- seconds before a flip: tick sound and glowing clock hand
 
 	MoveDelay = 3, -- seconds of "Moving to Level N" toast before Level Select (or a Skip) moves the team
+	LobbyCountdown = 5, -- seconds a lobby pad must hold its group before the run starts (M29)
+	PartnerGrace = 20, -- seconds after a run server's first join in which the duo partner may arrive, still ranked (M29)
 	BoardRefresh = 60, -- seconds between leaderboard refreshes
 	AutosaveEvery = 120, -- seconds between saves
 

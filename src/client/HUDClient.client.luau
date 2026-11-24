@@ -202,6 +202,22 @@ end
 closeButton.Activated:Connect(function()
 	menu.Visible = false
 end)
+
+-- M29: the lobby has no timer, hint or Skip; the Menu's Lobby button leads back to it.
+local lobbyButton = menu:WaitForChild("LobbyButton") :: TextButton
+local requestLobby = remotes:WaitForChild("RequestLobby") :: RemoteEvent
+lobbyButton.Activated:Connect(function()
+	menu.Visible = false
+	requestLobby:FireServer()
+end)
+local function refreshPhase()
+	local run = ReplicatedStorage:GetAttribute("Phase") ~= "Lobby"
+	timer.Visible = run
+	hintButton.Visible = run
+	lobbyButton.Visible = run
+end
+refreshPhase()
+ReplicatedStorage:GetAttributeChangedSignal("Phase"):Connect(refreshPhase)
 menuButton.Activated:Connect(toggleMenu)
 ContextActionService:BindAction("OpenMenu", function(_, state)
 	if state == Enum.UserInputState.Begin then
@@ -348,6 +364,7 @@ local function refreshSkip()
 		and workspace:GetServerTimeNow() - start >= C.SkipShowAfter
 		and finishedMs == nil
 		and player:GetAttribute("HoldingLantern") ~= true
+		and ReplicatedStorage:GetAttribute("Phase") ~= "Lobby" -- M29
 	skipButton.Visible = show
 	skipNote.Visible = show
 	skipButton.Text = if ReplicatedStorage:GetAttribute("Mode") == "Duo" then "Skip for both R$35" else "Skip level R$35"

@@ -428,6 +428,9 @@ for n, title in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Le
 	menuButtonAt(menu.Levels, "Level" .. n, n .. "   " .. title, UDim2.new(0, 0, 0, (n - 1) * 36), UDim2.new(1, 0, 0, 32))
 end
 menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.new(0, 160, 0, 44)).Modal = true -- M19: frees the mouse while the Menu is open
+-- M29: back to the lobby (hidden while in it).
+ensure(remotes, "RemoteEvent", "RequestLobby")
+menuButtonAt(menu, "LobbyButton", "Lobby", UDim2.new(0, 16, 1, -56), UDim2.new(0, 120, 0, 44))
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false

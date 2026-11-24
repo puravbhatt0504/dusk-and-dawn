@@ -15,6 +15,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
@@ -292,6 +293,21 @@ local sweepers: { Sweeper } = {}
 local hazards: { BasePart } = {}
 local zones: { BasePart } = {}
 
+-- M29: a reserved server is a run server; any other server with Workspace.Lobby (Studio Play
+-- too) is a lobby server. ReplicatedStorage.Phase is "Lobby" or "Run"; only goToLevel sets it.
+local lobbyFolder = workspace:FindFirstChild("Lobby")
+local lobbySpawn = lobbyFolder and lobbyFolder:FindFirstChild("LobbySpawn") :: BasePart?
+local reservedServer = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+local lobbyServer = lobbySpawn ~= nil and not reservedServer
+local firstJoinAt = math.huge -- os.clock() of the first player in (PartnerGrace)
+local function inLobby(): boolean
+	return ReplicatedStorage:GetAttribute("Phase") == "Lobby"
+end
+-- Where a player with no checkpoint yet stands: the lobby before a run, else Order 0.
+local function home(): BasePart?
+	return if inLobby() then lobbySpawn else checkpoints[0]
+end
+
 -- Is this point inside the zone's box?
 local function inZone(pos: Vector3, zone: BasePart): boolean
 	local offset = zone.CFrame:PointToObjectSpace(pos)
@@ -413,7 +429,16 @@ local function updateMode(leaving: Player?)
 	local mode = if count >= 2 then "Duo" else "Solo"
 	local old = ReplicatedStorage:GetAttribute("Mode")
 	if old and old ~= mode then
-		ReplicatedStorage:SetAttribute("RunRanked", false)
+		if reservedServer and mode == "Duo" and os.clock() - firstJoinAt < C.PartnerGrace then
+			-- M29: the lobby partner arriving just after the first player; the run starts now.
+			if ReplicatedStorage:GetAttribute("Level") == 1 and ReplicatedStorage:GetAttribute("RunRanked") then
+				local now = workspace:GetServerTimeNow()
+				ReplicatedStorage:SetAttribute("RunStart", now)
+				ReplicatedStorage:SetAttribute("LevelStart", now)
+			end
+		else
+			ReplicatedStorage:SetAttribute("RunRanked", false)
+		end
 	end
 	ReplicatedStorage:SetAttribute("Mode", mode)
 	if count >= 2 or (echo and leaving and echo:GetAttribute("OwnerUserId") == leaving.UserId) then
@@ -471,7 +496,9 @@ end
 -- cause "Key" is the switch key, "Jump" a jump-flip. groundCF and groundWorld are where the
 -- player last stood, as their device reported it.
 local function trySwitch(player: Player, cause: string, groundCF: CFrame?, groundWorld: string?): (boolean, string?)
-	if cause == "Key" and player:GetAttribute("HoldingLantern") then
+	if inLobby() then
+		return false, "Lobby" -- M29
+	elseif cause == "Key" and player:GetAttribute("HoldingLantern") then
 		return false, "Lantern"
 	elseif cause == "Key" and player:GetAttribute("HoldingCube") then
 		return false, "Cube"
@@ -895,7 +922,7 @@ end
 
 -- Put the player on their checkpoint, in its StartWorld (PLAN.md 2.6).
 local function placeAtCheckpoint(player: Player)
-	local checkpoint = checkpointOf[player] or checkpoints[0]
+	local checkpoint = checkpointOf[player] or home()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not checkpoint or not character or not root then
@@ -1250,6 +1277,7 @@ local function goToLevel(n: number, reason: string): boolean
 	hazards = data.hazards
 	zones = data.zones
 	completing = false
+	ReplicatedStorage:SetAttribute("Phase", if reason == "Lobby" then "Lobby" else "Run") -- M29
 
 	local now = workspace:GetServerTimeNow()
 	ReplicatedStorage:SetAttribute("Level", n)
@@ -1269,8 +1297,9 @@ local function goToLevel(n: number, reason: string): boolean
 		checkpointOf[player] = nil
 		player:SetAttribute("CheckpointOrder", 0)
 		player:SetAttribute("FreeHints", 1)
-		if spawnOf[player] and checkpoints[0] then
-			spawnOf[player].CFrame = checkpoints[0].CFrame
+		local start = home()
+		if spawnOf[player] and start then
+			spawnOf[player].CFrame = start.CFrame
 		end
 		lastRespawn[player] = os.clock() -- no hazard or KillY respawn while being moved
 		task.spawn(placeAtCheckpoint, player)
@@ -1446,6 +1475,9 @@ end
 requestLevel.OnServerEvent:Connect(function(player, n)
 	if typeof(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > lastLevel or moving then
 		return
+	elseif inLobby() then
+		notify:FireClient(player, "Toast", { text = "Pick Solo or Duo first" }) -- M29
+		return
 	end
 	local highest = 1
 	for _, other in Players:GetPlayers() do
@@ -1467,7 +1499,7 @@ end)
 -- ponytail: while the team is already moving (or the level is completing) it returns false,
 -- so Roblox offers the receipt again later (on rejoin); queue it if players report it.
 local function skipLevel(player: Player): boolean
-	if moving or completing then
+	if moving or completing or inLobby() then
 		return false
 	end
 	local n = ReplicatedStorage:GetAttribute("Level") or 1
@@ -1665,7 +1697,104 @@ if RunService:IsStudio() then
 	end
 end
 
-goToLevel(1, "Start") -- onPlayer restarts the run clock when the first player arrives
+----------------------------------------------------------------------------------------
+-- The lobby (PLAN.md M29)
+----------------------------------------------------------------------------------------
+
+-- A pad's group is the players over it; the right size held for LobbyCountdown launches it.
+type LobbyPad = { pad: BasePart, label: TextLabel, idle: string, need: number, key: string?, since: number, holdUntil: number }
+local lobbyPads: { LobbyPad } = {}
+for _, row in { { "SoloPad", "SoloSign", 1 }, { "DuoPad", "DuoSign", 2 } } do
+	local pad = lobbyFolder and lobbyFolder:FindFirstChild(row[1])
+	local sign = lobbyFolder and lobbyFolder:FindFirstChild(row[2])
+	local label = sign and sign:FindFirstChild("TextLabel", true)
+	if lobbyServer and pad and label then
+		table.insert(lobbyPads, { pad = pad, label = label, idle = label.Text, need = row[3], since = 0, holdUntil = 0 })
+	end
+end
+
+-- Starts the group's run. Returns the sign text when it could not.
+local function launch(group: { Player }): string?
+	if RunService:IsStudio() then -- no teleports in Studio: the run takes this whole server
+		if #Players:GetPlayers() ~= #group then
+			return "In Studio, every test player must be on the pad"
+		end
+		goToLevel(1, "Start")
+		return nil
+	end
+	local options = Instance.new("TeleportOptions")
+	options.ShouldReserveServer = true
+	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, group, options)
+	if not ok then
+		warn("[Lobby] teleport failed: " .. tostring(err))
+		return "Could not start, try again"
+	end
+	return nil
+end
+
+local function tickLobby()
+	for _, row in lobbyPads do
+		local group, ids = {}, {}
+		if inLobby() then
+			for _, player in Players:GetPlayers() do
+				local root = rootOf(player)
+				if root and isOnPlate(root.Position, row.pad) then
+					table.insert(group, player)
+					table.insert(ids, player.UserId)
+				end
+			end
+		end
+		table.sort(ids)
+		local key = table.concat(ids, ",")
+		if os.clock() < row.holdUntil then
+			continue -- a message or "Starting..." stays up
+		elseif #group ~= row.need then
+			row.key = nil
+			row.label.Text = row.idle
+		elseif key ~= row.key then
+			row.key, row.since = key, os.clock()
+		end
+		if row.key then
+			local left = C.LobbyCountdown - (os.clock() - row.since)
+			if left > 0 then
+				row.label.Text = string.format("Starting in %d", math.ceil(left))
+			else
+				row.key = nil
+				row.label.Text = launch(group) or "Starting..."
+				row.holdUntil = os.clock() + 3
+				print(string.format("[Lobby] %s launched %s: %s", row.pad.Name, key, row.label.Text))
+			end
+		end
+	end
+end
+if #lobbyPads > 0 then
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			tickLobby()
+		end
+	end)
+end
+
+-- Menu -> Lobby: a run server sends the player to a public server (a lobby); in a lobby
+-- server (Studio) everyone goes back to the lobby.
+local requestLobby = remotes:WaitForChild("RequestLobby") :: RemoteEvent
+requestLobby.OnServerEvent:Connect(function(player)
+	if inLobby() or moving then
+		return
+	elseif reservedServer then
+		local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player })
+		if not ok then
+			warn("[Lobby] teleport to the lobby failed: " .. tostring(err))
+			notify:FireClient(player, "Toast", { text = "Could not reach the lobby, try again" })
+		end
+	elseif lobbyServer then
+		print(string.format("[Lobby] %s took everyone back to the lobby", player.Name))
+		goToLevel(1, "Lobby")
+	end
+end)
+
+goToLevel(1, if lobbyServer then "Lobby" else "Start") -- onPlayer restarts the run clock when the first player arrives
 
 ----------------------------------------------------------------------------------------
 -- Players joining and leaving
@@ -1697,7 +1826,7 @@ local function onCharacter(player: Player, character: Model)
 
 	-- A new character (first spawn, or the Roblox menu's "Reset Character") is put on the
 	-- player's own hidden spawn by Roblox itself (see onPlayer); only the world is set here.
-	local checkpoint = checkpointOf[player] or checkpoints[0]
+	local checkpoint = checkpointOf[player] or home()
 	if checkpoint then
 		setWorld(player, startWorldOf(checkpoint))
 	end
@@ -1709,6 +1838,7 @@ local function onPlayer(player: Player)
 	-- The run clock starts with the first player in, not when the server starts.
 	if not runClockStarted then
 		runClockStarted = true
+		firstJoinAt = os.clock()
 		if ReplicatedStorage:GetAttribute("Level") == 1 and ReplicatedStorage:GetAttribute("RunRanked") then
 			local now = workspace:GetServerTimeNow()
 			ReplicatedStorage:SetAttribute("RunStart", now)
@@ -1750,7 +1880,8 @@ local function onPlayer(player: Player)
 	-- ponytail: the hidden spawns are ordinary enabled spawns, so a player who joins before
 	-- this function has run for them could appear on someone else's checkpoint. Harmless
 	-- (PLAN.md E5 wants a joiner at their partner's checkpoint anyway).
-	if checkpoints[0] then
+	local start = home()
+	if start then
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Name = "CheckpointSpawn_" .. player.UserId
 		spawn.Anchored = true
@@ -1761,7 +1892,7 @@ local function onPlayer(player: Player)
 		spawn.Neutral = true
 		spawn.Duration = 0 -- no force-field bubble
 		spawn.Size = Vector3.new(4, 1, 4)
-		spawn.CFrame = checkpoints[0].CFrame
+		spawn.CFrame = start.CFrame
 		spawn.Parent = workspace
 		spawnOf[player] = spawn
 		player.RespawnLocation = spawn

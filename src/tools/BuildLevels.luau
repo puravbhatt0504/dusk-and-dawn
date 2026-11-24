@@ -1152,9 +1152,26 @@ spawnPad.Transparency = 1
 spawnPad.Size = Vector3.new(8, 1, 8)
 spawnPad.CFrame = cp0.CFrame
 
+-- The lobby (PLAN.md M29): a plaza west of Level 1 where a lobby server's players meet. Stand
+-- alone on SoloPad, or two together on DuoPad, for 5 s to start a run. GameServer drives it.
+local oldLobby = workspace:FindFirstChild("Lobby")
+if oldLobby then
+	oldLobby.Parent = nil
+end
+local lobby = Instance.new("Folder")
+lobby.Name = "Lobby"
+lobby.Parent = workspace
+local LO = V(-400, 0, 0)
+part(lobby, LO, "LobbyFloor", V(96, 2, 96), V(0, -1, 0), CREAM, { mat = Enum.Material.Limestone })
+part(lobby, LO, "LobbySpawn", V(8, 1, 8), V(0, 0.5, 30), GOLD, { solid = false, see = 0.3 })
+part(lobby, LO, "SoloPad", V(12, 1, 12), V(-20, 0.5, -20), GOLD)
+part(lobby, LO, "DuoPad", V(16, 1, 12), V(20, 0.5, -20), CYAN)
+sign(lobby, LO, "SoloSign", V(-20, 6, -27), "SOLO\nstand here alone")
+sign(lobby, LO, "DuoSign", V(20, 6, -27), "DUO\ntwo players stand here")
+
 -- The leaderboards (PLAN.md 5.2, 5.8): Workspace.Boards, two walk-through boards on the
--- north side of Level 1's dock, text facing the dock. GameServer writes into each `List`.
--- ponytail: placed by guess from the parts list; move them by eye in Studio.
+-- north side of the lobby, text facing the plaza (M29; they were by Level 1's dock).
+-- GameServer writes into each `List`.
 local boards = workspace:FindFirstChild("Boards")
 if not boards then
 	boards = Instance.new("Folder")
@@ -1166,11 +1183,11 @@ for index, name in { "SoloBoard", "DuoBoard" } do
 	if old then
 		old.Parent = nil
 	end
-	local board = part(boards, O, name, V(10, 12, 1), V(index * 12 - 8, 7, -12), INDIGO, { solid = false })
+	local board = part(boards, LO, name, V(10, 12, 1), V(index * 12 - 8, 7, -44), INDIGO, { solid = false })
 	board.CanQuery = false
 	board.CanTouch = false
 	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Back -- the +Z face, towards the dock
+	gui.Face = Enum.NormalId.Back -- the +Z face, towards the plaza
 	gui.Parent = board
 	local list = Instance.new("TextLabel")
 	list.Name = "List"

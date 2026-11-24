@@ -703,7 +703,7 @@ Create the object in Studio at the Explorer location, with the exact name and ty
 ### 4.2 Studio settings (PLAN.md 5.1)
 
 - [ ] Avatar type R15 only
-- [ ] Max players 2
+- [ ] Max players 12 (M29: lobby servers hold 12; a run server only ever gets its 1 or 2 teleported players)
 - [ ] Studio Access to API Services On
 - [ ] Private servers On, price Free
 - [ ] `Workspace.StreamingEnabled` false; `Workspace.Gravity` 196.2

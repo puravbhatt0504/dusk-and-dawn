@@ -486,7 +486,7 @@ Check for section 3: a print of every `Shared.C` value at server start matches t
 
 ### 4.1 How the mode is decided
 
-- Max players per server: 2 (Game Settings -> Places). No lobby, no teleporting between places.
+- Since M29: a public server is a **lobby** (Max players 12, Game Settings -> Places). Picking Solo or Duo there teleports the group into a reserved server of the same place, which is a **run server**: only the group is in it, so it holds 1 or 2 players. In Studio the pick starts the run in the same server.
 - `mode = (#Players:GetPlayers() == 1) and "Solo" or "Duo"`, recomputed whenever a player joins or leaves. Stored in `ReplicatedStorage` attribute `Mode`.
 - The team is always on one level, stored in `ReplicatedStorage` attribute `Level` (1 to 5). A new server starts at Level 1.
 
@@ -1069,6 +1069,34 @@ Check: `M19Check` camera mode still PASS (default first person). In Play, V give
 Examples: Level 2 at Night, sundial bridge open -> the gold deck ends in a straight line at Floor_I1, no flickering notch; a Level 1 islet -> plain grass, no grey squares flickering through.
 ponytail: M28Check only looks at top faces of block Parts turned by quarter turns about Y (movers at rest and at their end pose); meshes, balls and side faces are not checked.
 Check: `M28Check` in edit mode after BuildLevels and BuildDecor prints `done: 0 failed` (before the fix: 45, from the bridges and turf). It fails on two block Parts that can show in the same world (tags read up the ancestors), tops within 0.02, overlapping from above, different colour or material, with no third part covering the overlap. `M6Check` (Play) 0 failed: both Level 2 bridges open at y -0.5 and carry you. Status 24 Nov 2026: M28Check 0 failed, M24, M25, M26 0 failed, M6Check 0 failed, Level 2 bridge looked at in Play (Night), no flicker.
+
+**M29. Lobby (owner, 24 Nov 2026: "there should be a lobby area where players can interact with each other and choose to go solo or duo"; picked: a big lobby with private runs, and a Duo pad two players stand on).**
+Server kinds (`GameServer`): `reservedServer = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0` is a run server (as before M29). Any other server with `Workspace.Lobby.LobbySpawn` is a lobby server; Studio Play is one too. New `ReplicatedStorage` attribute `Phase`: `"Lobby"` or `"Run"`.
+- `goToLevel(n, reason)` sets `Phase` to `"Lobby"` when reason is `"Lobby"`, else `"Run"`, before it places anyone. New `home()` returns `Workspace.Lobby.LobbySpawn` while `Phase` is `"Lobby"`, else `checkpoints[0]`. It replaces `checkpoints[0]` as the fallback in `placeAtCheckpoint`, `onCharacter`, `goToLevel` (hidden spawn) and `onPlayer` (hidden spawn). So Reset, KillY and a new character keep a lobby player in the lobby. At server start: `goToLevel(1, if lobby server then "Lobby" else "Start")`.
+- While `Phase` is `"Lobby"`: `trySwitch` refuses with reason `"Lobby"` (client text "Pick Solo or Duo first"); `RequestLevel` and a Skip are refused with the toast "Pick Solo or Duo first"; the HUD hides `Timer` and `HintButton`.
+- Pads (`tickLobby`, 5 times a second, only while `Phase` is `"Lobby"`): the players over `SoloPad` or `DuoPad` (`isOnPlate`) are its group. `SoloPad` needs exactly 1 and `DuoPad` exactly 2. When the group is right and unchanged for `C.LobbyCountdown` (5 s), the pad launches. The sign over the pad shows the countdown. A group of the wrong size, or a change in it, resets the count and the sign.
+- `launch(group)`: in a lobby server outside Studio, `TeleportService:TeleportAsync(game.PlaceId, group, options)` with `options.ShouldReserveServer = true`. If that fails, the sign shows "Could not start, try again" for 3 s. In Studio, the run takes everyone in the server: if `#Players:GetPlayers() == #group`, then `goToLevel(1, "Start")`; otherwise the sign shows "In Studio, every test player must be on the pad".
+- Back to the lobby: Menu `LobbyButton` (hidden while `Phase` is `"Lobby"`) fires the new remote `RequestLobby`. In a run server, `TeleportAsync(game.PlaceId, { player })` sends that player to a public server, which is a lobby. In a lobby server (Studio), it calls `goToLevel(1, "Lobby")`, and everyone goes back to the lobby.
+- A duo's second player arrives a moment after the first. In `updateMode`, in a run server, Solo -> Duo within `C.PartnerGrace` (20 s) of the first join does not unrank the run; on Level 1 it restarts `RunStart` and `LevelStart` instead. Any later change unranks the run, as before.
+- `BuildLevels`: `Workspace.Lobby` at origin (-400, 0, 0): `LobbyFloor` 96 x 2 x 96 Limestone with its top at y 0. `LobbySpawn` 8 x 1 x 8 at (0, 0.5, 30), walk-through. `SoloPad` 12 x 1 x 12 at (-20, 0.5, -20) gold and `DuoPad` 16 x 1 x 12 at (20, 0.5, -20) cyan, both solid. `SoloSign` and `DuoSign` sit over the pads at y 6, z -27, made with `sign()`. The Solo and Duo boards move here, to z -44, facing the plaza (this also settles the M10 board-placement note).
+- `SetupPlace`: the remote `RequestLobby`, and the Menu button `LobbyButton` at the bottom left.
+Examples:
+- Studio Play with 1 player: you spawn on `LobbySpawn`, Phase is Lobby, and there is no timer. Stand on `SoloPad` for 5 s: Level 1 CP0, Phase Run, Mode Solo, the timer runs and the run is ranked. Menu -> Lobby: back on `LobbySpawn`, Phase Lobby.
+- Live, 3 players in a lobby: A stands on `SoloPad` and is teleported alone after 5 s. B and C stand on `DuoPad` and are teleported together after 5 s. A fourth player who steps onto the Duo pad during the count resets it.
+- In a run server, Solo -> Duo 3 s after the first join: still ranked, clock restarted. 60 s after: unranked (E5).
+ponytail: the teleport, the reserved server and the 12-player cap work only once the owner publishes, so Studio tests the in-server path only. Players without a partner use the Duo pad by meeting in the lobby; there are no invites or friends lists.
+Check: `src/tools/M29Check.luau` (Play, 1 player) prints `done: 0 failed` for:
+- at start Phase Lobby and the character within 8 of `LobbySpawn`;
+- E is refused (World unchanged after 1 s);
+- `RequestLevel(3)` leaves Phase Lobby;
+- KillY (y -60) respawns at `LobbySpawn`;
+- 5.5 s on `SoloPad` gives Phase Run, Level 1, within 8 of `CP0_Pad`, RunRanked true;
+- `RequestLobby` gives Phase Lobby and the character at `LobbySpawn`;
+- 2 s on the pad and then off it does not start a run.
+`M28Check` 0 failed with the lobby built. Every check that calls `TestGoToLevel` still passes: it sets Phase Run through `goToLevel`.
+Status 24 Nov 2026 (Studio, 1 player): `M29Check` 0 failed (all 7 lines), `M28Check` 0 failed, `M10Check` 0 failed. `M21Check` (now started with `TestGoToLevel(1)`, header says so) has 22 FAIL lines, all from level parts: the M21 work for Levels 1 to 4 is not done, and Levels 5 to 7 are under M24. None come from the lobby. Not done:
+- the Duo pad with two players (Test -> Clients and Servers);
+- the teleports, which need the owner to publish and set Max players 12.
 
 **M25. Natural look (owner, 24 Nov 2026: "the world in earlier levels can use different textures / more realistic", "these sunflowers look really dumb too and the dark world also looks bad and when we fall down the down view is also bad").** Files: `src/tools/fetch_textures.py` and `SetupPlace` (3 more photo sets: Limestone, LeafyGrass, Pebble, which Levels 1 to 3 use; all 57 images uploaded by the agent on the owner's yes and their ids in `TEXTURES`); `BuildDecor` (sunflowers and mushrooms become `bush`, trees get a bark trunk, branches and five leafy balls in natural greens, `LEAF` by Day and `LEAF_NIGHT` at Night; islet rock grey `STONE`, turf `TURF`, pilings `BARK`; the cream part clouds and the Night star rivers are gone; an ocean of Terrain water, top at y -70, from x -800 to 5200 and z -1200 to 1200); `BuildLevels` (the five sea sheets `Sunwater` and `*CloudSea` keep their Hazard tag and size but are Transparency 1); `SetupPlace` (`Terrain.Clouds`, Cover 0.55, Density 0.6); `Shared` (the moonlit Night preset in 3.6).
 Examples: fall off the Level 1 dock -> you see the sea far below, then respawn at the checkpoint when you touch the invisible sheet at y -10; switch to Night on Level 2 -> the garden reads in blue moonlight, not near-black; the Level 1 landmark is a 30-tall tree where the sunflower stood.

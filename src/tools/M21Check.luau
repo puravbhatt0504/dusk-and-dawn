@@ -5,6 +5,8 @@
 -- switches once (stand where you can switch, a checkpoint pad): WorldClient hides the other
 -- world's parts with CanCollide false, so a part's built CanCollide is read while you are in
 -- its world. Then run M5Check to M9Check, M15Check, M17Check and M18Check (the rest of M21).
+-- Since M29 Play starts in the lobby, where switching is refused: start a run first (the Solo
+-- pad, or ReplicatedStorage.Remotes.TestGoToLevel:FireServer(1)).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
