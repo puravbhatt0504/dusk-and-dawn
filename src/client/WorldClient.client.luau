@@ -627,43 +627,6 @@ local function impact(at: Vector3, colour: Color3, count: number)
 	Debris:AddItem(spot, 1)
 end
 
--- A Neon bolt with a trail from the muzzle to the aimed point at 400 studs per second.
-local function bolt(from: Vector3, to: Vector3, colour: Color3, landed: () -> ())
-	local part = Instance.new("Part")
-	part.Name = "Bolt"
-	part.Shape = Enum.PartType.Ball
-	part.Size = Vector3.one * 0.35
-	part.Material = Enum.Material.Neon
-	part.Color = colour
-	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
-	part.Position = from
-	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-	a0.Position, a1.Position = Vector3.new(0, 0.12, 0), Vector3.new(0, -0.12, 0)
-	a0.Parent, a1.Parent = part, part
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = a0, a1
-	trail.Color = ColorSequence.new(colour)
-	trail.LightEmission = 1
-	trail.Lifetime = 0.12
-	trail.Transparency = NumberSequence.new(0, 1)
-	trail.Parent = part
-	part.Parent = workspace.CurrentCamera
-	local distance = (to - from).Magnitude
-	local travelled = 0
-	local conn: RBXScriptConnection
-	conn = RunService.RenderStepped:Connect(function(dt)
-		travelled += 400 * dt
-		if travelled >= distance then
-			conn:Disconnect()
-			part.Position = to
-			Debris:AddItem(part, trail.Lifetime)
-			landed()
-		else
-			part.Position = from:Lerp(to, travelled / distance)
-		end
-	end)
-end
-
 local function fire()
 	local now = os.clock()
 	if now - gun.lastFire < C.PortalCooldown then
@@ -683,7 +646,7 @@ local function fire()
 	local real = player.Character and player.Character:FindFirstChild("Lens")
 	local realHandle = real and real:FindFirstChild("Handle") :: BasePart?
 	local from = if handle then handle.CFrame * gun.muzzle elseif realHandle then realHandle.Position else workspace.CurrentCamera.CFrame.Position
-	bolt(from, aim, colour, function()
+	Shared.drawBolt(from, aim, colour, player:GetAttribute("EqShot"), function() -- M31: the Shot effect
 		if sticks then
 			impact(aim, colour, 20)
 			sfx("SfxPortalOpen")

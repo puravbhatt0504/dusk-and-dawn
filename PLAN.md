@@ -1208,6 +1208,141 @@ Check: `src/tools/M30Check.luau` prints `done: 0 failed`, with these changes:
 `M11Check` counts 49 swatches.
 Status 24 Nov 2026 (Studio, 1 player): `M30Check` 0 failed (all 18 lines). `M29Check`, `M10Check` and `M11Check` (49 swatches) 0 failed. Checked by eye: the graphite Menu, Inspect of Void, and the reel landing on gun cards (cards draw within about 1 s of the spin starting, then stay drawn).
 
+**M31. Login rewards, Sparks, the Spark Crate, firing effects and the wheel** (owner, 24 Nov 2026).
+Owner's words: "at end of every 7th 14th and 21st login give players either a gun skin, or a special gun firing effect, add a spin a wheel too whose top prize would be a custom mythic item, users can watch an ad to earn a spin and everyone gets a free spin daily, getting the mythic skin or the bullet firing effect chance would be 0.05 percent, also if the players invite their friends to play the game they earn a spin if they join, also for rest of dailys give small amount of premium currency to players like every 3 days they could open one crate from the login rewards, and they also get reward for clearing levels and collecting star shards but it has a daily cap of amount no more than 5 crates".
+Owner's choices, 24 Nov 2026:
+- consecutive login days in a 21-day cycle;
+- the currency has "a few high tier items that u can make right now in them so players are motivated to grind, more portal gun bullet effects please and skins". The currency is never sold for Robux, so a Spark Crate is a free random item, allowed in every region.
+- milestones: day 7 a skin, day 14 a firing effect, day 21 an exclusive;
+- an invite gives both players a spin, once per friend.
+
+Days are UTC days, `today = os.time() // 86400`.
+
+Constants (`Shared.C`):
+- `DailySparks = 40`, `SparkCrateCost = 120` (one crate every 3 days of logins);
+- `LevelSparks = 30` (each level completed, by every player present), `ShardSparks = 60` (a Star Shard collected for the first time);
+- `PlaySparksCap = 600` (levels plus shards a day, 5 crates);
+- `AdSpinsPerDay = 5`, `InviteSpinsPerDay = 5`, `StreakDays = 21`;
+- `Products.AdSpin = 0` (the developer product a rewarded video ad grants).
+
+Sparks (`data.sparks`, attribute `Sparks`) are the earned currency, spent only on the Spark Crate.
+
+Firing effects: a new slot `Shot` in `Shared.Slots`.
+- Fields: `trail = { from, to }` colours, `life` (trail seconds), `width`, `size` (bolt ball), optional `sparkle = { colors, rate, size }` and `cycle` (trail colours cycling).
+- The bolt's core keeps the world colour (`C.PortalColor`), so Day and Night shots still read apart. The impact sparks are unchanged.
+- The bolt is drawn only on the shooter's screen, as since M23. `Shared.drawBolt(from, to, colour, shotId, landed)` draws it for `WorldClient` and for Inspect.
+- 11 effects, none purple:
+  - Rare (Spark): `ShotEmber`, `ShotFrost`, `ShotToxic`, `ShotGilded`;
+  - Epic (Spark): `ShotComet`, `ShotSakura`, `ShotNeon`;
+  - Legendary (Spark): `ShotDragon`, `ShotAurora`;
+  - Mythic: `ShotSupernova` (Spark) and `ShotEclipse` (wheel only).
+
+New gun skins:
+- Legendary (Spark): `GunAurora`, `GunObsidian`;
+- Mythic (Spark): `GunStarforged`, `GunSolarFlare`;
+- Legendary: `GunDawnbreaker` (login day 21 only);
+- Mythic: `GunEclipse` (wheel only).
+
+Sources:
+- An item with `source` ("spark", "login" or "wheel") is never in the Robux Portal Crate. The Portal Crate's 22 skins, odds and `rollCrate` examples are unchanged.
+- Owned ids of both slots live in `data.gunSkins` (attribute `GunSkins`).
+- Only Portal Crate skins can be crafted with Dust; `Shop.craft` refuses an item with `source`.
+
+The Spark Crate is the items with `source = "spark"`, Gun before Shot. It uses the same tier weights (70 / 22 / 7 / 1), and a duplicate gives the tier's Dust.
+- `Shared.rollCrate(r, "Spark")`:
+  - `0` -> `ShotEmber`; `0.70` -> `ShotComet`; `0.92` -> `GunAurora`;
+  - `0.99` -> `GunStarforged`; `0.9999` -> `ShotSupernova`.
+- `Shared.crateOdds("Spark")` has 14 rows summing to 100.
+
+Login: `Shared.loginStep(lastDay, streak, today) -> (streak, newDay)`.
+- Examples:
+  - `(0, 0, 100) -> (1, true)`; `(99, 6, 100) -> (7, true)`; `(100, 7, 100) -> (7, false)`;
+  - `(98, 7, 100) -> (1, true)` (a missed day resets); `(99, 21, 100) -> (1, true)` (the cycle restarts).
+- `Shared.loginReward(day)`: 7 -> "skin", 14 -> "shot", 21 -> "exclusive", any other day -> "sparks".
+- What each reward gives:
+  - "sparks" gives `DailySparks`.
+  - "skin" gives a random Rare or Epic Portal Crate skin not owned.
+  - "shot" gives a random Rare or Epic Spark effect not owned.
+  - "exclusive" gives `GunDawnbreaker`.
+  - When nothing is left to give, the reward is 120 Sparks.
+- Runs once when the data loads, and shows as a toast, for example "Day 7: Carbon!".
+
+Wheel: `Shared.Wheel` has 8 segments, clockwise from the top. The weights are in percent and sum to 100.
+
+| # | Prize | Weight |
+| --- | --- | --- |
+| 1 | 15 Sparks | 30 |
+| 2 | 40 Sparks | 22 |
+| 3 | 20 Dust | 18 |
+| 4 | 120 Sparks | 12 |
+| 5 | 60 Dust | 8 |
+| 6 | Spark Crate (opened free) | 6.95 |
+| 7 | Shot effect (a Rare Spark effect not owned, else 120 Sparks) | 3 |
+| 8 | ECLIPSE | 0.05 |
+
+- The ECLIPSE segment gives `GunEclipse` or `ShotEclipse`, half and half, whichever is not owned. If both are owned it gives 150 Dust.
+- `Shared.rollWheel(r)`: `0` -> 1, `0.2999` -> 1, `0.30` -> 2, `0.9994` -> 7, `0.9995` -> 8.
+
+Spins:
+- One free spin a UTC day (`data.freeSpinDay ~= today`, attribute `FreeSpin`), used before banked spins (`data.spins`, attribute `Spins`).
+- Banked spins come from three places:
+  - an ad: the `AdSpin` receipt (`ProductPurchaseChannel` AdReward), at most `AdSpinsPerDay`. `WatchAd` shows the ad only while `CratesAllowed`, under the cap, with the product id set.
+  - your own first join through a friend's invite (`GetJoinData().ReferredByPlayerId`, only when no data was saved before): +1 for you.
+  - each friend joining for the first time: +1 for the inviter, at most `InviteSpinsPerDay`. If the inviter is in another server, the spin waits in the DataStore `Referrals_v1` (key `r_<userId>`) until their next join.
+
+Play Sparks: `Shared.sparksCapped(earnedToday, amount, cap)`.
+- `(0, 30, 600) -> 30`; `(590, 30, 600) -> 10`; `(600, 60, 600) -> 0`.
+- The attribute `PlaySparksLeft` shows what is left today.
+
+Files:
+- `src/server/Rewards.luau` (new module), `Data` (new fields), `Shop` (`openCrate(player, r, crate)`, `AdSpin` receipt, craft refusal), `GameServer` (hooks and remotes), `SetupPlace` (tab and remotes), `Shared`, `HUDClient`, `WorldClient`.
+- New remotes: `SpinWheel`, `OpenSparkCrate`, `WatchAd`.
+- The Studio-only `TestRewards` RemoteFunction takes these actions:
+  - `login(dayOffset, streak)`;
+  - `spin(r)`;
+  - `spark(r)`;
+  - `invitee(id)`;
+  - `inviter()`;
+  - `play(amount)`;
+  - `sparks(n)`.
+
+Menu: a fifth tab, `Rewards`. Tabs are 110 wide and 118 apart.
+- Left column:
+  - the wheel (`Wheel`, 8 `Segment<n>`), a gold pointer, then `SpinButton` ("Free spin" / "Spin (N)" / "No spins");
+  - `AdButton` ("Watch an ad: +1 spin", shown only when an ad is available, and never where crates are not allowed);
+  - `InviteButton` ("Invite friends: +1 spin each"). It opens Roblox's invite prompt.
+- Right column:
+  - `SparkCard`: Sparks, "Open Spark Crate (120)", tier odds, and how Sparks are earned with today's cap left;
+  - `LoginCard`: "Day N of 21" and 21 `Day<n>` cells. Past days are gold and today is rimmed; days 7, 14 and 21 read Skin, Shot and Excl.
+- The wheel turns 4 s (Quint) to the won segment, then `WheelResult` shows the prize. A Spark Crate, from the button or the wheel, plays the reel; Shot cards show a glowing streak.
+- Wardrobe: a Shot section with swatches in the trail colour.
+  - Hovering or clicking a Shot swatch previews its streak in front of the gun.
+  - Inspect of a Shot fires its bolt past the turning gun every 0.8 s.
+  - The status lines read:
+    - "Locked: Spark Crate", for Spark items;
+    - "Locked: login day 21", for `GunDawnbreaker`;
+    - "Locked: wheel jackpot", for the ECLIPSE items.
+  - `GetButton` leads to the Rewards tab for these.
+
+Check: `src/tools/M31Check.luau` prints `done: 0 failed`. Its PASS lines:
+- `Shared.selfTest`, with all the examples above, the wheel weights summing to 100, and the Spark odds summing to 100.
+- `login(-1, 6)`: day 7, and a Rare or Epic Portal skin added. `login(-1, 13)`: day 14, a Rare or Epic Spark effect added. `login(-1, 20)`: day 21, `GunDawnbreaker` owned. `login(-1, 21)`: day 1 and +40 Sparks. `login(0, 5)`: streak 5, nothing given. `login(-2, 9)`: day 1.
+- `play(1000)` gives what is left of 600, then `play(30)` gives 0, and `PlaySparksLeft` is 0.
+- With 120 Sparks, `spark(0.99)` gives `GunStarforged` and leaves 0 Sparks; `spark(0)` with 0 Sparks is refused.
+- The free spin `spin(0)` gives segment 1 and +15 Sparks, and `FreeSpin` becomes false. A second spin with 0 banked is refused.
+- `invitee` gives `Spins` 1, then `spin(0.9995)` gives segment 8 and `GunEclipse` or `ShotEclipse` owned.
+- `inviter` six times gives 5 spins and one refusal.
+- `TestBuy("AdSpin")` gives `PurchaseGranted` and +1 spin.
+- Equip `ShotEmber` (owned through `spark(0)`) gives `EqShot` `ShotEmber`. `Shared.drawBolt` with `ShotEmber` gives a `Bolt` whose Trail starts at Ember's colour.
+- `TestMenu = "Rewards"` shows the page with 21 Day cells and 8 Segments. The wheel's `WheelResult` names the won prize within 6 s of a spin.
+- `TestPreview = "ShotSupernova"` gives a PreviewNote with "Supernova" and "Spark Crate".
+`M11Check` counts 67 swatches. `M30Check`, `M10Check` and `M29Check` stay at 0 failed.
+Added while testing, 24 Nov 2026:
+- Sparks from play show as a gold `SparkPop` label under the toast (Notify "Sparks"), so "Star Shard found!" and the level banner stay as they were (`M10Check` caught the toast being replaced).
+- The reel draws only the cards inside its window (`face.Visible`); 40 gun ViewportFrames at once stuttered at 30 fps (owner).
+- A first join (`data._new`) is not saved until `Rewards.onLoad` has seen it, so an autosave cannot keep the flag and grant the invite spin twice.
+Status 24 Nov 2026 (Studio, 1 player): `M31Check` 0 failed (all 18 lines, run twice on fresh Plays). `M30Check`, `M29Check`, `M10Check` and `M11Check` (67 swatches) 0 failed. Checked by eye: the Rewards tab (wheel, Spark card, 21 day cells). Not testable in Studio: real rewarded ads (needs the `AdSpin` product id and Roblox serving ads), invites across servers (`Referrals_v1` needs a published place).
+
 **M25. Natural look (owner, 24 Nov 2026: "the world in earlier levels can use different textures / more realistic", "these sunflowers look really dumb too and the dark world also looks bad and when we fall down the down view is also bad").** Files: `src/tools/fetch_textures.py` and `SetupPlace` (3 more photo sets: Limestone, LeafyGrass, Pebble, which Levels 1 to 3 use; all 57 images uploaded by the agent on the owner's yes and their ids in `TEXTURES`); `BuildDecor` (sunflowers and mushrooms become `bush`, trees get a bark trunk, branches and five leafy balls in natural greens, `LEAF` by Day and `LEAF_NIGHT` at Night; islet rock grey `STONE`, turf `TURF`, pilings `BARK`; the cream part clouds and the Night star rivers are gone; an ocean of Terrain water, top at y -70, from x -800 to 5200 and z -1200 to 1200); `BuildLevels` (the five sea sheets `Sunwater` and `*CloudSea` keep their Hazard tag and size but are Transparency 1); `SetupPlace` (`Terrain.Clouds`, Cover 0.55, Density 0.6); `Shared` (the moonlit Night preset in 3.6).
 Examples: fall off the Level 1 dock -> you see the sea far below, then respawn at the checkpoint when you touch the invisible sheet at y -10; switch to Night on Level 2 -> the garden reads in blue moonlight, not near-black; the Level 1 landmark is a 30-tall tree where the sunflower stood.
 Check: `src/tools/M25Check.luau` prints PASS for: no part named Petal, Face, Bud, Cap, Gill, Spot, Cloud, Fruit or StarRiver under `Levels`; every sea sheet Transparency 1; Terrain water at y -74 under every level and every KillY above -70; `Terrain.Clouds` exists; Night Brightness at least 2. `M22Check` 17 made, 0 failed. The owner looks at Levels 1 to 4 in both worlds (taste).

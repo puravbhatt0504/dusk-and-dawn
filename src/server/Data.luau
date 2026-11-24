@@ -34,9 +34,21 @@ local function defaults(): { [string]: any }
 		shards = {},
 		bestSoloMs = 0,
 		bestDuoMs = 0,
-		equipped = { Flash = "Default", Outline = "Default", Trail = "None", Lantern = "Default", Gun = "Default" },
-		gunSkins = {}, -- M30: crate skins owned from crates or Dust, as a set of ids
+		equipped = { Flash = "Default", Outline = "Default", Trail = "None", Lantern = "Default", Gun = "Default", Shot = "Default" },
+		gunSkins = {}, -- M30: crate items owned (M31: Shot effects too), as a set of ids
 		dust = 0, -- M30: from duplicate crate skins, spent on crafting
+		-- M31 (Rewards): days are UTC day numbers, os.time() // 86400
+		sparks = 0,
+		streak = 0,
+		lastLoginDay = 0,
+		freeSpinDay = 0,
+		spins = 0,
+		adDay = 0,
+		adCount = 0,
+		inviteDay = 0,
+		inviteCount = 0,
+		playDay = 0,
+		playSparks = 0,
 		tokens = 3,
 		tipTotal = 0,
 		pranksOn = true,
@@ -65,6 +77,8 @@ function Data.load(player: Player): { [string]: any }
 		for key, value in saved do
 			data[key] = value
 		end
+	else
+		data._new = true -- M31: nothing saved before, a first join (Rewards clears it)
 	end
 	loaded[player] = data
 	return data
@@ -76,8 +90,8 @@ end
 
 function Data.save(player: Player): boolean
 	local data = loaded[player]
-	if not data or data._failed then
-		return false
+	if not data or data._failed or data._new then
+		return false -- M31: a first join saves once Rewards.onLoad has seen it
 	end
 	local ok, problem = pcall(function()
 		(store :: any):SetAsync(keyOf(player), data)

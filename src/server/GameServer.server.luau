@@ -23,6 +23,7 @@ local C = Shared.C
 local Data = require(script.Parent:WaitForChild("Data"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
 local Portals = require(script.Parent:WaitForChild("Portals"))
+local Rewards = require(script.Parent:WaitForChild("Rewards"))
 
 Shared.selfTest()
 Data.selfTest()
@@ -1366,6 +1367,9 @@ local function completeLevel()
 	completing = true
 	local n = ReplicatedStorage:GetAttribute("Level")
 	print(string.format("[Level] level %d complete", n))
+	for _, player in Players:GetPlayers() do
+		Rewards.play(player, C.LevelSparks) -- M31
+	end
 	if n >= lastLevel then
 		finishRun() -- `completing` stays true: the exit goes quiet until another level starts
 		return
@@ -1446,6 +1450,7 @@ local function onShard(player: Player, shard: Instance, touched: BasePart)
 	end
 	player:SetAttribute("Shards", shardsText(Data.get(player) :: any))
 	notify:FireClient(player, "Shard", { id = id })
+	Rewards.play(player, C.ShardSparks) -- M31
 	print(string.format("[Shard] %s collected %s", player.Name, id))
 end
 
@@ -1542,7 +1547,8 @@ local function grantHint(player: Player)
 	notify:FireClient(player, "Hint", { seconds = C.HintSeconds, text = text })
 end
 
-Shop.init({ skipLevel = skipLevel, grantHint = grantHint })
+Shop.init({ skipLevel = skipLevel, grantHint = grantHint, adSpin = Rewards.adSpin } :: any)
+Rewards.init()
 
 -- The Hint button: ignored while a hint shows; the free hint of this level if it is left;
 -- otherwise Roblox's purchase window for Hint (the grant comes with the receipt).
@@ -1643,7 +1649,7 @@ end)
 local craftSkin = remotes:WaitForChild("CraftSkin") :: RemoteEvent
 craftSkin.OnServerEvent:Connect(function(player, id)
 	if typeof(id) == "string" and Shop.craft(player, id) then
-		notify:FireClient(player, "Toast", { text = "Crafted " .. ((Shared.cosmetic("Gun", id) :: any).name or id) .. "!" })
+		notify:FireClient(player, "Toast", { text = "Crafted " .. ((Shared.crateItem(id) :: any).name or id) .. "!" })
 	end
 end)
 
@@ -1915,8 +1921,8 @@ local function onPlayer(player: Player)
 			end
 		end
 		applyTrail(player)
-		Shop.refreshSkins(player)
 		dressLens(player)
+		Rewards.onLoad(player, data) -- M31 (also refreshes the skins)
 	end)
 
 	-- Each player gets a hidden SpawnLocation that follows their checkpoint, and Roblox

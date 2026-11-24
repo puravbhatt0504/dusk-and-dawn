@@ -14,6 +14,7 @@ FILES = [
     "src/server/Data.luau",
     "src/server/Shop.luau",
     "src/server/Portals.luau",
+    "src/server/Rewards.luau",
     "src/client/WorldClient.client.luau",
     "src/client/HUDClient.client.luau",
     "src/tools/SetupPlace.luau",
@@ -46,6 +47,7 @@ FILES = [
     "src/tools/M29Check.luau",
     "src/tools/M29DuoCheck.luau",
     "src/tools/M30Check.luau",
+    "src/tools/M31Check.luau",
 ]
 INSTALL = [  # file, service expression, class, name
     ("src/shared/Shared.luau", 'game:GetService("ReplicatedStorage")', "ModuleScript", "Shared"),
@@ -53,6 +55,7 @@ INSTALL = [  # file, service expression, class, name
     ("src/server/Data.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Data"),
     ("src/server/Shop.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Shop"),
     ("src/server/Portals.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Portals"),
+    ("src/server/Rewards.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Rewards"),
     ("src/client/WorldClient.client.luau", 'game:GetService("StarterPlayer").StarterPlayerScripts', "LocalScript", "WorldClient"),
     ("src/client/HUDClient.client.luau", 'game:GetService("StarterGui").HUD', "LocalScript", "HUDClient"),
 ]

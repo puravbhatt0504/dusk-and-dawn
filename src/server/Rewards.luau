@@ -1,0 +1,362 @@
+-- Rewards (ModuleScript) -> ServerScriptService.Rewards
+-- Milestone M31: login track, Sparks, the Spark Crate, the wheel, ad and invite spins.
+-- Contract: PLAN.md M31. Days are UTC day numbers, os.time() // 86400.
+-- Player attributes: Sparks, Streak, FreeSpin, Spins, PlaySparksLeft, AdSpinsLeft.
+-- ponytail: the login reward and the free spin follow the day the player joined; someone
+-- playing across UTC midnight gets the new day on their next join.
+
+local AdService = game:GetService("AdService")
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
+local C = Shared.C
+local Data = require(script.Parent:WaitForChild("Data"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local notify = remotes:WaitForChild("Notify") :: RemoteEvent
+
+local Rewards = {}
+
+local function today(): number
+	return os.time() // 86400
+end
+
+local function nameOf(id: string): string
+	local item = Shared.crateItem(id)
+	return if item then item.name or id else id
+end
+
+-- The attributes the Rewards page reads.
+function Rewards.refresh(player: Player)
+	local data = Data.get(player)
+	if not data or not player.Parent then
+		return
+	end
+	local t = today()
+	player:SetAttribute("Sparks", data.sparks)
+	player:SetAttribute("Streak", data.streak)
+	player:SetAttribute("FreeSpin", data.freeSpinDay ~= t)
+	player:SetAttribute("Spins", data.spins)
+	player:SetAttribute("PlaySparksLeft", C.PlaySparksCap - (if data.playDay == t then data.playSparks else 0))
+	player:SetAttribute("AdSpinsLeft", C.AdSpinsPerDay - (if data.adDay == t then data.adCount else 0))
+	Shop.refreshSkins(player)
+end
+
+-- A random item of this slot, tier list and source that the player does not own, or nil.
+local function unowned(player: Player, slot: string, tiers: { string }, source: string?): string?
+	local list = {}
+	for _, item in Shared.Cosmetics[slot] do
+		if item.rarity and table.find(tiers, item.rarity) and item.source == source and not Shop.ownsSkin(player, item.id) then
+			table.insert(list, item.id)
+		end
+	end
+	return if #list > 0 then list[math.random(#list)] else nil
+end
+
+-- One of these ids the player does not own (picked evenly), or nil.
+local function oneOf(player: Player, ids: { string }): string?
+	local list = {}
+	for _, id in ids do
+		if not Shop.ownsSkin(player, id) then
+			table.insert(list, id)
+		end
+	end
+	return if #list > 0 then list[math.random(#list)] else nil
+end
+
+-- Steps the login track. Returns the day, the reward kind (nil when today was counted
+-- already) and the item id given, if any.
+function Rewards.login(player: Player): (number, string?, string?)
+	local data = Data.get(player) :: any
+	local streak, newDay = Shared.loginStep(data.lastLoginDay, data.streak, today())
+	data.streak, data.lastLoginDay = streak, today()
+	if not newDay then
+		Rewards.refresh(player)
+		return streak, nil, nil
+	end
+	local kind = Shared.loginReward(streak)
+	local id = nil
+	if kind == "skin" then
+		id = unowned(player, "Gun", { "Rare", "Epic" }, nil)
+	elseif kind == "shot" then
+		id = unowned(player, "Shot", { "Rare", "Epic" }, "spark")
+	elseif kind == "exclusive" then
+		id = oneOf(player, { "GunDawnbreaker" })
+	end
+	local text
+	if id then
+		Shop.giveItem(player, id)
+		text = string.format("Day %d: %s!", streak, nameOf(id))
+	else
+		local amount = if kind == "sparks" then C.DailySparks else C.SparkCrateCost -- nothing left to give
+		data.sparks += amount
+		text = string.format("Day %d: +%d Sparks", streak, amount)
+	end
+	Data.save(player)
+	Rewards.refresh(player)
+	task.delay(4, function() -- after the HUD has loaded
+		if player.Parent then
+			notify:FireClient(player, "Toast", { text = text })
+		end
+	end)
+	return streak, kind, id
+end
+
+-- Sparks from levels and shards, under the daily cap. Returns what was given.
+function Rewards.play(player: Player, amount: number): number
+	local data = Data.get(player)
+	if not data then
+		return 0
+	end
+	if data.playDay ~= today() then
+		data.playDay, data.playSparks = today(), 0
+	end
+	local give = Shared.sparksCapped(data.playSparks, amount, C.PlaySparksCap)
+	data.playSparks += give
+	data.sparks += give
+	Rewards.refresh(player)
+	if give > 0 then -- its own label, so the shard and level toasts stay
+		notify:FireClient(player, "Sparks", { amount = give })
+	end
+	return give
+end
+
+-- Opens a Spark Crate for SparkCrateCost Sparks. Returns the item id, or nil when refused.
+function Rewards.openSparkCrate(player: Player, r: number): string?
+	local data = Data.get(player)
+	if not data or data.sparks < C.SparkCrateCost then
+		return nil
+	end
+	data.sparks -= C.SparkCrateCost
+	local id, duplicate, dust = Shop.openCrate(player, r, "Spark")
+	Data.save(player)
+	Rewards.refresh(player)
+	notify:FireClient(player, "Crate", { id = id, duplicate = duplicate, dust = dust, crate = "Spark" })
+	return id
+end
+
+-- One spin: the free one of today first, then a banked one. Returns the segment index and
+-- the prize { text, id?, duplicate?, dust? }, or nil when there is no spin.
+function Rewards.spin(player: Player, r: number): (number?, { [string]: any }?)
+	local data = Data.get(player)
+	if not data then
+		return nil, nil
+	end
+	if data.freeSpinDay ~= today() then
+		data.freeSpinDay = today()
+	elseif data.spins > 0 then
+		data.spins -= 1
+	else
+		return nil, nil
+	end
+	local index = Shared.rollWheel(r)
+	local segment = Shared.Wheel[index]
+	local prize: { [string]: any } = { text = segment.label }
+	local id = nil
+	if segment.kind == "crate" then
+		id = Shared.rollCrate(Random.new():NextNumber(), "Spark")
+	elseif segment.kind == "shot" then
+		id = unowned(player, "Shot", { "Rare" }, "spark")
+	elseif segment.kind == "jackpot" then
+		id = oneOf(player, { "GunEclipse", "ShotEclipse" })
+	end
+	if id then
+		prize.id = id
+		prize.duplicate, prize.dust = Shop.giveItem(player, id)
+		prize.text = nameOf(id) .. "!"
+	elseif segment.kind == "dust" or segment.kind == "jackpot" then
+		local amount = segment.amount or 150 -- both Eclipse items owned
+		data.dust += amount
+		prize.text = "+" .. amount .. " Dust"
+	else
+		local amount = segment.amount or C.SparkCrateCost -- every Rare effect owned
+		data.sparks += amount
+		prize.text = "+" .. amount .. " Sparks"
+	end
+	print(string.format("[Rewards] %s spun %d: %s", player.Name, index, prize.text))
+	Data.save(player)
+	Rewards.refresh(player)
+	prize.index = index
+	notify:FireClient(player, "Wheel", prize)
+	return index, prize
+end
+
+-- The AdSpin receipt (Shop.grant): a rewarded video watched to the end.
+function Rewards.adSpin(player: Player): boolean
+	local data = Data.get(player)
+	if not data or (data._failed and not RunService:IsStudio()) then
+		return false -- the spin could not be saved; Roblox offers the receipt again later
+	end
+	if data.adDay ~= today() then
+		data.adDay, data.adCount = today(), 0
+	end
+	data.adCount += 1
+	data.spins += 1
+	Rewards.refresh(player)
+	notify:FireClient(player, "Toast", { text = "+1 spin" })
+	return true
+end
+
+-- +1 spin for an invite, at most InviteSpinsPerDay a day. true when given.
+function Rewards.inviteSpin(player: Player): boolean
+	local data = Data.get(player)
+	if not data then
+		return false
+	end
+	if data.inviteDay ~= today() then
+		data.inviteDay, data.inviteCount = today(), 0
+	end
+	if data.inviteCount >= C.InviteSpinsPerDay then
+		return false
+	end
+	data.inviteCount += 1
+	data.spins += 1
+	Rewards.refresh(player)
+	notify:FireClient(player, "Toast", { text = "A friend joined: +1 spin" })
+	return true
+end
+
+-- Invite spins for players in another server wait in Referrals_v1 until their next join.
+local referrals: any = nil
+local function referralStore(): DataStore?
+	if referrals == nil then
+		local ok, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Referrals_v1")
+		referrals = if ok then store else false
+	end
+	return referrals or nil
+end
+
+-- A first join through a friend's invite: +1 spin here, +1 for the friend.
+function Rewards.invitee(player: Player, inviterId: number)
+	local data = Data.get(player)
+	if not data or inviterId == player.UserId or inviterId <= 0 then
+		return
+	end
+	data.spins += 1
+	Rewards.refresh(player)
+	local inviter = Players:GetPlayerByUserId(inviterId)
+	if inviter and Data.get(inviter) then
+		Rewards.inviteSpin(inviter)
+	else
+		local store = referralStore()
+		if store then
+			pcall(store.UpdateAsync, store, "r_" .. inviterId, function(old)
+				return (tonumber(old) or 0) + 1
+			end)
+		end
+	end
+end
+
+-- ponytail: pending spins over the daily cap are dropped, and a claim whose save then fails
+-- is lost; a per-invite ledger fixes both if invites ever matter that much.
+local function claimPending(player: Player)
+	local store = referralStore()
+	if not store then
+		return
+	end
+	local pending = 0
+	pcall(store.UpdateAsync, store, "r_" .. player.UserId, function(old)
+		pending = tonumber(old) or 0
+		return if pending > 0 then 0 else nil
+	end)
+	for _ = 1, pending do
+		Rewards.inviteSpin(player)
+	end
+end
+
+-- After Data.load: invite as invitee (first join only), pending invite spins, login track.
+function Rewards.onLoad(player: Player, data: { [string]: any })
+	if data._new then
+		data._new = nil
+		local ok, join = pcall(player.GetJoinData, player)
+		local inviterId = ok and join and join.ReferredByPlayerId
+		if typeof(inviterId) == "number" then
+			Rewards.invitee(player, inviterId)
+		end
+	end
+	if not data._failed then
+		claimPending(player)
+	end
+	Rewards.login(player)
+end
+
+local lastAct: { [Player]: number } = {}
+local function cooled(player: Player): boolean -- one wheel or crate action per 4 s (the animations)
+	if os.clock() - (lastAct[player] or -math.huge) < 4 then
+		return false
+	end
+	lastAct[player] = os.clock()
+	return true
+end
+
+function Rewards.init()
+	local spinWheel = remotes:WaitForChild("SpinWheel") :: RemoteEvent
+	spinWheel.OnServerEvent:Connect(function(player)
+		if cooled(player) then
+			Rewards.spin(player, Random.new():NextNumber())
+		end
+	end)
+	local openSparkCrate = remotes:WaitForChild("OpenSparkCrate") :: RemoteEvent
+	openSparkCrate.OnServerEvent:Connect(function(player)
+		if cooled(player) then
+			Rewards.openSparkCrate(player, Random.new():NextNumber())
+		end
+	end)
+	local watchAd = remotes:WaitForChild("WatchAd") :: RemoteEvent
+	watchAd.OnServerEvent:Connect(function(player)
+		if player:GetAttribute("CratesAllowed") ~= true or (player:GetAttribute("AdSpinsLeft") or 0) <= 0 or not cooled(player) then
+			return
+		elseif C.Products.AdSpin == 0 then
+			warn("[Rewards] the AdSpin product id is not set (Shared.C.Products.AdSpin)")
+			notify:FireClient(player, "Toast", { text = "Ads need the AdSpin product id" })
+			return
+		end
+		local ok, problem = pcall(function()
+			local reward = AdService:CreateAdRewardFromDevProductId(C.Products.AdSpin)
+			AdService:ShowRewardedVideoAdAsync(player, reward)
+		end)
+		if not ok then
+			warn("[Rewards] ad failed: " .. tostring(problem))
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastAct[player] = nil
+	end)
+
+	-- Studio only: src/tools/M31Check.luau drives every reward with chosen rolls.
+	if RunService:IsStudio() then
+		local test = Instance.new("RemoteFunction")
+		test.Name = "TestRewards"
+		test.Parent = remotes
+		test.OnServerInvoke = function(player, action, a, b)
+			local data = Data.get(player) :: any
+			if not data then
+				return nil
+			elseif action == "login" then
+				data.lastLoginDay, data.streak = today() + a, b
+				return Rewards.login(player)
+			elseif action == "spin" then
+				return Rewards.spin(player, a)
+			elseif action == "spark" then
+				return Rewards.openSparkCrate(player, a)
+			elseif action == "invitee" then
+				return Rewards.invitee(player, a)
+			elseif action == "inviter" then
+				return Rewards.inviteSpin(player)
+			elseif action == "play" then
+				return Rewards.play(player, a)
+			elseif action == "sparks" then
+				data.sparks = a
+				Rewards.refresh(player)
+				return data.sparks
+			end
+			return nil
+		end
+	end
+end
+
+return Rewards

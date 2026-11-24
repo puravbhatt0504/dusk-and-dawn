@@ -66,7 +66,7 @@ end
 -- The rule itself is Shared.canWear, so the Wardrobe on the client shows the same locks.
 function Shop.canEquip(player: Player, slot: string, id: string): boolean
 	return Shared.canWear(slot, id, function(key)
-		return if Shared.cosmetic("Gun", key) then Shop.ownsSkin(player, key) else Shop.owns(player, key)
+		return if Shared.crateItem(key) then Shop.ownsSkin(player, key) else Shop.owns(player, key)
 	end, Shared.shardCount(player:GetAttribute("Shards")))
 end
 
@@ -85,23 +85,29 @@ function Shop.refreshSkins(player: Player)
 	player:SetAttribute("Dust", data.dust)
 end
 
--- Opens one crate for a roll 0 <= r < 1: a new skin, or a duplicate worth its tier's Dust.
-function Shop.openCrate(player: Player, r: number): (string?, boolean, number)
-	local data = Data.get(player)
-	if not data then
-		return nil, false, 0
-	end
-	local id = Shared.rollCrate(r)
+-- Gives a crate item: new, or a duplicate worth its tier's Dust (M31: also for rewards).
+function Shop.giveItem(player: Player, id: string): (boolean, number)
+	local data = Data.get(player) :: any
 	local duplicate = Shop.ownsSkin(player, id)
 	local dust = 0
 	if duplicate then
-		dust = (Shared.rarity((Shared.cosmetic("Gun", id) :: any).rarity) :: any).dust
+		dust = (Shared.rarity((Shared.crateItem(id) :: any).rarity) :: any).dust
 		data.dust += dust
 	else
 		data.gunSkins[id] = true
 	end
 	Shop.refreshSkins(player)
-	print(string.format("[Shop] crate for %s: %s%s", player.Name, id, if duplicate then " (duplicate +" .. dust .. " Dust)" else ""))
+	return duplicate, dust
+end
+
+-- Opens one crate ("Portal" by default, M31 "Spark") for a roll 0 <= r < 1.
+function Shop.openCrate(player: Player, r: number, crate: string?): (string?, boolean, number)
+	if not Data.get(player) then
+		return nil, false, 0
+	end
+	local id = Shared.rollCrate(r, crate)
+	local duplicate, dust = Shop.giveItem(player, id)
+	print(string.format("[Shop] %s crate for %s: %s%s", crate or "Portal", player.Name, id, if duplicate then " (duplicate +" .. dust .. " Dust)" else ""))
 	return id, duplicate, dust
 end
 
@@ -109,7 +115,7 @@ end
 function Shop.craft(player: Player, id: string): boolean
 	local data = Data.get(player)
 	local item = Shared.cosmetic("Gun", id)
-	local tier = item and Shared.rarity(item.rarity)
+	local tier = item and not item.source and Shared.rarity(item.rarity) -- M31: earned items cannot be crafted
 	if not data or not tier or Shop.ownsSkin(player, id) or data.dust < tier.craft then
 		return false
 	end
@@ -152,6 +158,8 @@ function Shop.grant(userId: number, key: string?, purchaseId: string): Enum.Prod
 			notify:FireClient(player, "Crate", { id = id, duplicate = duplicate, dust = dust })
 		end
 		done = true
+	elseif key == "AdSpin" then -- M31: a rewarded video ad watched to the end
+		done = (handlers :: any).adSpin(player)
 	elseif key == "SkipLevel" then
 		done = handlers.skipLevel(player)
 	elseif key == "Hint" then

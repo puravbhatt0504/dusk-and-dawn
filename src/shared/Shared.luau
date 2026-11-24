@@ -78,7 +78,7 @@ Shared.C = {
 
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
-	Products = { SkipLevel = 0, Hint = 0, GunCrate = 0 },
+	Products = { SkipLevel = 0, Hint = 0, GunCrate = 0, AdSpin = 0 }, -- AdSpin: granted by a rewarded video ad (M31)
 	Passes = {
 		FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0,
 		-- M30: one pass per crate skin, keyed by its id, at its tier's price (Shared.Rarities)
@@ -89,6 +89,15 @@ Shared.C = {
 		GunCircuit = 0, GunWyrmfire = 0, GunSunfade = 0, GunRonin = 0, GunVoid = 0, GunCrown = 0,
 	},
 	CratePrice = 49, -- Robux, the GunCrate product (M30)
+	-- M31: Sparks (earned only, never sold), the Spark Crate, the login track and the wheel.
+	DailySparks = 40,
+	SparkCrateCost = 120, -- 3 days of logins
+	LevelSparks = 30,
+	ShardSparks = 60,
+	PlaySparksCap = 600, -- levels plus shards a day: 5 Spark Crates
+	AdSpinsPerDay = 5,
+	InviteSpinsPerDay = 5,
+	StreakDays = 21,
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.
@@ -242,7 +251,7 @@ Shared.Passes = {
 -- Every cosmetic by slot, the free one first (design/art-audio.md section 10). An item has
 -- `pass` (unlocked by that game pass) or `shards` (unlocked by that many Star Shards) or
 -- neither (free). `color` is an outline tint; `colors` a trail's start and end colour.
-Shared.Slots = { "Flash", "Outline", "Trail", "Lantern", "Gun" }
+Shared.Slots = { "Flash", "Outline", "Trail", "Lantern", "Gun", "Shot" }
 Shared.Cosmetics = {
 	Flash = {
 		{ id = "Default" },
@@ -322,6 +331,48 @@ Shared.Cosmetics = {
 			fx = { colors = { Color3.fromHex("FF6B6B"), Color3.fromHex("330008") }, rate = 16, speed = 0.3, up = 0, size = 0.15, life = 1.2 } },
 		{ id = "GunCrown", name = "Crown", rarity = "Mythic", body = Color3.fromHex("F7F2E6"), bodyMaterial = Enum.Material.Marble, accent = Color3.fromHex("FFD24A"),
 			fx = { colors = { Color3.fromHex("FFF6C2"), Color3.fromHex("FFC21A") }, rate = 18, speed = 0.6, up = 0.6, size = 0.14, life = 1.1 } },
+		-- M31: earned skins. `source` keeps them out of the Robux Portal Crate: "spark" (the Spark
+		-- Crate), "login" (login day 21), "wheel" (the wheel jackpot).
+		{ id = "GunAurora", name = "Aurora", rarity = "Legendary", source = "spark", body = Color3.fromHex("0E2A2A"), accent = Color3.fromHex("3EFFB0"),
+			cycle = { Color3.fromHex("3EFFB0"), Color3.fromHex("5CE1E6"), Color3.fromHex("FF7AC8") }, cycleOn = "accent",
+			fx = { colors = { Color3.fromHex("3EFFB0"), Color3.fromHex("5CE1E6") }, rate = 10, speed = 0.3, up = 1.5, size = 0.12, life = 1.3 } },
+		{ id = "GunObsidian", name = "Obsidian", rarity = "Legendary", source = "spark", body = Color3.fromHex("121212"), bodyMaterial = Enum.Material.Glass, accent = Color3.fromHex("FF7A1A"),
+			fx = { colors = { Color3.fromHex("FFB04A"), Color3.fromHex("FF4A1A") }, rate = 12, speed = 0.5, up = 2.5, size = 0.1, life = 0.9 } },
+		{ id = "GunStarforged", name = "Starforged", rarity = "Mythic", source = "spark", body = Color3.fromHex("0A1630"), bodyMaterial = Enum.Material.Foil, accent = Color3.fromHex("FFD24A"),
+			cycle = { Color3.fromHex("FFD24A"), Color3.fromHex("FFFFFF"), Color3.fromHex("5CE1E6") }, cycleOn = "accent",
+			fx = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("FFD24A") }, rate = 20, speed = 0.4, up = 0, size = 0.13, life = 1.4 } },
+		{ id = "GunSolarFlare", name = "Solar Flare", rarity = "Mythic", source = "spark", body = Color3.fromHex("FFB020"), accent = Color3.fromHex("FFF2B0"),
+			cycle = { Color3.fromHex("FFB020"), Color3.fromHex("FF5A1F"), Color3.fromHex("FFE066") }, cycleOn = "body",
+			fx = { colors = { Color3.fromHex("FFF2B0"), Color3.fromHex("FF5A1F") }, rate = 26, speed = 1.2, up = 3, size = 0.18, life = 0.8 } },
+		{ id = "GunDawnbreaker", name = "Dawnbreaker", rarity = "Legendary", source = "login", body = Color3.fromHex("FFF4DE"), bodyMaterial = Enum.Material.Marble, accent = Color3.fromHex("F2B53A"),
+			cycle = { Color3.fromHex("F2B53A"), Color3.fromHex("5CE1E6") }, cycleOn = "accent",
+			fx = { colors = { Color3.fromHex("FFF4D6"), Color3.fromHex("F2B53A") }, rate = 12, speed = 0.4, up = 1, size = 0.12, life = 1.2 } },
+		{ id = "GunEclipse", name = "Eclipse", rarity = "Mythic", source = "wheel", body = Color3.fromHex("030303"), bodyMaterial = Enum.Material.ForceField, accent = Color3.fromHex("FFC21A"),
+			cycle = { Color3.fromHex("FFC21A"), Color3.fromHex("FF2E4D"), Color3.fromHex("FFFFFF") }, cycleOn = "accent",
+			fx = { colors = { Color3.fromHex("FFE9A8"), Color3.fromHex("FF2E4D") }, rate = 30, speed = 0.7, up = 0, size = 0.16, life = 1.3 } },
+	},
+	-- M31: firing effects. The bolt's core keeps the world colour; these restyle its trail, size
+	-- and sparkles (Shared.drawBolt). `cycle` blends the trail through its colours.
+	Shot = {
+		{ id = "Default" },
+		{ id = "ShotEmber", name = "Ember", rarity = "Rare", source = "spark", trail = { Color3.fromHex("FFB04A"), Color3.fromHex("FF3A1F") }, life = 0.2 },
+		{ id = "ShotFrost", name = "Frost", rarity = "Rare", source = "spark", trail = { Color3.fromHex("E8FBFF"), Color3.fromHex("7FD4FF") }, life = 0.2 },
+		{ id = "ShotToxic", name = "Toxic", rarity = "Rare", source = "spark", trail = { Color3.fromHex("A8FF3E"), Color3.fromHex("2E7D32") }, life = 0.2 },
+		{ id = "ShotGilded", name = "Gilded", rarity = "Rare", source = "spark", trail = { Color3.fromHex("FFE066"), Color3.fromHex("C98A1A") }, life = 0.2 },
+		{ id = "ShotComet", name = "Comet", rarity = "Epic", source = "spark", trail = { Color3.fromHex("FFFFFF"), Color3.fromHex("5CE1E6") }, life = 0.4, width = 0.4,
+			sparkle = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("BFF6FF") }, rate = 60, size = 0.15 } },
+		{ id = "ShotSakura", name = "Sakura", rarity = "Epic", source = "spark", trail = { Color3.fromHex("FFC4DA"), Color3.fromHex("FF6FA8") }, life = 0.3, width = 0.3,
+			sparkle = { colors = { Color3.fromHex("FFB3CF"), Color3.fromHex("FFFFFF") }, rate = 40, size = 0.2 } },
+		{ id = "ShotNeon", name = "Neon", rarity = "Epic", source = "spark", trail = { Color3.fromHex("FF2EA6"), Color3.fromHex("2EF2FF") }, life = 0.3, width = 0.3 },
+		{ id = "ShotDragon", name = "Dragonbreath", rarity = "Legendary", source = "spark", trail = { Color3.fromHex("FFD24A"), Color3.fromHex("FF3A0A") }, life = 0.35, width = 0.6, size = 0.5,
+			sparkle = { colors = { Color3.fromHex("FFD24A"), Color3.fromHex("FF3A0A") }, rate = 120, size = 0.35 } },
+		{ id = "ShotAurora", name = "Aurora", rarity = "Legendary", source = "spark", trail = { Color3.fromHex("3EFFB0"), Color3.fromHex("5CE1E6") }, life = 0.45, width = 0.45,
+			cycle = { Color3.fromHex("3EFFB0"), Color3.fromHex("5CE1E6"), Color3.fromHex("FF7AC8") } },
+		{ id = "ShotSupernova", name = "Supernova", rarity = "Mythic", source = "spark", trail = { Color3.fromHex("FFFFFF"), Color3.fromHex("FFB020") }, life = 0.5, width = 0.7, size = 0.6,
+			sparkle = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("FF5A1F") }, rate = 160, size = 0.4 } },
+		{ id = "ShotEclipse", name = "Eclipse", rarity = "Mythic", source = "wheel", trail = { Color3.fromHex("FFC21A"), Color3.fromHex("050505") }, life = 0.55, width = 0.7, size = 0.55,
+			sparkle = { colors = { Color3.fromHex("FFE9A8"), Color3.fromHex("FF2E4D") }, rate = 160, size = 0.35 },
+			cycle = { Color3.fromHex("FFC21A"), Color3.fromHex("FF2E4D") } },
 	},
 }
 
@@ -341,18 +392,22 @@ function Shared.rarity(key: string?): { [string]: any }?
 	end
 	return nil
 end
-local function tierSkins(key: string): { { [string]: any } }
+-- A crate's items of one tier: "Portal" (default) is the Gun skins with no `source`; "Spark"
+-- (M31) is the Gun then Shot items with source "spark".
+local function tierSkins(key: string, crate: string?): { { [string]: any } }
 	local list = {}
-	for _, item in Shared.Cosmetics.Gun do
-		if item.rarity == key then
-			table.insert(list, item)
+	for _, slot in (if crate == "Spark" then { "Gun", "Shot" } else { "Gun" }) do
+		for _, item in Shared.Cosmetics[slot] do
+			if item.rarity == key and item.source == (if crate == "Spark" then "spark" else nil) then
+				table.insert(list, item)
+			end
 		end
 	end
 	return list
 end
 
--- The crate skin for a roll 0 <= r < 1: a tier by cumulative weight, then a skin evenly in it.
-function Shared.rollCrate(r: number): string
+-- The crate item for a roll 0 <= r < 1: a tier by cumulative weight, then an item evenly in it.
+function Shared.rollCrate(r: number, crate: string?): string
 	local total = 0
 	for _, tier in Shared.Rarities do
 		total += tier.weight
@@ -360,20 +415,20 @@ function Shared.rollCrate(r: number): string
 	local at = r * total
 	for _, tier in Shared.Rarities do
 		if at < tier.weight then
-			local skins = tierSkins(tier.key)
+			local skins = tierSkins(tier.key, crate)
 			return skins[math.floor(at / tier.weight * #skins) + 1].id
 		end
 		at -= tier.weight
 	end
-	local last = tierSkins(Shared.Rarities[#Shared.Rarities].key)
+	local last = tierSkins(Shared.Rarities[#Shared.Rarities].key, crate)
 	return last[#last].id
 end
 
--- Every crate skin with its chance in percent, in Cosmetics order (shown before buying).
-function Shared.crateOdds(): { { id: string, rarity: string, chance: number } }
+-- Every crate item with its chance in percent, in Cosmetics order (shown before buying).
+function Shared.crateOdds(crate: string?): { { id: string, rarity: string, chance: number } }
 	local out = {}
 	for _, tier in Shared.Rarities do
-		local skins = tierSkins(tier.key)
+		local skins = tierSkins(tier.key, crate)
 		for _, item in skins do
 			table.insert(out, { id = item.id, rarity = tier.key, chance = tier.weight / #skins })
 		end
@@ -442,6 +497,121 @@ function Shared.cosmetic(slot: string, id: string): { [string]: any }?
 		end
 	end
 	return nil
+end
+
+-- M31: a crate item (Gun or Shot, anything with a rarity) by id, and its slot.
+function Shared.crateItem(id: string): ({ [string]: any }?, string?)
+	for _, slot in { "Gun", "Shot" } do
+		local item = Shared.cosmetic(slot, id)
+		if item and item.rarity then
+			return item, slot
+		end
+	end
+	return nil, nil
+end
+
+-- M31 login track: consecutive UTC days in a StreakDays cycle; a missed day starts again at 1.
+function Shared.loginStep(lastDay: number, streak: number, today: number): (number, boolean)
+	if lastDay == today then
+		return streak, false
+	elseif lastDay == today - 1 then
+		return streak % Shared.C.StreakDays + 1, true
+	end
+	return 1, true
+end
+function Shared.loginReward(day: number): string
+	return if day == 7 then "skin" elseif day == 14 then "shot" elseif day == 21 then "exclusive" else "sparks"
+end
+
+-- M31 wheel, clockwise from the top; weights in percent. The jackpot gives GunEclipse or ShotEclipse.
+Shared.Wheel = {
+	{ label = "15 Sparks", kind = "sparks", amount = 15, weight = 30 },
+	{ label = "40 Sparks", kind = "sparks", amount = 40, weight = 22 },
+	{ label = "20 Dust", kind = "dust", amount = 20, weight = 18 },
+	{ label = "120 Sparks", kind = "sparks", amount = 120, weight = 12 },
+	{ label = "60 Dust", kind = "dust", amount = 60, weight = 8 },
+	{ label = "Spark Crate", kind = "crate", weight = 6.95 },
+	{ label = "Shot effect", kind = "shot", weight = 3 },
+	{ label = "ECLIPSE", kind = "jackpot", weight = 0.05 },
+}
+function Shared.rollWheel(r: number): number
+	local at = r * 100
+	for index, segment in Shared.Wheel do
+		if at < segment.weight then
+			return index
+		end
+		at -= segment.weight
+	end
+	return #Shared.Wheel
+end
+
+-- M31: Sparks from play today, never past the cap. (0, 30, 600) -> 30; (590, 30, 600) -> 10.
+function Shared.sparksCapped(earnedToday: number, amount: number, cap: number): number
+	return math.max(0, math.min(amount, cap - earnedToday))
+end
+
+-- M31: a bolt from `from` to `to` at 400 studs a second (client only). Its core is `colour`
+-- (the world's); the Shot effect `shotId` restyles the trail, size and sparkles.
+function Shared.drawBolt(from: Vector3, to: Vector3, colour: Color3, shotId: string?, landed: () -> ())
+	local RunService = game:GetService("RunService")
+	local item = Shared.cosmetic("Shot", shotId or "Default") or Shared.Cosmetics.Shot[1]
+	local part = Instance.new("Part")
+	part.Name = "Bolt"
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.one * (item.size or 0.35)
+	part.Material = Enum.Material.Neon
+	part.Color = colour
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+	part.Position = from
+	local half = (item.width or 0.24) / 2
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(0, half, 0), Vector3.new(0, -half, 0)
+	a0.Parent, a1.Parent = part, part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = if item.trail then ColorSequence.new(item.trail[1], item.trail[2]) else ColorSequence.new(colour)
+	trail.LightEmission = 1
+	trail.Lifetime = item.life or 0.12
+	trail.Transparency = NumberSequence.new(0, 1)
+	trail.Parent = part
+	local linger = trail.Lifetime
+	if item.sparkle then
+		local fx = Instance.new("ParticleEmitter")
+		fx.Color = ColorSequence.new(item.sparkle.colors[1], item.sparkle.colors[2])
+		fx.LightEmission = 1
+		fx.Rate = item.sparkle.rate
+		fx.Size = NumberSequence.new(item.sparkle.size, 0)
+		fx.Lifetime = NumberRange.new(0.25, 0.45)
+		fx.Speed = NumberRange.new(1, 3)
+		fx.SpreadAngle = Vector2.new(180, 180)
+		fx.Parent = part
+		linger = math.max(linger, 0.45)
+	end
+	part.Parent = workspace.CurrentCamera
+	local distance = (to - from).Magnitude
+	local travelled = 0
+	local conn: RBXScriptConnection
+	conn = RunService.RenderStepped:Connect(function(dt)
+		travelled += 400 * dt
+		if item.cycle then
+			local n = #item.cycle
+			local t = os.clock() * 2 % n
+			local a, b = item.cycle[math.floor(t) + 1], item.cycle[math.floor(t + 1) % n + 1]
+			trail.Color = ColorSequence.new(a:Lerp(b, t % 1), item.trail[2])
+		end
+		if travelled >= distance then
+			conn:Disconnect()
+			part.Position = to
+			local fx = part:FindFirstChildOfClass("ParticleEmitter")
+			if fx then
+				fx.Enabled = false
+			end
+			game:GetService("Debris"):AddItem(part, linger)
+			landed()
+		else
+			part.Position = from:Lerp(to, travelled / distance)
+		end
+	end)
 end
 
 -- How many shards a Shards attribute holds: "" -> 0, "L1,L3" -> 2.
@@ -663,6 +833,30 @@ function Shared.selfTest()
 	assert(Shared.canWear("Gun", "GunJade", noPass, 0) == true, "free colour")
 	assert(Shared.canWear("Gun", "GunEmber", noPass, 5) == false, "crate skin not owned")
 	assert(Shared.canWear("Gun", "GunEmber", function(id) return id == "GunEmber" end, 0) == true, "crate skin owned")
+	-- M31 (PLAN.md M31)
+	for _, row in { { 0, "ShotEmber" }, { 0.70, "ShotComet" }, { 0.92, "GunAurora" }, { 0.99, "GunStarforged" }, { 0.9999, "ShotSupernova" } } do
+		assert(Shared.rollCrate(row[1], "Spark") == row[2], "rollCrate(" .. row[1] .. ", Spark)")
+	end
+	local sparkSum = 0
+	for _, row in Shared.crateOdds("Spark") do
+		sparkSum += row.chance
+	end
+	assert(#Shared.crateOdds("Spark") == 14 and math.abs(sparkSum - 100) < 1e-6, "Spark odds: 14 rows, sum 100")
+	for _, row in { { 0, 0, 100, 1, true }, { 99, 6, 100, 7, true }, { 100, 7, 100, 7, false }, { 98, 7, 100, 1, true }, { 99, 21, 100, 1, true } } do
+		local streak, newDay = Shared.loginStep(row[1], row[2], row[3])
+		assert(streak == row[4] and newDay == row[5], string.format("loginStep(%d, %d, %d)", row[1], row[2], row[3]))
+	end
+	assert(Shared.loginReward(7) == "skin" and Shared.loginReward(14) == "shot" and Shared.loginReward(21) == "exclusive" and Shared.loginReward(3) == "sparks", "loginReward")
+	for _, row in { { 0, 1 }, { 0.2999, 1 }, { 0.30, 2 }, { 0.9994, 7 }, { 0.9995, 8 } } do
+		assert(Shared.rollWheel(row[1]) == row[2], "rollWheel(" .. row[1] .. ")")
+	end
+	local wheelSum = 0
+	for _, segment in Shared.Wheel do
+		wheelSum += segment.weight
+	end
+	assert(#Shared.Wheel == 8 and math.abs(wheelSum - 100) < 1e-6, "wheel weights sum 100")
+	assert(Shared.sparksCapped(0, 30, 600) == 30 and Shared.sparksCapped(590, 30, 600) == 10 and Shared.sparksCapped(600, 60, 600) == 0, "sparksCapped")
+	assert(Shared.crateItem("ShotEclipse") ~= nil and Shared.crateItem("GunJade") == nil, "crateItem")
 
 	assert(Shared.flipPhase(0) == "Day", "flipPhase(0)")
 	assert(Shared.flipPhase(5.99) == "Day", "flipPhase(5.99)")

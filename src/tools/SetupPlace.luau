@@ -455,10 +455,11 @@ local function menuButtonAt(parent, name, text, position, size)
 	panel(button, 20)
 	return button
 end
-for index, row in { { "TabLevels", "Levels" }, { "TabShop", "Shop" }, { "TabCrates", "Crates" }, { "TabWardrobe", "Wardrobe" } } do
-	menuButtonAt(menu, row[1], row[2], UDim2.new(0, 16 + (index - 1) * 148, 0, 56), UDim2.new(0, 140, 0, 40))
+-- M31: five tabs, 110 wide and 118 apart.
+for index, row in { { "TabLevels", "Levels" }, { "TabShop", "Shop" }, { "TabCrates", "Crates" }, { "TabWardrobe", "Wardrobe" }, { "TabRewards", "Rewards" } } do
+	menuButtonAt(menu, row[1], row[2], UDim2.new(0, 16 + (index - 1) * 118, 0, 56), UDim2.new(0, 110, 0, 40))
 end
-for _, name in { "Levels", "Shop", "Crates", "Wardrobe" } do
+for _, name in { "Levels", "Shop", "Crates", "Wardrobe", "Rewards" } do
 	local page = ensure(menu, "Frame", name)
 	page.Position = UDim2.new(0, 16, 0, 108)
 	page.Size = UDim2.new(1, -32, 1, -176)
@@ -480,6 +481,10 @@ menuButtonAt(menu, "LobbyButton", "Lobby", UDim2.new(0, 16, 1, -56), UDim2.new(0
 -- M30: the crate and craft remotes.
 ensure(remotes, "RemoteEvent", "RequestCrate")
 ensure(remotes, "RemoteEvent", "CraftSkin")
+-- M31: the wheel, the Spark Crate and rewarded ads (the page is drawn by HUDClient).
+for _, name in { "SpinWheel", "OpenSparkCrate", "WatchAd" } do
+	ensure(remotes, "RemoteEvent", name)
+end
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false

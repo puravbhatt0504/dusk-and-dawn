@@ -41,12 +41,14 @@ local pages: { [string]: Frame } = {
 	Shop = menu:WaitForChild("Shop"),
 	Crates = menu:WaitForChild("Crates"),
 	Wardrobe = menu:WaitForChild("Wardrobe"),
+	Rewards = menu:WaitForChild("Rewards"), -- M31
 }
 local tabs: { [string]: TextButton } = {
 	Levels = menu:WaitForChild("TabLevels"),
 	Shop = menu:WaitForChild("TabShop"),
 	Crates = menu:WaitForChild("TabCrates"),
 	Wardrobe = menu:WaitForChild("TabWardrobe"),
+	Rewards = menu:WaitForChild("TabRewards"),
 }
 local menuScale = menu:WaitForChild("UIScale") :: UIScale
 local backdrop = hud:WaitForChild("Backdrop") :: Frame
@@ -156,7 +158,7 @@ againButton.Activated:Connect(function()
 	requestLevel:FireServer(1)
 end)
 
--- The Menu (PLAN.md openMenu): four tabs (M30), each showing its own page and hiding the
+-- The Menu (PLAN.md openMenu): five tabs (M30, M31 Rewards), each showing its own page and hiding the
 -- others; the active tab is gold. Levels above the highest LevelReached of the players present
 -- are greyed out.
 local function showTab(name: string)
@@ -318,16 +320,54 @@ local function scroller(parent: Instance, name: string, position: UDim2, size: U
 end
 
 -- M30b: a gun skin's line: "Ember  Epic  Owned", "...  Locked: crate, Craft 150 or R$199", "Jade  Free".
+-- M31: Shot effects too, and earned items: "Supernova  Mythic  Locked: Spark Crate".
+local SOURCE_LOCK = { spark = "Spark Crate", login = "login day 21", wheel = "wheel jackpot" }
 local function skinStatus(id: string): string
-	local item = Shared.cosmetic("Gun", id) :: { [string]: any }
+	local item = (Shared.crateItem(id) or Shared.cosmetic("Gun", id)) :: { [string]: any }
 	local tier = Shared.rarity(item.rarity)
 	local name = item.name or "Default"
 	if not tier then
 		return name .. "  Free"
 	elseif table.find(ownedPasses(), id) then
 		return string.format("%s  %s  Owned", name, tier.key)
+	elseif item.source then
+		return string.format("%s  %s  Locked: %s", name, tier.key, SOURCE_LOCK[item.source])
 	end
 	return string.format("%s  %s  Locked: crate, Craft %d or R$%d", name, tier.key, tier.craft, tier.price)
+end
+
+-- M31: a Shot effect's streak as parts, for a ViewportFrame (which draws no Trail): the bolt
+-- ball and two glowing segments in the trail colours, beside a gun built around `centre`.
+local function addStreak(gun: Instance, id: string, centre: Vector3, length: number)
+	local item = Shared.cosmetic("Shot", id)
+	if not item or not item.trail then
+		return
+	end
+	local streak = Instance.new("Model")
+	streak.Name = "Streak"
+	local width = math.max(0.12, (item.width or 0.24) * 0.5)
+	local x, y = centre.X + length * 0.3, centre.Y + length * 0.18
+	for index, colour in { item.trail[1], item.trail[2] } do
+		local part = Instance.new("Part")
+		part.Name = "Glow" .. index
+		part.Anchored = true
+		part.Material = Enum.Material.Neon
+		part.Color = colour
+		part.Transparency = (index - 1) * 0.35
+		part.Size = Vector3.new(width, width, length * 0.5)
+		part.CFrame = CFrame.new(x, y, centre.Z + (index - 1.5) * length * 0.5)
+		part.Parent = streak
+	end
+	local ball = Instance.new("Part")
+	ball.Name = "Ball"
+	ball.Shape = Enum.PartType.Ball
+	ball.Anchored = true
+	ball.Material = Enum.Material.Neon
+	ball.Color = C.PortalColor.Day
+	ball.Size = Vector3.one * (item.size or 0.35) * 1.3
+	ball.Position = Vector3.new(x, y, centre.Z - length * 0.5)
+	ball.Parent = streak
+	streak.Parent = gun
 end
 
 -- M30b Inspect (CS-style): the Menu steps aside and a dressed copy of the gun turns in front of
@@ -365,16 +405,20 @@ backButton.Modal = true -- frees the first-person mouse
 
 local inspectModel: Model? = nil
 local inspectFrom = "Levels"
+local inspectShot: string? = nil -- M31: a Shot effect fires past the gun every 0.8 s
+local lastInspectShot = 0
 local function stopInspect()
 	if inspectModel then
 		inspectModel:Destroy()
 		inspectModel = nil
 	end
+	inspectShot = nil
 	inspectBar.Visible = false
 	player:SetAttribute("Inspecting", nil)
 end
 local function inspect(id: string)
-	local item = Shared.cosmetic("Gun", id)
+	local item = Shared.crateItem(id) or Shared.cosmetic("Gun", id)
+	local _, slot = Shared.crateItem(id)
 	if not gunTemplate or not item then
 		return
 	end
@@ -387,7 +431,8 @@ local function inspect(id: string)
 	menu.Visible = false
 	local model = gunTemplate:Clone()
 	model.Name = "Inspect"
-	Shared.dressGun(model, id)
+	inspectShot = if slot == "Shot" then id else nil
+	Shared.dressGun(model, if inspectShot then player:GetAttribute("EqGun") or "Default" else id)
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
 			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
@@ -410,7 +455,13 @@ end)
 RunService.RenderStepped:Connect(function()
 	if inspectModel then
 		local spin = os.clock() * 0.2 * 2 * math.pi -- 0.2 turns a second
-		inspectModel:PivotTo(workspace.CurrentCamera.CFrame * CFrame.new(0, 0, -1.1 * gunLength) * CFrame.Angles(math.rad(15), spin, 0) * CFrame.new(-gunCentre))
+		local eye = workspace.CurrentCamera.CFrame
+		inspectModel:PivotTo(eye * CFrame.new(0, 0, -1.1 * gunLength) * CFrame.Angles(math.rad(15), spin, 0) * CFrame.new(-gunCentre))
+		if inspectShot and os.clock() - lastInspectShot > 0.8 then
+			lastInspectShot = os.clock()
+			local from = (eye * CFrame.new(0.5 * gunLength, -0.3 * gunLength, -0.8 * gunLength)).Position
+			Shared.drawBolt(from, (eye * CFrame.new(0, 0, -120)).Position, C.PortalColor[player:GetAttribute("World") or "Day"], inspectShot, function() end)
+		end
 	end
 end)
 
@@ -609,16 +660,17 @@ end)
 local reelCount = 0
 -- M30b: the reel cards' camera, side-on to the gun (square card, field of view 30).
 local reelEye = CFrame.lookAt(gunCentre + Vector3.new(gunLength * 2.1, gunLength * 0.35, 0), gunCentre)
-local function playReel(id: string, duplicate: boolean, dust: number)
-	local won = Shared.cosmetic("Gun", id)
+local function playReel(id: string, duplicate: boolean, dust: number, crate: string?)
+	local won = Shared.crateItem(id)
 	if not won then
 		return
 	end
 	reelCount += 1
 	local mine = reelCount
 	strip:ClearAllChildren()
+	local faces = {}
 	for n = 1, REEL_CARDS do
-		local item = if n == REEL_WIN then won else Shared.cosmetic("Gun", Shared.rollCrate(math.random())) :: { [string]: any }
+		local item = if n == REEL_WIN then won else Shared.crateItem(Shared.rollCrate(math.random(), crate)) :: { [string]: any }
 		local tier = Shared.rarity(item.rarity) :: { [string]: any }
 		-- M30b: each card shows the skin's gun (owner: "previews of the skin instead of the names")
 		local face = Instance.new("ViewportFrame")
@@ -638,7 +690,11 @@ local function playReel(id: string, duplicate: boolean, dust: number)
 		face.CurrentCamera = eye
 		if gunTemplate then
 			local gunCopy = gunTemplate:Clone()
-			Shared.dressGun(gunCopy, item.id)
+			local isShot = Shared.cosmetic("Shot", item.id) ~= nil -- M31: a Shot card is a plain gun with its streak
+			Shared.dressGun(gunCopy, if isShot then "Default" else item.id)
+			if isShot then
+				addStreak(gunCopy, item.id, gunCentre, gunLength)
+			end
 			gunCopy.Parent = face
 		end
 		local band = Instance.new("Frame")
@@ -656,6 +712,7 @@ local function playReel(id: string, duplicate: boolean, dust: number)
 		rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		rim.Parent = face
 		face.Parent = strip
+		faces[n] = face
 	end
 	strip.Position = UDim2.new(0, 0, 0, 10)
 	reelResult.Text = ""
@@ -666,7 +723,18 @@ local function playReel(id: string, duplicate: boolean, dust: number)
 	local target = WINDOW_W / 2 - ((REEL_WIN - 1) * STEP + CARD_W / 2)
 	local tween = TweenService:Create(strip, TweenInfo.new(5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0, target, 0, 10) })
 	local lastCard = 0
+	-- Only the cards inside the window are drawn: a ViewportFrame re-renders its gun whenever
+	-- it moves, and 40 at once made the reel stutter at 30 fps (owner, 24 Nov 2026).
+	local function cull()
+		local x = strip.Position.X.Offset
+		for n, face in faces do
+			local left = x + (n - 1) * STEP
+			face.Visible = left > -CARD_W and left < WINDOW_W
+		end
+	end
+	cull()
 	local ticking = RunService.RenderStepped:Connect(function()
+		cull()
 		local under = math.floor((WINDOW_W / 2 - strip.Position.X.Offset) / STEP)
 		if under ~= lastCard then
 			lastCard = under
@@ -735,18 +803,26 @@ local function previewId(): string
 end
 local function refreshPreview()
 	local id = previewId()
+	local item, slot = Shared.crateItem(id)
 	if previewModel then
-		Shared.dressGun(previewModel, id)
+		Shared.dressGun(previewModel, if slot == "Shot" then player:GetAttribute("EqGun") or "Default" else id)
+		local old = previewModel:FindFirstChild("Streak") -- M31: a Shot shows its streak
+		if old then
+			old:Destroy()
+		end
+		if slot == "Shot" then
+			addStreak(previewModel, id, previewCentre, gunLength)
+		end
 	end
 	previewNote.Text = skinStatus(id)
-	local item = Shared.cosmetic("Gun", id)
-	getButton.Visible = item ~= nil and item.rarity ~= nil and not table.find(ownedPasses(), id)
+	getButton.Visible = item ~= nil and not table.find(ownedPasses(), id)
 end
 inspectButton.Activated:Connect(function()
 	inspect(previewId())
 end)
 getButton.Activated:Connect(function()
-	showTab("Crates")
+	local item = Shared.crateItem(previewId())
+	showTab(if item and item.source then "Rewards" else "Crates") -- M31: earned items come from Rewards
 end)
 RunService.RenderStepped:Connect(function()
 	if previewModel and menu.Visible and pages.Wardrobe.Visible then
@@ -791,7 +867,7 @@ for row, slot in Shared.Slots do
 		local swatch = menuItem(grid, item.id, short, UDim2.new(), UDim2.new(), 14)
 		swatch.LayoutOrder = index
 		swatch.TextWrapped = true
-		local color = item.color or (item.colors and item.colors[1]) or item.body
+		local color = item.color or (item.colors and item.colors[1]) or item.body or (item.trail and item.trail[1])
 		if color then
 			swatch.BackgroundColor3 = color
 			swatch.TextColor3 = if color.R + color.G + color.B > 1.3 then INK else PAPER
@@ -801,7 +877,8 @@ for row, slot in Shared.Slots do
 			swatch:SetAttribute("RimColor", tier.color)
 			swatch:FindFirstChildOfClass("UIStroke").Color = tier.color
 		end
-		if slot == "Gun" then
+		local previews = slot == "Gun" or (slot == "Shot" and item.id ~= "Default") -- M31: Shot too
+		if previews then
 			swatch.MouseEnter:Connect(function()
 				hoverPreview = item.id
 				refreshPreview()
@@ -814,7 +891,7 @@ for row, slot in Shared.Slots do
 			end)
 		end
 		swatch.Activated:Connect(function()
-			if slot == "Gun" then
+			if previews then
 				pickedPreview = item.id
 				refreshPreview()
 			end
@@ -845,7 +922,7 @@ local function refreshWardrobe()
 			stroke.Transparency = if item.id == equipped then 0 else 0.7
 			swatch:SetAttribute("RimT", stroke.Transparency)
 			if not open then
-				local lock = if item.rarity then "crate skins (Crates tab)" elseif item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
+				local lock = if item.source then "earned (Rewards tab)" elseif item.rarity then "crate skins (Crates tab)" elseif item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
 				if not table.find(locks, lock) then
 					table.insert(locks, lock)
 				end
@@ -854,6 +931,249 @@ local function refreshWardrobe()
 		slotNotes[slot].Text = if #locks > 0 then "Locked: " .. table.concat(locks, ", ") else ""
 	end
 end
+
+-- M31 Rewards: the wheel (left), the Spark Crate and the login track (right). The page is
+-- 588 x 344. The wheel's wedges are thin bars every 3 degrees (no image assets); its
+-- children turn with it (GuiObject.Rotation is inherited).
+local AdService = game:GetService("AdService")
+local SocialService = game:GetService("SocialService")
+local spinRemote = remotes:WaitForChild("SpinWheel") :: RemoteEvent
+local sparkCrateRemote = remotes:WaitForChild("OpenSparkCrate") :: RemoteEvent
+local watchAdRemote = remotes:WaitForChild("WatchAd") :: RemoteEvent
+local WHEEL = 196
+local WEDGE = { Color3.fromHex("2A2F38"), Color3.fromHex("3A404B") }
+local wheel = Instance.new("Frame")
+wheel.Name = "Wheel"
+wheel.Position = UDim2.new(0, (280 - WHEEL) / 2, 0, 4)
+wheel.Size = UDim2.new(0, WHEEL, 0, WHEEL)
+wheel.BackgroundColor3 = WEDGE[1]
+wheel.BorderSizePixel = 0
+wheel.ZIndex = 31
+Instance.new("UICorner", wheel).CornerRadius = UDim.new(1, 0)
+local wheelRim = Instance.new("UIStroke")
+wheelRim.Color = GOLD
+wheelRim.Thickness = 3
+wheelRim.Parent = wheel
+wheel.Parent = pages.Rewards
+local function turned(parent: Instance, name: string, angle: number): Frame -- a full-size layer turned about the centre
+	local layer = Instance.new("Frame")
+	layer.Name = name
+	layer.Size = UDim2.new(1, 0, 1, 0)
+	layer.BackgroundTransparency = 1
+	layer.Rotation = angle
+	layer.ZIndex = 31
+	layer.Parent = parent
+	return layer
+end
+for n, segment in Shared.Wheel do
+	local layer = turned(wheel, "Segment" .. n, (n - 1) * 45)
+	local colour = if segment.kind == "jackpot" then Color3.fromHex("C1121F") elseif segment.kind == "crate" or segment.kind == "shot" then Color3.fromHex("1F5C4A") else WEDGE[n % 2 + 1]
+	for degrees = 1.5, 45, 3 do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.new(0.5, 0, 0.5, 0)
+		bar.Size = UDim2.new(0, 7, 1, -4)
+		bar.Rotation = degrees
+		bar.BackgroundColor3 = colour
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 31
+		local half = Instance.new("UIGradient") -- only the half from the centre to the rim shows
+		half.Rotation = 90
+		half.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.501, 1), NumberSequenceKeypoint.new(1, 1) })
+		half.Parent = bar
+		bar.Parent = layer
+	end
+	local mid = turned(layer, "Mid", 22.5)
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.new(0.5, 0, 0.2, 0)
+	label.Size = UDim2.new(0, 58, 0, 30)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 11
+	label.TextWrapped = true
+	label.TextColor3 = if segment.kind == "jackpot" then Color3.fromHex("FFE9A8") else PAPER
+	label.Text = string.gsub(segment.label, " ", "\n")
+	label.ZIndex = 32
+	label.Parent = mid
+end
+local hub = Instance.new("Frame")
+hub.Name = "Hub"
+hub.AnchorPoint = Vector2.new(0.5, 0.5)
+hub.Position = UDim2.new(0.5, 0, 0.5, 0)
+hub.Size = UDim2.new(0, 26, 0, 26)
+hub.BackgroundColor3 = GOLD
+hub.ZIndex = 33
+Instance.new("UICorner", hub).CornerRadius = UDim.new(1, 0)
+hub.Parent = wheel
+local pointer = Instance.new("TextLabel")
+pointer.Name = "Pointer"
+pointer.AnchorPoint = Vector2.new(0.5, 0)
+pointer.Position = UDim2.new(0, 140, 0, -10)
+pointer.Size = UDim2.new(0, 28, 0, 24)
+pointer.BackgroundTransparency = 1
+pointer.Font = Enum.Font.GothamBold
+pointer.TextSize = 26
+pointer.TextColor3 = GOLD
+pointer.Text = "▼"
+pointer.ZIndex = 34
+pointer.Parent = pages.Rewards
+local wheelResult = menuItem(pages.Rewards, "WheelResult", "", UDim2.new(0, 0, 0, 202), UDim2.new(0, 280, 0, 24), 17, true)
+wheelResult.TextXAlignment = Enum.TextXAlignment.Center
+local spinButton = menuItem(pages.Rewards, "SpinButton", "Free spin", UDim2.new(0, 30, 0, 230), UDim2.new(0, 220, 0, 40), 20)
+local adButton = menuItem(pages.Rewards, "AdButton", "Watch an ad: +1 spin", UDim2.new(0, 30, 0, 276), UDim2.new(0, 220, 0, 30), 15)
+local inviteButton = menuItem(pages.Rewards, "InviteButton", "Invite friends: +1 spin each", UDim2.new(0, 30, 0, 312), UDim2.new(0, 220, 0, 30), 15)
+
+local spinning = false
+local wheelTicks = 0
+local function spinTo(prize: { [string]: any })
+	local index = tonumber(prize.index) or 1
+	spinning = true
+	wheelResult.Text = ""
+	local start = wheel.Rotation % 360
+	wheel.Rotation = start
+	local stop = (360 - ((index - 1) * 45 + 22.5)) % 360 + (math.random() - 0.5) * 30 -- anywhere inside the segment
+	local target = start + 360 * 5 + (stop - start) % 360
+	local lastTick = math.floor(start / 45)
+	local ticking = RunService.RenderStepped:Connect(function()
+		local now = math.floor(wheel.Rotation / 45)
+		if now ~= lastTick then
+			lastTick = now
+			sfxTick.TimePosition = 0
+			sfxTick:Play()
+		end
+	end)
+	wheelTicks += 1
+	local mine = wheelTicks
+	local tween = TweenService:Create(wheel, TweenInfo.new(4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Rotation = target })
+	tween.Completed:Once(function()
+		ticking:Disconnect()
+		if mine ~= wheelTicks then
+			return
+		end
+		spinning = false
+		local item = if prize.id then Shared.crateItem(prize.id) else nil
+		local tier = item and Shared.rarity(item.rarity)
+		wheelResult.Text = tostring(prize.text)
+		wheelResult.TextColor3 = if tier then tier.color else GOLD
+		sfxShard.TimePosition = 0
+		sfxShard:Play()
+		if prize.id and Shared.Wheel[index].kind == "crate" then -- the free Spark Crate opens on the reel
+			task.wait(0.8)
+			playReel(prize.id, prize.duplicate == true, tonumber(prize.dust) or 0, "Spark")
+		end
+	end)
+	tween:Play()
+end
+spinButton.Activated:Connect(function()
+	if not spinning and (player:GetAttribute("FreeSpin") == true or (player:GetAttribute("Spins") or 0) > 0) then
+		spinRemote:FireServer()
+	end
+end)
+adButton.Activated:Connect(function()
+	watchAdRemote:FireServer() -- the server checks the cap, the region and the product id
+end)
+inviteButton.Activated:Connect(function()
+	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	if ok and can then
+		local options = Instance.new("ExperienceInviteOptions")
+		options.PromptMessage = "Play Dusk & Dawn with me! We both get a spin."
+		pcall(SocialService.PromptGameInvite, SocialService, player, options)
+	else
+		showToast("Invites are not available here", C.ToastSeconds)
+	end
+end)
+
+-- The Spark card: balance, Open, the tier odds and how Sparks are earned today.
+local sparkCard = card(pages.Rewards, "SparkCard", UDim2.new(0, 292, 0, 0), UDim2.new(0, 296, 0, 166))
+menuItem(sparkCard, "SparkTitle", "Spark Crate", UDim2.new(0, 14, 0, 8), UDim2.new(0, 140, 0, 26), 20, true).TextColor3 = GOLD
+local sparksLabel = menuItem(sparkCard, "SparksLabel", "Sparks: 0", UDim2.new(1, -150, 0, 8), UDim2.new(0, 136, 0, 26), 18, true)
+sparksLabel.TextXAlignment = Enum.TextXAlignment.Right
+local openSpark = menuItem(sparkCard, "OpenSparkCrate", "Open Spark Crate (" .. C.SparkCrateCost .. ")", UDim2.new(0, 14, 0, 40), UDim2.new(1, -28, 0, 40), 18)
+openSpark.Activated:Connect(function()
+	if (player:GetAttribute("Sparks") or 0) >= C.SparkCrateCost then
+		sparkCrateRemote:FireServer()
+	end
+end)
+for index, tier in Shared.Rarities do
+	local odds = menuItem(sparkCard, "SparkOdds" .. tier.key, string.format("%s %g%%", tier.key, tier.weight), UDim2.new(0, ({ 14, 78, 142, 232 })[index], 0, 86), UDim2.new(0, 88, 0, 18), 13, true)
+	odds.TextColor3 = tier.color
+end
+local earnNote = menuItem(sparkCard, "EarnNote", "", UDim2.new(0, 14, 0, 108), UDim2.new(1, -28, 0, 52), 13, true)
+earnNote.TextWrapped = true
+earnNote.TextYAlignment = Enum.TextYAlignment.Top
+
+-- The login track: 21 days in rows of 7; 7, 14 and 21 give a skin, a Shot effect and Dawnbreaker.
+local loginCard = card(pages.Rewards, "LoginCard", UDim2.new(0, 292, 0, 174), UDim2.new(0, 296, 0, 170))
+local loginTitle = menuItem(loginCard, "LoginTitle", "Day 1 of " .. C.StreakDays, UDim2.new(0, 14, 0, 8), UDim2.new(1, -28, 0, 24), 18, true)
+loginTitle.TextColor3 = GOLD
+local MILESTONE = { [7] = "Skin", [14] = "Shot", [21] = "Excl." }
+local dayCells: { TextLabel } = {}
+for day = 1, C.StreakDays do
+	local cell = Instance.new("TextLabel")
+	cell.Name = "Day" .. day
+	cell.Position = UDim2.new(0, 12 + (day - 1) % 7 * 40, 0, 38 + (day - 1) // 7 * 42)
+	cell.Size = UDim2.new(0, 36, 0, 36)
+	cell.BackgroundColor3 = INK
+	cell.BorderSizePixel = 0
+	cell.Font = Enum.Font.GothamBold
+	cell.TextSize = if MILESTONE[day] then 11 else 14
+	cell.Text = MILESTONE[day] or tostring(day)
+	cell.ZIndex = 32
+	Instance.new("UICorner", cell).CornerRadius = UDim.new(0, 8)
+	local rim = Instance.new("UIStroke")
+	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	rim.Parent = cell
+	cell.Parent = loginCard
+	dayCells[day] = cell
+end
+
+local adReady = false
+local function refreshRewards()
+	local free = player:GetAttribute("FreeSpin") == true
+	local spins = player:GetAttribute("Spins") or 0
+	spinButton.Text = if free then "Free spin" elseif spins > 0 then "Spin (" .. spins .. ")" else "No spins"
+	if free or spins > 0 then
+		goldButton(spinButton)
+	else
+		spinButton.BackgroundColor3 = INK
+		spinButton.BackgroundTransparency = 0.6
+		spinButton.TextColor3 = PAPER
+	end
+	adButton.Visible = adReady and player:GetAttribute("CratesAllowed") == true and (player:GetAttribute("AdSpinsLeft") or 0) > 0
+	local sparks = player:GetAttribute("Sparks") or 0
+	sparksLabel.Text = "Sparks: " .. sparks
+	local afford = sparks >= C.SparkCrateCost
+	if afford then
+		goldButton(openSpark)
+	else
+		openSpark.BackgroundColor3 = INK
+		openSpark.BackgroundTransparency = 0.6
+		openSpark.TextColor3 = PAPER
+	end
+	earnNote.Text = string.format("Earn Sparks: login +%d a day, level +%d, Star Shard +%d. From levels and shards today: %d left.",
+		C.DailySparks, C.LevelSparks, C.ShardSparks, player:GetAttribute("PlaySparksLeft") or C.PlaySparksCap)
+	local streak = player:GetAttribute("Streak") or 0
+	loginTitle.Text = string.format("Day %d of %d", math.max(streak, 1), C.StreakDays)
+	for day, cell in dayCells do
+		local done = day <= streak
+		cell.BackgroundColor3 = if done then GOLD else INK
+		cell.TextColor3 = if done then INK elseif MILESTONE[day] then GOLD else PAPER
+		local rim = cell:FindFirstChildOfClass("UIStroke") :: UIStroke
+		rim.Color = if day == streak then PAPER else GOLD
+		rim.Thickness = if day == streak then 3 else 1
+		rim.Transparency = if day == streak then 0 else 0.7
+	end
+end
+-- Rewarded ads: asked when the tab opens (Roblox serves them only to some players and places).
+tabs.Rewards.Activated:Connect(function()
+	task.spawn(function()
+		local ok, result = pcall(AdService.GetAdAvailabilityNowAsync, AdService, Enum.AdFormat.RewardedVideo)
+		adReady = ok and result.AdAvailabilityResult == Enum.AdAvailabilityResult.IsAvailable
+		refreshRewards()
+	end)
+end)
 
 -- M30: every menu button lights its rim gold under the mouse.
 local hovered: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
@@ -910,10 +1230,11 @@ local function refreshMenu()
 		refreshShop()
 		refreshCrates()
 		refreshWardrobe()
+		refreshRewards()
 	end
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(refreshMenu)
-for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern" } do
+for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern", "EqShot", "Sparks", "Spins", "FreeSpin", "Streak", "PlaySparksLeft", "AdSpinsLeft" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshMenu)
 end
 
@@ -992,6 +1313,32 @@ calloutRemote.OnClientEvent:Connect(function(userId: number, kind: string)
 	end)
 end)
 
+-- M31: "+30 Sparks" under the toast, gold, for 2.5 s (the toast itself stays free).
+local sparkPop = Instance.new("TextLabel")
+sparkPop.Name = "SparkPop"
+sparkPop.AnchorPoint = Vector2.new(0.5, 0)
+sparkPop.Position = UDim2.new(0.5, 0, 0, 120)
+sparkPop.Size = UDim2.new(0, 200, 0, 28)
+sparkPop.BackgroundTransparency = 1
+sparkPop.Font = Enum.Font.GothamBold
+sparkPop.TextSize = 22
+sparkPop.TextColor3 = GOLD
+sparkPop.TextStrokeTransparency = 0.4
+sparkPop.Visible = false
+sparkPop.Parent = hud
+local sparkPops = 0
+local function showSparks(amount: number)
+	sparkPops += 1
+	local mine = sparkPops
+	sparkPop.Text = "+" .. amount .. " Sparks"
+	sparkPop.Visible = true
+	task.delay(2.5, function()
+		if mine == sparkPops then
+			sparkPop.Visible = false
+		end
+	end)
+end
+
 local function onNotify(kind: string, data: any)
 	if kind == "RunFinished" then
 		showFinish(tonumber(data.ms) or 0, data.ranked == true, data.skipped == true)
@@ -1013,8 +1360,16 @@ local function onNotify(kind: string, data: any)
 		if not menu.Visible then
 			openMenu()
 		end
-		showTab("Crates")
-		playReel(tostring(data.id), data.duplicate == true, tonumber(data.dust) or 0)
+		showTab(if data.crate == "Spark" then "Rewards" else "Crates")
+		playReel(tostring(data.id), data.duplicate == true, tonumber(data.dust) or 0, data.crate)
+	elseif kind == "Sparks" then
+		showSparks(tonumber(data.amount) or 0)
+	elseif kind == "Wheel" then -- M31: the wheel turns to the server's segment
+		if not menu.Visible then
+			openMenu()
+		end
+		showTab("Rewards")
+		spinTo(data)
 	elseif kind == "LevelComplete" then
 		-- The level banner is the toast, held until the team moves on.
 		showToast("Level " .. tostring(data.level) .. " complete!", C.LevelCompleteDelay)
@@ -1054,8 +1409,8 @@ ContextActionService:BindAction("ResetToCheckpoint", function(_, state)
 	end
 end, false, Enum.KeyCode.Backspace, Enum.KeyCode.ButtonR1)
 
--- Studio only, for testing: setting the attribute TestMenu to "Levels", "Shop", "Crates" or
--- "Wardrobe" opens the Menu on that tab, "Close" closes it (src/tools/M10Check.luau).
+-- Studio only, for testing: setting the attribute TestMenu to "Levels", "Shop", "Crates",
+-- "Wardrobe" or "Rewards" opens the Menu on that tab, "Close" closes it (src/tools/M10Check.luau).
 if RunService:IsStudio() then
 	player:GetAttributeChangedSignal("TestMenu"):Connect(function()
 		local wanted = player:GetAttribute("TestMenu")
