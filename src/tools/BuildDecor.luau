@@ -132,11 +132,17 @@ local function glow(part: BasePart, color: Color3, range: number)
 	light.Parent = part
 end
 
+-- Leaf balls are flat colour, a shade darker per ball for depth: Roblox draws PBR textures on
+-- Ball parts only up close, so photo leaves popped between textured and flat as you turned.
+local function shade(c: Color3, i: number): Color3
+	return c:Lerp(Color3.new(0, 0, 0), (i - 1) * 0.07)
+end
+
 -- A bush: three leafy balls of different sizes. `firefly` adds a small warm glow (Night).
 local function bush(m: Instance, base: CFrame, h: number, leaf: Color3, firefly: boolean)
-	for _, row in { { 0, 0.45, 0, 1 }, { 0.35, 0.3, 0.2, 0.75 }, { -0.3, 0.3, -0.25, 0.7 } } do
+	for i, row in { { 0, 0.45, 0, 1 }, { 0.35, 0.3, 0.2, 0.75 }, { -0.3, 0.3, -0.25, 0.7 } } do
 		local s = h * row[4]
-		deco(m, "Leaves", V(s, s * 0.85, s), base * CF(row[1] * h, row[2] * h, row[3] * h), leaf, M.LeafyGrass, Enum.PartType.Ball)
+		deco(m, "Leaves", V(s, s * 0.85, s), base * CF(row[1] * h, row[2] * h, row[3] * h), shade(leaf, i), M.SmoothPlastic, Enum.PartType.Ball)
 	end
 	if firefly then
 		glow(deco(m, "Firefly", V(0.3, 0.3, 0.3), base * CF(h * 0.4, h * 1.1, 0), FIREFLY, M.Neon, Enum.PartType.Ball), FIREFLY, 8)
@@ -152,8 +158,8 @@ local function tree(m: Instance, base: CFrame, h: number, canopy: Color3)
 		deco(m, "Branch", V(h * 0.3, w * 0.45, w * 0.45), base * CF(0, h * 0.6, 0) * CFrame.Angles(0, a, math.rad(40)) * CF(h * 0.13, 0, 0), BARK, M.Wood, Enum.PartType.Cylinder)
 	end
 	local s = h * 0.42
-	for _, off in { V(0, 1, 0), V(0.3, 0.85, 0.2), V(-0.3, 0.88, -0.2), V(0.1, 0.8, -0.32), V(-0.15, 0.95, 0.3) } do
-		deco(m, "Leaves", V(s, s * 0.8, s), base * CF(off.X * h, off.Y * h, off.Z * h), canopy, M.LeafyGrass, Enum.PartType.Ball)
+	for i, off in { V(0, 1, 0), V(0.3, 0.85, 0.2), V(-0.3, 0.88, -0.2), V(0.1, 0.8, -0.32), V(-0.15, 0.95, 0.3) } do
+		deco(m, "Leaves", V(s, s * 0.8, s), base * CF(off.X * h, off.Y * h, off.Z * h), shade(canopy, i), M.SmoothPlastic, Enum.PartType.Ball)
 	end
 end
 
@@ -489,8 +495,97 @@ local function level4()
 	table.insert(built, f)
 end
 
--- Levels 5 and 6 (M24 islands): trees and bushes on the island grass, each at least 12 from
--- every level part (so none hides a puzzle) and from each other, the same plant in both worlds.
+-- Levels 5 and 6 (M24 islands, M24b variety): plants by the ground they stand on (oaks, birches
+-- and bushes on grass, pines on leafy grass, logs and stumps on dirt, dry shrubs on sand and the
+-- mesa), and old limestone ruins at the edges of site C. Wood and stone are the same in both
+-- worlds (Decor_Both); leaves are a darker, cooler shade at night. Nothing stands within 12 of
+-- a level part, and the island stays under 1500 parts (PLAN.md 2.16).
+local GREENS = { LEAF, Color3.fromHex("4F7A2E"), Color3.fromHex("6E8B3D") }
+local AUTUMN = { Color3.fromHex("C27A2C"), Color3.fromHex("D9A441") }
+local PINE = Color3.fromHex("2F5A3A")
+local BIRCH = Color3.fromHex("E3DED0")
+local OLIVE = Color3.fromHex("8A8A4A")
+local LIMESTONE = Color3.fromHex("CFC6B0")
+
+local function night(c: Color3): Color3
+	return c:Lerp(LEAF_NIGHT, 0.6)
+end
+
+-- Leaf balls in both worlds: `balls` is a list of { offset, size }.
+local function leaves(d, base: CFrame, balls, colour: Color3)
+	for i, b in balls do
+		deco(d.Day, "Leaves", b[2], base * CF(b[1]), shade(colour, i), M.SmoothPlastic, Enum.PartType.Ball)
+		deco(d.Night, "Leaves", b[2], base * CF(b[1]), shade(night(colour), i), M.SmoothPlastic, Enum.PartType.Ball)
+	end
+end
+
+local function trunk(d, base: CFrame, h: number, w: number, colour: Color3, material: Enum.Material)
+	deco(d.Both, "Trunk", V(h, w, w), base * CF(0, h / 2, 0) * UPRIGHT, colour, material, Enum.PartType.Cylinder)
+end
+
+local function oak(d, base: CFrame, h: number, colour: Color3)
+	local w = math.max(1.2, h / 12)
+	trunk(d, base, h * 0.85, w, BARK, M.Wood)
+	for _, a in { 0.6, 2.8 } do
+		deco(d.Both, "Branch", V(h * 0.3, w * 0.45, w * 0.45), base * CF(0, h * 0.6, 0) * CFrame.Angles(0, a, math.rad(40)) * CF(h * 0.13, 0, 0), BARK, M.Wood, Enum.PartType.Cylinder)
+	end
+	local s = h * 0.42
+	leaves(d, base, {
+		{ V(0, h, 0), V(s, s * 0.8, s) }, { V(0.3 * h, 0.85 * h, 0.2 * h), V(s, s * 0.8, s) }, { V(-0.3 * h, 0.88 * h, -0.2 * h), V(s, s * 0.8, s) },
+		{ V(0.1 * h, 0.8 * h, -0.32 * h), V(s, s * 0.8, s) }, { V(-0.15 * h, 0.95 * h, 0.3 * h), V(s, s * 0.8, s) },
+	}, colour)
+end
+
+-- A fir: a thin trunk and four flattened balls getting smaller to the top.
+local function pine(d, base: CFrame, h: number)
+	trunk(d, base, h * 0.7, math.max(0.8, h / 20), BARK, M.Wood)
+	local balls = {}
+	for k = 0, 3 do
+		local w = h * 0.42 * (1 - k * 0.22)
+		table.insert(balls, { V(0, h * (0.32 + k * 0.19), 0), V(w, h * 0.24, w) })
+	end
+	leaves(d, base, balls, PINE)
+end
+
+local function birch(d, base: CFrame, h: number)
+	trunk(d, base, h * 0.9, 0.8, BIRCH, M.SmoothPlastic)
+	local s = h * 0.3
+	leaves(d, base, { { V(0, h * 0.9, 0), V(s, s * 1.2, s) }, { V(0.18 * h, h * 0.72, 0.1 * h), V(s * 0.8, s, s * 0.8) }, { V(-0.16 * h, h * 0.78, -0.12 * h), V(s * 0.8, s, s * 0.8) } }, Color3.fromHex("8FB04A"))
+end
+
+local function shrub(d, base: CFrame, h: number, colour: Color3, firefly: boolean)
+	leaves(d, base, { { V(0, 0.45 * h, 0), V(h, h * 0.85, h) }, { V(0.35 * h, 0.3 * h, 0.2 * h), V(h * 0.75, h * 0.64, h * 0.75) }, { V(-0.3 * h, 0.3 * h, -0.25 * h), V(h * 0.7, h * 0.6, h * 0.7) } }, colour)
+	if firefly then
+		glow(deco(d.Night, "Firefly", V(0.3, 0.3, 0.3), base * CF(h * 0.4, h * 1.1, 0), FIREFLY, M.Neon, Enum.PartType.Ball), FIREFLY, 8)
+	end
+end
+
+local function log(d, base: CFrame, rng: Random)
+	local l = rng:NextNumber(6, 12)
+	deco(d.Both, "Log", V(l, 1.6, 1.6), base * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0) * CF(0, 0.6, 0), BARK, M.Wood, Enum.PartType.Cylinder)
+end
+
+local function stump(d, base: CFrame)
+	deco(d.Both, "Stump", V(1.6, 2.2, 2.2), base * CF(0, 0.6, 0) * UPRIGHT, BARK, M.Wood, Enum.PartType.Cylinder)
+end
+
+-- Ruins: broken square pillars (some fallen) and a low wall with a stepped top, solid stone.
+local function ruin(d, base: CFrame, rng: Random)
+	local turn = base * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+	for k = 0, rng:NextInteger(2, 4) do
+		local hgt = rng:NextNumber(5, 15)
+		local at = turn * CF(k * 7 - 10, 0, 0)
+		local p = if rng:NextNumber() < 0.25
+			then deco(d.Both, "Pillar", V(3, 3, hgt), at * CF(0, 1.5, hgt / 2) * CFrame.Angles(0, 0, rng:NextNumber(-0.2, 0.2)), LIMESTONE, M.Limestone)
+			else deco(d.Both, "Pillar", V(3, hgt, 3), at * CF(0, hgt / 2 - 0.5, 0), LIMESTONE, M.Limestone)
+		p.CanCollide = true
+	end
+	for k = 0, 3 do
+		local w = deco(d.Both, "Wall", V(4, 4 - k * 0.8, 1.6), turn * CF(k * 4 - 6, (4 - k * 0.8) / 2 - 0.3, 6), STONE, M.Cobblestone)
+		w.CanCollide = true
+	end
+end
+
 local function islandDecor(name: string, O: Vector3, seed: number)
 	local f = levels:FindFirstChild(name)
 	if not f then
@@ -506,23 +601,80 @@ local function islandDecor(name: string, O: Vector3, seed: number)
 	local near = OverlapParams.new()
 	near.FilterType = Enum.RaycastFilterType.Include
 	near.FilterDescendantsInstances = { f }
-	local placed = 0
-	for _ = 1, 600 do
-		local hit = workspace:Raycast(O + V(rng:NextNumber(-30, 430), 100, rng:NextNumber(-270, 270)), V(0, -200, 0), down)
-		if placed < 90 and hit and hit.Material == Enum.Material.Grass and #workspace:GetPartBoundsInBox(CF(hit.Position + V(0, 10, 0)), V(24, 20, 24), near) == 0 then
-			placed += 1
-			local base = CF(hit.Position)
-			if placed % 3 == 0 then
-				local h = rng:NextNumber(14, 24)
-				tree(d.Day, base, h, LEAF)
-				tree(d.Night, base, h, LEAF_NIGHT)
-			else
-				local h = rng:NextNumber(3, 6)
-				bush(d.Day, base, h, LEAF, false)
-				bush(d.Night, base, h, LEAF_NIGHT, placed % 7 == 0)
+	local taken = {} -- decor is CanQuery false, so the box query only sees level parts
+	local function free(at: Vector3, r: number): boolean
+		for _, t in taken do
+			if (Vector2.new(at.X, at.Z) - t[1]).Magnitude < r + t[2] then
+				return false
 			end
 		end
+		if #workspace:GetPartBoundsInBox(CF(at + V(0, 10, 0)), V(2 * r, 20, 2 * r), near) > 0 then
+			return false
+		end
+		table.insert(taken, { Vector2.new(at.X, at.Z), r * 0.5 })
+		return true
 	end
+	local function count(): number
+		local n = 0
+		for _, p in f:GetDescendants() do
+			if p:IsA("BasePart") then
+				n += 1
+			end
+		end
+		return n
+	end
+	-- Ruins first (site C's edges), so plants keep clear of them.
+	for _, at in { V(186, 0, -204), V(204, 0, -238), V(352, 0, -200), V(344, 0, -242), V(178, 0, -150) } do
+		local hit = workspace:Raycast(O + at + V(0, 60, 0), V(0, -120, 0), down)
+		if hit and free(hit.Position, 14) then
+			ruin(d, CF(hit.Position), rng)
+		end
+	end
+	local plants, budget = 0, 1350 - count()
+	for n = 1, 1500 do
+		if budget < 20 then
+			break
+		end
+		local hit = workspace:Raycast(O + V(rng:NextNumber(-30, 430), 100, rng:NextNumber(-270, 270)), V(0, -200, 0), down)
+		local m = hit and hit.Material
+		local base = hit and CF(hit.Position) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
+		local roll = rng:NextNumber()
+		local before = budget
+		if m == M.Grass and free(hit.Position, 12) then
+			if roll < 0.4 then
+				oak(d, base, rng:NextNumber(14, 24), if rng:NextNumber() < 0.15 then AUTUMN[rng:NextInteger(1, 2)] else GREENS[rng:NextInteger(1, 3)])
+				budget -= 14
+			elseif roll < 0.55 then
+				birch(d, base, rng:NextNumber(12, 18))
+				budget -= 7
+			else
+				shrub(d, base, rng:NextNumber(3, 6), GREENS[rng:NextInteger(1, 3)], n % 5 == 0)
+				budget -= 6
+			end
+		elseif m == M.LeafyGrass and free(hit.Position, 10) then
+			if roll < 0.6 then
+				pine(d, base, rng:NextNumber(16, 28))
+				budget -= 9
+			else
+				shrub(d, base, rng:NextNumber(3, 5), PINE, n % 5 == 0)
+				budget -= 6
+			end
+		elseif m == M.Ground and free(hit.Position, 7) then
+			if roll < 0.5 then
+				log(d, base, rng)
+			else
+				stump(d, base)
+			end
+			budget -= 1
+		elseif (m == M.Sand or m == M.Sandstone) and roll < 0.5 and free(hit.Position, 7) then
+			shrub(d, base, rng:NextNumber(2, 3.5), OLIVE, false)
+			budget -= 6
+		end
+		if budget < before then
+			plants += 1
+		end
+	end
+	print(string.format("[BuildDecor] %s: %d plants and props, %d parts", name, plants, count()))
 	table.insert(built, f)
 end
 

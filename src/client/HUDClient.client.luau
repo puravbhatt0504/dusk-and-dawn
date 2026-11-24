@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
@@ -119,6 +120,11 @@ local function updateTimer()
 	end
 end
 RunService.RenderStepped:Connect(updateTimer)
+-- The system pointer shows only while the Menu or the Finish screen frees the mouse (M19);
+-- in play the Crosshair is the aim.
+RunService.RenderStepped:Connect(function()
+	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible
+end)
 ReplicatedStorage:GetAttributeChangedSignal("RunStart"):Connect(function()
 	finishedMs = nil -- a new run
 	finish.Visible = false

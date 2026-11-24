@@ -495,12 +495,231 @@ local BARK = Color3.fromHex("6B4F38")
 local terrain = workspace.Terrain
 local CF = CFrame.new
 
--- Island ground: rock from y -72 up to `top`, the top 4 studs grass. Corners on a 4-stud grid.
+-- Island ground. `ground` only records a rectangle (corners on a 4-stud grid, `top` its height);
+-- `sculpt` turns an island's rectangles into shaped Terrain once its parts exist.
+local islandRects = {}
 local function ground(origin, x1, z1, x2, z2, top)
-	top = top or 0
-	local mid = origin + V((x1 + x2) / 2, 0, (z1 + z2) / 2)
-	terrain:FillBlock(CF(mid + V(0, (top - 72) / 2, 0)), V(x2 - x1, top + 72, z2 - z1), Enum.Material.Rock)
-	terrain:FillBlock(CF(mid + V(0, top - 2, 0)), V(x2 - x1, 4, z2 - z1), Enum.Material.Grass)
+	islandRects[origin.X] = islandRects[origin.X] or {}
+	table.insert(islandRects[origin.X], { x1, z1, x2, z2, top or 0 })
+end
+
+-- Paths from the hub landing to the three site pads and the exit bridge (both islands).
+local PATHS = {
+	{ V(0, 0, 210), V(4, 0, 176) }, { V(4, 0, 100), V(60, 0, 40) }, { V(60, 0, 40), V(30, 0, -96) },
+	{ V(60, 0, 40), V(200, 0, 20) }, { V(200, 0, 20), V(240, 0, 88) }, { V(200, 0, 20), V(220, 0, -120) },
+	{ V(200, 0, 20), V(372, 0, -24) },
+}
+
+-- M24b (owner: "way too basic, just blocky"): one WriteVoxels pass per island over x -40..440,
+-- y -72..48, z -280..280. The coast is eroded by noise (only ever inward, so no gap gets
+-- narrower), cliffs are rough and banded in `style.strata`, gentle hills rise away from the
+-- coast, the paths and every level part (flat and whole within 10 studs), a pond lies at
+-- `style.lake`, the mesa is sandstone, the ground mixes Grass, LeafyGrass, dirt, Pebble paths
+-- and Rock, and boulders are scattered last.
+local function sculpt(folder, origin, style)
+	local NX, NY, NZ = 120, 30, 140
+	local seed = style.seed
+	local rects = islandRects[origin.X]
+	local function clamp01(v)
+		return math.clamp(v, 0, 1)
+	end
+	local function idx(i, j)
+		return i + (j - 1) * NX
+	end
+	local function cx(i)
+		return -42 + 4 * i
+	end
+	local function cz(j)
+		return -282 + 4 * j
+	end
+	-- Masks: in the island, and on the mesa (any rectangle with top > 0).
+	local inside, mesa, top = {}, {}, {}
+	for j = 1, NZ do
+		for i = 1, NX do
+			local x, z, c = cx(i), cz(j), idx(i, j)
+			top[c] = 0
+			for _, r in rects do
+				if x > r[1] and x < r[3] and z > r[2] and z < r[4] then
+					inside[c] = true
+					if r[5] > 0 then
+						mesa[c] = true
+						top[c] = math.max(top[c], r[5])
+					end
+				end
+			end
+		end
+	end
+	-- Chamfer distance (studs) from every column where `has` is true to the nearest where it is not.
+	local function distance(has)
+		local d = {}
+		for c = 1, NX * NZ do
+			d[c] = if has(c) then 1e6 else 0
+		end
+		local function relax(i, j, di, dj, cost)
+			local ni, nj = i + di, j + dj
+			local c = idx(i, j)
+			local n = if ni >= 1 and ni <= NX and nj >= 1 and nj <= NZ then d[idx(ni, nj)] else 0
+			if n + cost < d[c] then
+				d[c] = n + cost
+			end
+		end
+		for j = 1, NZ do
+			for i = 1, NX do
+				relax(i, j, -1, 0, 4)
+				relax(i, j, 0, -1, 4)
+				relax(i, j, -1, -1, 5.66)
+				relax(i, j, 1, -1, 5.66)
+			end
+		end
+		for j = NZ, 1, -1 do
+			for i = NX, 1, -1 do
+				relax(i, j, 1, 0, 4)
+				relax(i, j, 0, 1, 4)
+				relax(i, j, 1, 1, 5.66)
+				relax(i, j, -1, 1, 5.66)
+			end
+		end
+		return d
+	end
+	local coast = distance(function(c)
+		return inside[c] == true
+	end)
+	local mesaEdge = distance(function(c)
+		return mesa[c] == true
+	end)
+	local toMesa = distance(function(c)
+		return mesa[c] ~= true
+	end)
+	-- Every level part, as a circle on the ground plan.
+	local parts = {}
+	for _, p in folder:GetDescendants() do
+		if p:IsA("BasePart") then
+			local at = p.Position - origin
+			table.insert(parts, { at.X, at.Z, math.max(p.Size.X, p.Size.Z) / 2 })
+		end
+	end
+	local function segment(x, z, a, b)
+		local ab = Vector2.new(b.X - a.X, b.Z - a.Z)
+		local ap = Vector2.new(x - a.X, z - a.Z)
+		local t = math.clamp(ap:Dot(ab) / ab:Dot(ab), 0, 1)
+		return (ap - ab * t).Magnitude
+	end
+	local h, mat, erodeOf, protectOf, lakeOf, slopeH = {}, {}, {}, {}, {}, {}
+	for j = 1, NZ do
+		for i = 1, NX do
+			local x, z, c = cx(i), cz(j), idx(i, j)
+			if inside[c] then
+				local protect = 1e6
+				for _, p in parts do
+					protect = math.min(protect, math.max(0, math.sqrt((x - p[1]) ^ 2 + (z - p[2]) ^ 2) - p[3]))
+				end
+				local path = 1e6
+				for _, s in PATHS do
+					path = math.min(path, segment(x, z, s[1], s[2]))
+				end
+				local erode = if protect < 10 then 0 else clamp01(math.noise(x / 46, z / 46, seed) * 1.6 + 0.3) * 14
+				local t = top[c]
+				if mesa[c] and protect >= 10 and mesaEdge[c] < clamp01(math.noise(x / 20, z / 20, seed + 5) + 0.3) * 8 then
+					t = 0 -- the mesa's own edge crumbles too
+				end
+				local ramp = clamp01((protect - 10) / 24) * clamp01((coast[c] - erode - 6) / 20) * clamp01((path - 3) / 12)
+					* (if mesa[c] then 0 else clamp01((toMesa[c] - 8) / 24))
+				local hill = (math.max(0, math.noise(x / 70, z / 70, seed + 1) + 0.15) * 14 + math.noise(x / 18, z / 18, seed + 2) * 1.5) * ramp
+				lakeOf[c] = nil
+				if style.lake and protect > 14 and path > 8 then
+					local lake = (Vector2.new(x, z) - Vector2.new(style.lake[1].X, style.lake[1].Z)).Magnitude
+					local lakeR = style.lake[2] * (1 + 0.25 * math.noise(x / 15, z / 15, seed + 4))
+					lakeOf[c] = if lake < lakeR then "water" elseif lake < lakeR + 5 then "shore" else nil
+				end
+				h[c] = if lakeOf[c] == "water" then -8 else t + hill
+				erodeOf[c], protectOf[c] = erode, protect
+				-- Surface material.
+				local n2 = math.noise(x / 34, z / 34, seed + 6)
+				mat[c] = if lakeOf[c] == "water" then Enum.Material.Mud
+					elseif t > 0 then (if math.noise(x / 12, z / 12, seed + 8) > 0.2 then Enum.Material.Sand else Enum.Material.Sandstone)
+					elseif path < 3 + math.noise(x / 9, z / 9, seed + 3) * 2 then Enum.Material.Pebble
+					elseif lakeOf[c] == "shore" then Enum.Material.Sand
+					elseif coast[c] - erode < 5 then Enum.Material.Rock
+					elseif n2 > 0.22 then Enum.Material.LeafyGrass
+					elseif n2 < -0.3 then Enum.Material.Ground
+					else Enum.Material.Grass
+			end
+		end
+	end
+	for j = 2, NZ - 1 do
+		for i = 2, NX - 1 do
+			local c = idx(i, j)
+			if inside[c] then
+				local dx = (h[idx(i + 1, j)] or 0) - (h[idx(i - 1, j)] or 0)
+				local dz = (h[idx(i, j + 1)] or 0) - (h[idx(i, j - 1)] or 0)
+				slopeH[c] = math.max(math.abs(dx), math.abs(dz)) / 8
+			end
+		end
+	end
+	-- Voxels.
+	local materials, occupancy = {}, {}
+	local solid = 0
+	for i = 1, NX do
+		materials[i], occupancy[i] = {}, {}
+		for k = 1, NY do
+			materials[i][k], occupancy[i][k] = {}, {}
+			local yb = -76 + 4 * k -- bottom of this voxel layer
+			local yc = yb + 2
+			for j = 1, NZ do
+				local x, z, c = cx(i), cz(j), idx(i, j)
+				local m, o = Enum.Material.Air, 0
+				if inside[c] and yb < h[c] then
+					local jitter = if protectOf[c] < 10 then 0 else math.max(0, math.noise(x / 22, yc / 14, z / 22 + seed) + 0.25) * 7
+					if coast[c] - erodeOf[c] >= jitter then
+						o = clamp01((h[c] - yb) / 4)
+						local depth = h[c] - yc
+						if depth < 4 then
+							m = if (slopeH[c] or 0) > 0.6 and mat[c] ~= Enum.Material.Pebble then Enum.Material.Rock else mat[c]
+						elseif yc > 0 then
+							m = if math.floor((yc + 3 * math.noise(x / 30, z / 30, seed + 9)) / 5) % 3 == 2 then Enum.Material.Limestone else Enum.Material.Sandstone
+						elseif depth < 10 and mat[c] ~= Enum.Material.Rock then
+							m = Enum.Material.Ground
+						else
+							local band = math.floor((yc + 10 * math.noise(x / 80, z / 80, seed + 7)) / 9) % #style.strata
+							m = style.strata[band + 1]
+						end
+						solid += 1
+					end
+				end
+				if m == Enum.Material.Air then
+					if lakeOf[c] == "water" and (yb == -8 or yb == -4) then
+						m, o = Enum.Material.Water, if yb == -8 then 1 else 0.5
+					elseif k == 1 then
+						m, o = Enum.Material.Water, 0.5 -- the ocean's top (its surface is at y -70)
+					end
+				end
+				materials[i][k][j], occupancy[i][k][j] = m, o
+			end
+		end
+	end
+	local region = Region3.new(origin + V(-40, -72, -280), origin + V(440, 48, 280))
+	terrain:WriteVoxels(region, 4, materials, occupancy)
+	-- Boulders: 1 to 3 rock balls half sunk, well away from parts, paths and the coast.
+	local rng = Random.new(seed)
+	local stones = { Enum.Material.Rock, Enum.Material.Basalt, Enum.Material.Slate }
+	local placed = 0
+	for _ = 1, 600 do
+		if placed >= style.boulders then
+			break
+		end
+		local i, j = rng:NextInteger(2, NX - 1), rng:NextInteger(2, NZ - 1)
+		local c = idx(i, j)
+		if inside[c] and not lakeOf[c] and top[c] == 0 and protectOf[c] > 20 and coast[c] - erodeOf[c] > 8 and mat[c] ~= Enum.Material.Pebble then
+			placed += 1
+			local stone = stones[rng:NextInteger(1, #stones)]
+			for n = 1, rng:NextInteger(1, 3) do
+				local r = rng:NextNumber(2.5, 6) / n
+				local at = V(cx(i) + rng:NextNumber(-4, 4) * (n - 1), h[c] - r * 0.35, cz(j) + rng:NextNumber(-4, 4) * (n - 1))
+				terrain:FillBall(origin + at, r, stone)
+			end
+		end
+	end
+	print(string.format("[BuildLevels] %s terrain: %d solid voxels, %d boulders", folder.Name, solid, placed))
 end
 
 -- Rotate a part built by `part` so its front (-Z) looks along `facing`.
@@ -622,6 +841,7 @@ emitter(LW, OW, "Emitter_C", V(240, 0, -150), Vector3.xAxis)
 monolith(LW, OW, "C_Beam", V(270, 0, -150), -Vector3.xAxis)
 monolith(LW, OW, "C_Out", V(300, 0, -190), -Vector3.zAxis)
 receiver(LW, OW, "Receiver_C", V(300, 0, -224), Vector3.zAxis, "L5_SealC")
+sculpt(LW, OW, { seed = 5, strata = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Rock, Enum.Material.Basalt }, lake = { V(110, 0, -30), 20 }, boulders = 30 })
 
 -- Level 6: Mirror Works (level-6-mirror-works.md, M24 island)
 local OM = V(3000, 0, 0)
@@ -653,6 +873,7 @@ monolith(LM, OM, "C_Beam", V(270, 0, -150), -Vector3.xAxis)
 monolith(LM, OM, "C_Out", V(300, 0, -190), -Vector3.zAxis)
 receiver(LM, OM, "Receiver_C", V(300, 0, -224), Vector3.zAxis, "L6_SealC")
 plate(LM, OM, "PlateSeal_C", V(226, 0, -176), "Night", "L6_SealC")
+sculpt(LM, OM, { seed = 6, strata = { Enum.Material.Basalt, Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Rock }, lake = { V(110, 0, -30), 20 }, boulders = 30 })
 
 ----------------------------------------------------------------------------------------
 -- Level 7: Eclipse Tower (Level 5 until M18; its parts keep their L5_ names, PLAN.md M18)
