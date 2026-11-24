@@ -2,7 +2,8 @@
 -- folders and so wipes both the materials and the decor). Paste the whole file into Studio's
 -- Command Bar (edit mode) and press Enter.
 -- Milestone M15 (PLAN.md): textured materials on the level parts and the decor of
--- design/art-audio.md section 4, built from plain parts (no free models, no uploads).
+-- design/art-audio.md section 4, built from plain parts (no free models; the island trees and
+-- rocks are the owner's own uploaded meshes, M24c).
 --   * Materials: each level part gets the material its name matches in MATERIALS.
 --   * Decor: three Models per level, Decor_Day (DayOnly), Decor_Night (NightOnly) and
 --     Decor_Both. Every decor part is CanCollide, CanTouch and CanQuery false and Massless,
@@ -586,6 +587,42 @@ local function ruin(d, base: CFrame, rng: Random)
 	end
 end
 
+-- M24c: the uploaded low-poly meshes (`ServerStorage.NatureMeshes`, from make_nature.py and
+-- Studio's 3D importer). A tree's pieces keep their place relative to its `<Kind>_Base` marker
+-- (its ground point; the importer turns the model round), scaled. A piece with no marker (bush,
+-- rocks) sits on the ground with `sink` of its height buried. Trunks and rocks are in both
+-- worlds; leaves are a Day and a darker Night copy. Without NatureMeshes the part trees are used.
+local NATURE = game:GetService("ServerStorage"):FindFirstChild("NatureMeshes")
+local function mesh(parent: Instance, name: string, marker: string?, base: CFrame, scale: number, color: Color3, material: Enum.Material, sink: number?)
+	local src = (NATURE :: Instance):FindFirstChild(name, true) :: BasePart
+	local rel = if marker
+		then ((NATURE :: Instance):FindFirstChild(marker, true) :: BasePart).CFrame:ToObjectSpace(src.CFrame)
+		else src.CFrame.Rotation + Vector3.new(0, src.Size.Y * (0.5 - (sink or 0)), 0)
+	local p = src:Clone()
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = true, false, false, false, true
+	p.Size = src.Size * scale
+	p.CFrame = base * CF(rel.Position * scale) * rel.Rotation
+	p.Color = color
+	p.Material = material
+	p.CastShadow = true
+	p.Parent = parent
+end
+local function meshTree(d, kind: string, base: CFrame, scale: number, bark: Color3, leaf: Color3)
+	mesh(d.Both, kind .. "_Trunk", kind .. "_Base", base, scale, bark, if kind == "Birch" then M.SmoothPlastic else M.Wood)
+	mesh(d.Day, kind .. "_Leaves", kind .. "_Base", base, scale, leaf, M.SmoothPlastic)
+	mesh(d.Night, kind .. "_Leaves", kind .. "_Base", base, scale, night(leaf), M.SmoothPlastic)
+end
+local function meshBush(d, base: CFrame, scale: number, leaf: Color3, firefly: boolean?)
+	mesh(d.Day, "Bush_Leaves", nil, base, scale, leaf, M.SmoothPlastic, 0.15)
+	mesh(d.Night, "Bush_Leaves", nil, base, scale, night(leaf), M.SmoothPlastic, 0.15)
+	if firefly then
+		glow(deco(d.Night, "Firefly", V(0.3, 0.3, 0.3), base * CF(scale * 1.5, scale * 3, 0), FIREFLY, M.Neon, Enum.PartType.Ball), FIREFLY, 8)
+	end
+end
+local function meshRock(d, base: CFrame, rng: Random)
+	mesh(d.Both, "Rock" .. rng:NextInteger(1, 3), nil, base, rng:NextNumber(0.5, 1.6), STONE:Lerp(Color3.fromHex("6E6A64"), rng:NextNumber()), M.Rock, 0.3)
+end
+
 local function islandDecor(name: string, O: Vector3, seed: number)
 	local f = levels:FindFirstChild(name)
 	if not f then
@@ -642,33 +679,67 @@ local function islandDecor(name: string, O: Vector3, seed: number)
 		local before = budget
 		if m == M.Grass and free(hit.Position, 12) then
 			if roll < 0.4 then
-				oak(d, base, rng:NextNumber(14, 24), if rng:NextNumber() < 0.15 then AUTUMN[rng:NextInteger(1, 2)] else GREENS[rng:NextInteger(1, 3)])
-				budget -= 14
+				local leaf = if rng:NextNumber() < 0.15 then AUTUMN[rng:NextInteger(1, 2)] else GREENS[rng:NextInteger(1, 3)]
+				if NATURE then
+					meshTree(d, "Oak", base, rng:NextNumber(0.65, 1.1), BARK, leaf)
+					budget -= 3
+				else
+					oak(d, base, rng:NextNumber(14, 24), leaf)
+					budget -= 14
+				end
 			elseif roll < 0.55 then
-				birch(d, base, rng:NextNumber(12, 18))
-				budget -= 7
+				if NATURE then
+					meshTree(d, "Birch", base, rng:NextNumber(0.6, 0.9), BIRCH, Color3.fromHex("8FB04A"))
+					budget -= 3
+				else
+					birch(d, base, rng:NextNumber(12, 18))
+					budget -= 7
+				end
+			elseif NATURE then
+				meshBush(d, base, rng:NextNumber(1, 2), GREENS[rng:NextInteger(1, 3)], n % 5 == 0)
+				budget -= 2
 			else
 				shrub(d, base, rng:NextNumber(3, 6), GREENS[rng:NextInteger(1, 3)], n % 5 == 0)
 				budget -= 6
 			end
 		elseif m == M.LeafyGrass and free(hit.Position, 10) then
 			if roll < 0.6 then
-				pine(d, base, rng:NextNumber(16, 28))
-				budget -= 9
+				if NATURE then
+					meshTree(d, "Pine", base, rng:NextNumber(0.65, 1.15), BARK, PINE)
+					budget -= 3
+				else
+					pine(d, base, rng:NextNumber(16, 28))
+					budget -= 9
+				end
+			elseif NATURE then
+				meshBush(d, base, rng:NextNumber(1, 1.8), PINE, n % 5 == 0)
+				budget -= 2
 			else
 				shrub(d, base, rng:NextNumber(3, 5), PINE, n % 5 == 0)
 				budget -= 6
 			end
 		elseif m == M.Ground and free(hit.Position, 7) then
-			if roll < 0.5 then
+			if roll < 0.35 then
 				log(d, base, rng)
-			else
+			elseif roll < 0.6 or not NATURE then
 				stump(d, base)
+			else
+				meshRock(d, base, rng)
 			end
 			budget -= 1
 		elseif (m == M.Sand or m == M.Sandstone) and roll < 0.5 and free(hit.Position, 7) then
-			shrub(d, base, rng:NextNumber(2, 3.5), OLIVE, false)
-			budget -= 6
+			if NATURE then
+				if roll < 0.25 then
+					meshBush(d, base, rng:NextNumber(0.8, 1.2), OLIVE)
+					budget -= 2
+				else
+					meshRock(d, base, rng)
+					budget -= 1
+				end
+			else
+				shrub(d, base, rng:NextNumber(2, 3.5), OLIVE, false)
+				budget -= 6
+			end
 		end
 		if budget < before then
 			plants += 1
