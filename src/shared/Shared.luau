@@ -372,18 +372,18 @@ Shared.Hints = {
 	[5] = {
 		[0] = "Press 1 for the Lens. Click a brass wall. Each world has its own portal.",
 		-- M24 island: Orders 1 to 3 are sites A to C, done in any order.
-		[1] = "The stone stack is only there at night. Put your Night portal on it.",
-		[2] = "Set both portals first. Then carry the sun cube into your Day portal.",
-		[3] = "Night portal where the beam hits, Day portal facing the receiver.",
+		[1] = "Portal onto the night stack. Jump under the sun deck and press E at the top.",
+		[2] = "Walk into the sun pen at night, press E inside. Day portal on its wall, then the cube.",
+		[3] = "Beam pair first. Then hop the night stones east and stand on the moon plate.",
 	},
 	[6] = {
 		[0] = "Far brass wall first, press E, then the near one, and walk in.",
 		[1] = {
-			Solo = "Over the gap, stand on the sun plate and press E: your echo holds the gate.",
+			Solo = "Stand on the sun plate and press E: your echo holds the gate. Cross the night bridge.",
 			Duo = "One of you holds the sun plate while the other walks through.",
 		},
 		[2] = {
-			Solo = "Cube on the moon plate, then take your Night portal up to the sun plate.",
+			Solo = "Night portal below, Day portal up top. Bring the sun cube down to the moon plate, go back up.",
 			Duo = "One stays on the moon plate. The other portals over to the sun plate.",
 		},
 		[3] = {

@@ -550,7 +550,8 @@ local function sculpt(folder, origin, style)
 		end
 	end
 	-- Chamfer distance (studs) from every column where `has` is true to the nearest where it is not.
-	local function distance(has)
+	-- `beyond` is the value outside the box (0: the box edge counts as a "not").
+	local function distance(has, beyond)
 		local d = {}
 		for c = 1, NX * NZ do
 			d[c] = if has(c) then 1e6 else 0
@@ -558,7 +559,7 @@ local function sculpt(folder, origin, style)
 		local function relax(i, j, di, dj, cost)
 			local ni, nj = i + di, j + dj
 			local c = idx(i, j)
-			local n = if ni >= 1 and ni <= NX and nj >= 1 and nj <= NZ then d[idx(ni, nj)] else 0
+			local n = if ni >= 1 and ni <= NX and nj >= 1 and nj <= NZ then d[idx(ni, nj)] else (beyond or 0)
 			if n + cost < d[c] then
 				d[c] = n + cost
 			end
@@ -590,6 +591,9 @@ local function sculpt(folder, origin, style)
 	local toMesa = distance(function(c)
 		return mesa[c] ~= true
 	end)
+	local offshore = distance(function(c) -- M24d: how far out to sea, for the beaches
+		return inside[c] ~= true
+	end, 1e6)
 	-- Every level part, as a circle on the ground plan.
 	local parts = {}
 	for _, p in folder:GetDescendants() do
@@ -617,21 +621,27 @@ local function sculpt(folder, origin, style)
 				for _, s in PATHS do
 					path = math.min(path, segment(x, z, s[1], s[2]))
 				end
-				local erode = if protect < 10 then 0 else clamp01(math.noise(x / 46, z / 46, seed) * 1.6 + 0.3) * 14
+				-- M24d (owner: "only got blocky terrain"): two noise scales cut bays and headlands up
+				-- to 30 deep, fading in from 10 studs off any part and 6 off any path.
+				local erode = clamp01((protect - 10) / 16) * clamp01((path - 6) / 10)
+					* (clamp01(math.noise(x / 60, z / 60, seed) * 1.5 + 0.35) * 24 + (math.noise(x / 15, z / 15, seed + 10) * 0.5 + 0.5) * 6)
 				local t = top[c]
 				if mesa[c] and protect >= 10 and mesaEdge[c] < clamp01(math.noise(x / 20, z / 20, seed + 5) + 0.3) * 8 then
 					t = 0 -- the mesa's own edge crumbles too
 				end
 				local ramp = clamp01((protect - 10) / 24) * clamp01((coast[c] - erode - 6) / 20) * clamp01((path - 3) / 12)
 					* (if mesa[c] then 0 else clamp01((toMesa[c] - 8) / 24))
-				local hill = (math.max(0, math.noise(x / 70, z / 70, seed + 1) + 0.15) * 14 + math.noise(x / 18, z / 18, seed + 2) * 1.5) * ramp
+				local hill = (math.max(0, math.noise(x / 70, z / 70, seed + 1) + 0.15) * 18 + math.noise(x / 18, z / 18, seed + 2) * 2) * ramp
+				-- Round the cliff top over its last 12 studs (no table edge), away from parts.
+				local edgeIn = coast[c] - erode
+				local shoulder = if edgeIn < 12 then (1 - edgeIn / 12) ^ 2 * 8 * clamp01((protect - 14) / 10) else 0
 				lakeOf[c] = nil
 				if style.lake and protect > 14 and path > 8 then
 					local lake = (Vector2.new(x, z) - Vector2.new(style.lake[1].X, style.lake[1].Z)).Magnitude
 					local lakeR = style.lake[2] * (1 + 0.25 * math.noise(x / 15, z / 15, seed + 4))
 					lakeOf[c] = if lake < lakeR then "water" elseif lake < lakeR + 5 then "shore" else nil
 				end
-				h[c] = if lakeOf[c] == "water" then -8 else t + hill
+				h[c] = if lakeOf[c] == "water" then -8 else t + hill - shoulder
 				erodeOf[c], protectOf[c] = erode, protect
 				-- Surface material.
 				local n2 = math.noise(x / 34, z / 34, seed + 6)
@@ -669,9 +679,11 @@ local function sculpt(folder, origin, style)
 				local x, z, c = cx(i), cz(j), idx(i, j)
 				local m, o = Enum.Material.Air, 0
 				if inside[c] and yb < h[c] then
-					local jitter = if protectOf[c] < 10 then 0 else math.max(0, math.noise(x / 22, yc / 14, z / 22 + seed) + 0.25) * 7
-					if coast[c] - erodeOf[c] >= jitter then
-						o = clamp01((h[c] - yb) / 4)
+					local jitter = if protectOf[c] < 10 then 0 else math.max(0, math.noise(x / 22, yc / 14, z / 22 + seed) + 0.25) * 9
+					-- M24d: part-filled edge voxels, so the cliff face is smooth, not 4-stud steps.
+					local across = clamp01((coast[c] - erodeOf[c] - jitter + 2) / 4)
+					if across > 0.05 then
+						o = math.min(clamp01((h[c] - yb) / 4), across)
 						local depth = h[c] - yc
 						if depth < 4 then
 							m = if (slopeH[c] or 0) > 0.6 and mat[c] ~= Enum.Material.Pebble then Enum.Material.Rock else mat[c]
@@ -684,6 +696,18 @@ local function sculpt(folder, origin, style)
 							m = style.strata[band + 1]
 						end
 						solid += 1
+					end
+				end
+				if m == Enum.Material.Air then
+					-- M24d beach: a sand and rock shelf round the cliff foot, at most 26 out, its top at
+					-- most -53 (under KillY -50, so a fall still respawns) and sinking near the box edge.
+					local out = if inside[c] then -(coast[c] - erodeOf[c]) else offshore[c]
+					local rim = math.min(i - 1, NX - i, j - 1, NZ - j) * 4
+					local beach = math.min(-53, -56 - math.max(out, 0) * 0.55 + math.noise(x / 20, z / 20, seed + 11) * 3)
+						- clamp01(1 - rim / 16) * 16
+					if out > -4 and out < 26 and yb < beach then
+						o = clamp01((beach - yb) / 4)
+						m = if math.noise(x / 16, yc / 10, z / 16 + seed + 12) > 0.25 then Enum.Material.Rock else Enum.Material.Sand
 					end
 				end
 				if m == Enum.Material.Air then
@@ -823,24 +847,43 @@ end
 -- Level 5: Lens Workshop (level-5-lens-workshop.md, M24 island)
 local OW = V(2400, 0, 0)
 local LW = island("Level5", 5, "Lens Workshop", OW)
+-- M26 (owner: "combine world switching logic in the puzzles along with teleports"): every site
+-- needs a switch on a world-only part and a portal trip.
 -- A: a sea stack that is only there at night, 38 north of the plain. Night portal on its
--- panel (it faces the plain), Day portal on the near panel; the seal plate is on the stack.
+-- panel (it faces the plain), Day portal on the near panel. The seal plate is on a Day lookout
+-- deck 10 above the stack: jump in Night under it and press E near the top to land on it.
 part(LW, OW, "Stack_A", V(36, 74, 36), V(30, -37, -176), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Basalt })
 monolith(LW, OW, "A_Near", V(30, 0, -108), Vector3.zAxis)
 monolith(LW, OW, "A_Far", V(30, 0, -186), Vector3.zAxis, night)
-plate(LW, OW, "PlateSeal_A", V(30, 0, -166), "Night", "L5_SealA")
--- B: a Day cube by the mesa; carry it through your Day portal up onto the mesa, where it
--- turns Night, and set it on the Night plate.
+part(LW, OW, "Lookout_A", V(12, 2, 12), V(30, 9, -172), BARK, { tags = { "DayOnly" }, mat = Enum.Material.WoodPlanks })
+part(LW, OW, "LookoutPost_A", V(3, 78, 3), V(30, -31, -172), BARK, { tags = { "DayOnly" }, mat = Enum.Material.Wood })
+plate(LW, OW, "PlateSeal_A", V(30, 10, -172), "Day", "L5_SealA")
+-- B: the Day cube is in a Day pen with no door (12 tall). Walk in at night, press E inside, put
+-- your Day portal on the pen's brass wall, then carry the cube through it up onto the mesa,
+-- where it turns Night, and set it on the Night plate.
 cube(LW, OW, "Cube_B", V(264, 1.5, 104), "Day")
-monolith(LW, OW, "B_Near", V(280, 0, 88), -Vector3.xAxis)
+for _, w in { { "PenN_B", V(24, 12, 2), V(264, 6, 93) }, { "PenS_B", V(24, 12, 2), V(264, 6, 115) }, { "PenW_B", V(2, 12, 20), V(253, 6, 104) }, { "PenE_B", V(2, 12, 20), V(275, 6, 104) } } do
+	part(LW, OW, w[1], w[2], w[3], CREAM, { tags = { "DayOnly" }, mat = Enum.Material.Brick })
+end
+monolith(LW, OW, "B_Near", V(258, 0, 104), Vector3.xAxis, day)
 monolith(LW, OW, "B_Far", V(332, 20, 88), -Vector3.xAxis)
 plate(LW, OW, "PlateSeal_B", V(348, 20, 72), "Night", "L5_SealB")
 -- C: a Night lamp shoots east at a panel; out of the Day panel the beam goes north to the
--- Day receiver.
+-- Day receiver, through a Day shutter that sinks only while the moon plate on the Night
+-- stepping stones off the east shore is pressed.
 emitter(LW, OW, "Emitter_C", V(240, 0, -150), Vector3.xAxis)
 monolith(LW, OW, "C_Beam", V(270, 0, -150), -Vector3.xAxis)
 monolith(LW, OW, "C_Out", V(300, 0, -190), -Vector3.zAxis)
 receiver(LW, OW, "Receiver_C", V(300, 0, -224), Vector3.zAxis, "L5_SealC")
+part(LW, OW, "Shutter_C", V(12, 14, 2), V(300, 7, -207), CREAM, {
+	tags = { "Mover", "DayOnly" },
+	attrs = { Signal = "L5_ShutterC", MoveOffset = V(0, -16, 0), MoveTime = 1, Latch = false },
+	mat = Enum.Material.Brick,
+})
+for _, s in { { "Stone1_C", V(8, 2, 8), 382 }, { "Stone2_C", V(8, 2, 8), 398 }, { "Islet_C", V(12, 2, 12), 414 } } do
+	part(LW, OW, s[1], s[2], V(s[3], -1, -180), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Basalt })
+end
+plate(LW, OW, "PlateShutter_C", V(414, 0, -180), "Night", "L5_ShutterC")
 sculpt(LW, OW, { seed = 5, strata = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Rock, Enum.Material.Basalt }, lake = { V(110, 0, -30), 20 }, boulders = 30 })
 
 -- Level 6: Mirror Works (level-6-mirror-works.md, M24 island)
@@ -853,16 +896,17 @@ ground(OM, 104, -236, 136, -204) -- the islet
 monolith(LM, OM, "A_Near", V(20, 0, -110), Vector3.zAxis)
 monolith(LM, OM, "A_Far", V(20, 0, -172), Vector3.zAxis)
 plate(LM, OM, "PlateHold_A", V(56, 0, -200), "Day", "L6_HoldA")
-part(LM, OM, "Bridge_A", V(24, 2, 8), V(92, -1, -220), BARK, { mat = Enum.Material.WoodPlanks })
+part(LM, OM, "Bridge_A", V(24, 2, 8), V(92, -1, -220), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Basalt }) -- M26: Night only
 part(LM, OM, "Gate_A", V(2, 18, 28), V(92, 9, -220), STONE, {
 	tags = { "Mover" },
 	attrs = { Signal = "L6_HoldA", MoveOffset = V(0, -20, 0), MoveTime = 1, Latch = false },
 	mat = Enum.Material.Slate,
 })
 plate(LM, OM, "PlateSeal_A", V(120, 0, -220), "Night", "L6_SealA")
--- B: two plates together. The Night cube holds the Night plate (a portal would send an echo
--- away; a cube stays), then you portal up the mesa to the Day plate.
-cube(LM, OM, "Cube_B", V(264, 1.5, 104), "Night")
+-- B: two plates together, a round trip (M26). The Day cube starts on the mesa: take your Night
+-- portal up (you arrive in Day), carry the cube down through your Day portal (it arrives in
+-- Night) onto the Night plate, then take the Night portal up again to the Day plate.
+cube(LM, OM, "Cube_B", V(348, 21.5, 100), "Day")
 plate(LM, OM, "PlateSeal_B1", V(250, 0, 120), "Night", "L6_SealB")
 monolith(LM, OM, "B_Near", V(280, 0, 88), -Vector3.xAxis)
 monolith(LM, OM, "B_Far", V(332, 20, 88), -Vector3.xAxis)

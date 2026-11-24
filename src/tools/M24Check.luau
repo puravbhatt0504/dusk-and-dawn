@@ -49,7 +49,7 @@ for _, n in { 5, 6 } do
 		for z = -275, 275, 10 do
 			rays += 1
 			local hit = workspace:Raycast(O + Vector3.new(x, 200, z), Vector3.new(0, -400, 0), params)
-			if hit and hit.Position.Y > -60 then
+			if hit and hit.Position.Y > -50 then -- above KillY (M24d beaches lie below it)
 				hits += 1
 			end
 		end

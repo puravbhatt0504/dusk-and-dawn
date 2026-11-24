@@ -676,7 +676,9 @@ local function fire()
 	sfx("SfxGunFire")
 	local view = gun.view
 	local handle = view and view:FindFirstChild("Handle") :: BasePart?
-	local from = if handle then handle.CFrame * gun.muzzle else workspace.CurrentCamera.CFrame.Position
+	local real = player.Character and player.Character:FindFirstChild("Lens")
+	local realHandle = real and real:FindFirstChild("Handle") :: BasePart?
+	local from = if handle then handle.CFrame * gun.muzzle elseif realHandle then realHandle.Position else workspace.CurrentCamera.CFrame.Position
 	bolt(from, aim, colour, function()
 		if sticks then
 			impact(aim, colour, 20)
@@ -706,6 +708,91 @@ if player.Character then
 	watchLens(player.Character)
 end
 
+-- Owner, 24 Nov 2026: "allow the user to switch between fpp and tpp modes". V (gamepad R3)
+-- toggles first person (M19, the default) and an over-the-shoulder third person. Third person
+-- drives the camera itself (Scriptable): the mouse stays locked on the crosshair, the mouse or
+-- right stick turns the view, the body turns with it, and the camera stops short of walls.
+-- ponytail: touch screens stay in first person (no drag-to-look here); the choice is not saved.
+local UserInputService = game:GetService("UserInputService")
+local SHOULDER = Vector3.new(2, 1.5, 11) -- right, up and back from the head, in view space
+local view3 = { on = false, yaw = 0, pitch = 0, stick = Vector2.zero }
+-- Roblox's first-person transparency leaves the body hidden (1) and only re-applies on a change,
+-- so this client shows the body in third person and hides it again on the way back.
+local function bodyHidden(hidden: boolean)
+	for _, p in (player.Character and player.Character:GetDescendants() or {}) do
+		if p:IsA("BasePart") then
+			p.LocalTransparencyModifier = if hidden then 1 else 0
+		end
+	end
+end
+local function setThirdPerson(on: boolean)
+	view3.on = on
+	bodyHidden(not on)
+	local camera = workspace.CurrentCamera
+	if on then
+		view3.pitch, view3.yaw = camera.CFrame:ToOrientation()
+		player.CameraMode = Enum.CameraMode.Classic
+		camera.CameraType = Enum.CameraType.Scriptable
+	else
+		camera.CameraType = Enum.CameraType.Custom
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	end
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.AutoRotate = not on
+	end
+end
+ContextActionService:BindAction("ToggleView", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		setThirdPerson(not view3.on)
+	end
+end, false, Enum.KeyCode.V, Enum.KeyCode.ButtonR3)
+UserInputService.InputChanged:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Thumbstick2 then
+		view3.stick = Vector2.new(input.Position.X, input.Position.Y)
+	end
+end)
+player.CharacterAdded:Connect(function(character)
+	if view3.on then
+		(character:WaitForChild("Humanoid") :: Humanoid).AutoRotate = false
+	end
+end)
+RunService:BindToRenderStep("ThirdPerson", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head") :: BasePart?
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not (view3.on and head and root) then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	camera.CameraType = Enum.CameraType.Scriptable -- a respawn puts it back to Custom
+	bodyHidden(false)
+	local free = UserInputService.MouseIconEnabled -- the Menu or Finish screen is open (HUDClient)
+	UserInputService.MouseBehavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+	if not free then
+		local delta = UserInputService:GetMouseDelta()
+		view3.yaw -= delta.X * 0.004
+		view3.pitch -= delta.Y * 0.004
+	end
+	if view3.stick.Magnitude > 0.15 then
+		view3.yaw -= view3.stick.X * 3 * dt
+		view3.pitch += view3.stick.Y * 2 * dt
+	end
+	view3.pitch = math.clamp(view3.pitch, math.rad(-70), math.rad(70))
+	local turn = CFrame.Angles(0, view3.yaw, 0)
+	local aim = turn * CFrame.Angles(view3.pitch, 0, 0)
+	local pivot = head.Position
+	local want = pivot + aim:VectorToWorldSpace(SHOULDER)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character, camera }
+	params.RespectCanCollide = true -- this client's hidden world parts and the decor do not count
+	local hit = workspace:Raycast(pivot, want - pivot, params)
+	camera.CFrame = CFrame.new(if hit then hit.Position + hit.Normal * 0.5 else want) * aim
+	camera.Focus = CFrame.new(pivot)
+	root.CFrame = CFrame.new(root.Position) * turn
+end)
+
 -- M19 and M23: in first person a held tool hangs below the view, so while the gun is held this
 -- client hides the real tool and draws a copy of it (`Camera.LensView`, anchored, not
 -- queryable) at the bottom right of the camera, with raise, sway, bob, recoil and a muzzle flash.
@@ -714,7 +801,8 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 	local character = player.Character
 	local lens = character and character:FindFirstChild("Lens")
 	local camera = workspace.CurrentCamera
-	if not (character and lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
+	-- third person shows the real gun in your hand (ThirdPerson, above)
+	if view3.on or not (character and lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
 		if gun.view then
 			gun.view:Destroy()
 			gun.view = nil
