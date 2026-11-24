@@ -1171,6 +1171,43 @@ Check: `src/tools/M30Check.luau` (Play, 1 player) prints `done: 0 failed` for:
 Status 24 Nov 2026 (Studio, 1 player): `M30Check` 0 failed (all 13 lines). Regression with the restyled Menu: `M29Check`, `M10Check` and `M11Check` (now counting 36 swatches inside cards and the scrolling list) all 0 failed. Checked by eye: Sakura on the first-person gun, the reel landing on its result, the Crates list and the Wardrobe gun row and preview.
 Not done (owner, on the Creator Dashboard after publishing): the `GunCrate` product (R$49) and the 9 skin passes (Rare R$99, Epic R$199, Legendary R$399, Mythic R$799), with their ids put in `Shared.C`. Until then Open and Buy only warn. Also not done: a real `PolicyService` answer (Studio assumes crates are allowed).
 
+**M30b. Skin preview, Inspect and 13 more skins (owner, 24 Nov 2026: "it should also show them the preview of the wardrobe item to immerse them and they can also preview the locked items, add like 10-15 more take inspiration from csgo valorant skins").**
+- 13 new crate skins, original names with tactical, tiger, galaxy, fade and neon-tech styles:
+  - Rare: `GunCarbon`, `GunTiger`, `GunUrban`, `GunMint`;
+  - Epic: `GunNeon` (Neo Tokyo), `GunTempered`, `GunVenom`, `GunCircuit`;
+  - Legendary: `GunWyrmfire`, `GunSunfade`, `GunRonin`;
+  - Mythic: `GunVoid`, `GunCrown`.
+  That makes 22 crate skins: Rare 7 (10% each), Epic 7 (3.14%), Legendary 5 (1.4%), Mythic 3 (0.33%). Each gets its own pass id key in `C.Passes`.
+- New skin fields:
+  - `bodyMaterial` (default the built material) and `accentMaterial` (default Neon);
+  - `cycle = { colours }` with `cycleOn = "body"` or `"accent"`. Those parts get the tag `GunCycle` and the attribute `CycleSkin`, and every client blends them through the colours, one per second.
+- `rollCrate` examples:
+  - `rollCrate(0)` -> `GunArctic`; `rollCrate(0.6999)` -> `GunMint`; `rollCrate(0.70)` -> `GunSakura`;
+  - `rollCrate(0.95)` -> `GunWyrmfire`; `rollCrate(0.99)` -> `GunPrism`; `rollCrate(0.9999)` -> `GunCrown`.
+  - `crateOdds()` has 22 rows that sum to 100.
+- Wardrobe preview (`HUDClient`): `GunPreview` shows `previewId`, which is the Gun swatch under the mouse, else the last one clicked, else `EqGun`.
+  - Clicking a locked gun skin previews it; it no longer switches tabs.
+  - Under the preview, `PreviewNote` reads "<name>  <tier>  Owned", or "<name>  <tier>  Locked: crate, Craft N or R$x". A free colour reads "<name>  Free".
+  - `InspectButton` (on the preview) inspects `previewId`. `GetButton` (only when locked) switches to the Crates tab.
+- Inspect: `inspect(id)` hides the Menu and shows `InspectBar` (name in its tier colour, the same status text, and a `BackButton` with `Modal`). It puts a dressed copy of `GunPreview` in `Camera.Inspect`, 1.1 x its longest side in front of the camera. The copy turns 0.2 turns a second on Y with a 15 degree tilt, and its particles show, because it is in the world. The player attribute `Inspecting` makes `WorldClient` hide the first-person gun. Back destroys the copy and reopens the Menu on the tab it came from.
+- Inspect is also opened by a skin's name in the Crates list, and by an `Inspect` button beside `Nice!` once the reel lands.
+- Reel cards (owner: "the cases should also have previews of the skin instead of the names when its opening"): each of the 40 cards is a `ViewportFrame` holding a dressed copy of `GunPreview`, seen side-on. Its background is the card colour tinted 25% toward the tier colour, with an 8 px tier-colour band at the bottom and a tier-colour rim.
+- Palette (owner: "dont use purple colour in menus and other stuff"):
+  - `UiInk` `#15171C` (HUD panels, fade, ink text);
+  - Menu and Finish gradient `#2A2F38` to `#111317`; cards `#242830`; reel window `#0C0E11`;
+  - Epic tier `#36D399`. The fallback gun grip is `#2A2D33`.
+  - Galaxy, Neo Tokyo, Venom, Sunfade and Void lose their purples (navy and cyan, near-black, dark green, pink-orange-gold, black with red and cyan).
+  - The Night world's `LunaraViolet` set pieces, the Night laser, `OutlineLilac` and `TrailMoondust` are world and cosmetic art, not menus, and are left as they are.
+- Not previewed: Flash and Lantern looks, which are still not drawn in the game (M11 ponytail). Outline and Trail swatches already show their colours.
+Check: `src/tools/M30Check.luau` prints `done: 0 failed`, with these changes:
+- the selfTest uses the new examples;
+- Crates lists 22 rows summing to 100 (within 0.1);
+- clicking (`TestPreview` attribute) the locked `GunCrown` puts its body colour on the `GunPreview` model's `Barrel` and its name in `PreviewNote`, while `EqGun` is unchanged;
+- `TestInspect = "GunWyrmfire"` gives `Camera.Inspect` with one `SkinFx` on `Barrel`, `InspectBar` shown and the Menu hidden. `TestInspect = ""` removes it and shows the Menu again.
+- the reel has 40 cards, all gun previews, and card 34 wears the won skin's body colour.
+`M11Check` counts 49 swatches.
+Status 24 Nov 2026 (Studio, 1 player): `M30Check` 0 failed (all 18 lines). `M29Check`, `M10Check` and `M11Check` (49 swatches) 0 failed. Checked by eye: the graphite Menu, Inspect of Void, and the reel landing on gun cards (cards draw within about 1 s of the spin starting, then stay drawn).
+
 **M25. Natural look (owner, 24 Nov 2026: "the world in earlier levels can use different textures / more realistic", "these sunflowers look really dumb too and the dark world also looks bad and when we fall down the down view is also bad").** Files: `src/tools/fetch_textures.py` and `SetupPlace` (3 more photo sets: Limestone, LeafyGrass, Pebble, which Levels 1 to 3 use; all 57 images uploaded by the agent on the owner's yes and their ids in `TEXTURES`); `BuildDecor` (sunflowers and mushrooms become `bush`, trees get a bark trunk, branches and five leafy balls in natural greens, `LEAF` by Day and `LEAF_NIGHT` at Night; islet rock grey `STONE`, turf `TURF`, pilings `BARK`; the cream part clouds and the Night star rivers are gone; an ocean of Terrain water, top at y -70, from x -800 to 5200 and z -1200 to 1200); `BuildLevels` (the five sea sheets `Sunwater` and `*CloudSea` keep their Hazard tag and size but are Transparency 1); `SetupPlace` (`Terrain.Clouds`, Cover 0.55, Density 0.6); `Shared` (the moonlit Night preset in 3.6).
 Examples: fall off the Level 1 dock -> you see the sea far below, then respawn at the checkpoint when you touch the invisible sheet at y -10; switch to Night on Level 2 -> the garden reads in blue moonlight, not near-black; the Level 1 landmark is a 30-tall tree where the sunflower stood.
 Check: `src/tools/M25Check.luau` prints PASS for: no part named Petal, Face, Bud, Cap, Gill, Spot, Cloud, Fruit or StarRiver under `Levels`; every sea sheet Transparency 1; Terrain water at y -74 under every level and every KillY above -70; `Terrain.Clouds` exists; Night Brightness at least 2. `M22Check` 17 made, 0 failed. The owner looks at Levels 1 to 4 in both worlds (taste).

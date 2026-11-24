@@ -806,7 +806,8 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 	local lens = character and character:FindFirstChild("Lens")
 	local camera = workspace.CurrentCamera
 	-- third person shows the real gun in your hand (ThirdPerson, above)
-	if view3.on or not (character and lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
+	-- M30b: the Inspect copy (HUDClient) takes the screen while the player attribute Inspecting is set
+	if view3.on or player:GetAttribute("Inspecting") or not (character and lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
 		if gun.view then
 			gun.view:Destroy()
 			gun.view = nil
@@ -892,10 +893,21 @@ player:GetAttributeChangedSignal("EqGun"):Connect(function()
 	end
 end)
 RunService.RenderStepped:Connect(function()
-	local colour = Color3.fromHSV(os.clock() * 0.25 % 1, 0.75, 1)
+	local now = os.clock()
+	local colour = Color3.fromHSV(now * 0.25 % 1, 0.75, 1)
 	for _, part in CollectionService:GetTagged("GunPrism") do
 		if part:IsA("BasePart") then
 			part.Color = colour
+		end
+	end
+	-- M30b: GunCycle parts blend through their skin's `cycle` colours, one a second.
+	for _, part in CollectionService:GetTagged("GunCycle") do
+		local item = part:IsA("BasePart") and Shared.cosmetic("Gun", part:GetAttribute("CycleSkin") or "")
+		if item and item.cycle then
+			local count = #item.cycle
+			local at = now % count
+			local from = math.floor(at)
+			part.Color = item.cycle[from + 1]:Lerp(item.cycle[(from + 1) % count + 1], at - from)
 		end
 	end
 end)

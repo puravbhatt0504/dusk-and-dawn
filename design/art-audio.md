@@ -111,7 +111,7 @@ All 13 codes are from PLAN.md 3.5. They are listed again with their art job.
 | `OutlineDay` | `#FFC83D` | 255, 200, 61 | Highlight on Day players and Day echoes |
 | `OutlineNight` | `#4DA3FF` | 77, 163, 255 | Highlight on Night players and Night echoes |
 | `DeniedRed` | `#FF5A5A` | 255, 90, 90 | "can't switch" flash only |
-| `UiInk` | `#1E1B2E` | 30, 27, 46 | UI panels, UI text on light, screen fade |
+| `UiInk` | `#15171C` | 21, 23, 28 | UI panels, UI text on light, screen fade (graphite since M30b: owner, no purple in menus) |
 | `UiPaper` | `#FFF8EC` | 255, 248, 236 | UI text on dark |
 
 Extra colours that are allowed, and only here:
@@ -361,7 +361,7 @@ Check 9 (audio): (a) both `TimeLength` values are above 0 (the files load); (b) 
 |---|---|
 | Font | `Enum.Font.FredokaOne` on **every** TextLabel, TextButton and TextBox. If it is missing in Studio's font list use `Enum.Font.GothamBold` for **all** of them (PLAN.md V18). Never mix. |
 | Text size | titles 32, big numbers 28, body and buttons 20, small notes 16. Nothing below 16. |
-| Panels | `UiInk` `#1E1B2E`, `BackgroundTransparency` 0.15, `UICorner` 12 px, `UIStroke` 2 px `UiPaper` at transparency 0.7 |
+| Panels | `UiInk` `#15171C`, `BackgroundTransparency` 0.15, `UICorner` 12 px, `UIStroke` 2 px `UiPaper` at transparency 0.7 |
 | Text | `UiPaper` on dark; `UiInk` on gold or cyan buttons (ratios in section 2) |
 | Buttons | at least 44 by 44 px; the touch layout uses 48 by 48 as a minimum |
 | Day-flavoured button | `SolaraGold` background, `UiInk` text. Night-flavoured: `LunaraCyan` background, `UiInk` text |

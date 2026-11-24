@@ -84,6 +84,9 @@ Shared.C = {
 		-- M30: one pass per crate skin, keyed by its id, at its tier's price (Shared.Rarities)
 		GunArctic = 0, GunToxic = 0, GunSunset = 0, GunSakura = 0, GunEmber = 0, GunFrost = 0,
 		GunGalaxy = 0, GunMolten = 0, GunPrism = 0,
+		-- M30b
+		GunCarbon = 0, GunTiger = 0, GunUrban = 0, GunMint = 0, GunNeon = 0, GunTempered = 0, GunVenom = 0,
+		GunCircuit = 0, GunWyrmfire = 0, GunSunfade = 0, GunRonin = 0, GunVoid = 0, GunCrown = 0,
 	},
 	CratePrice = 49, -- Robux, the GunCrate product (M30)
 
@@ -289,12 +292,36 @@ Shared.Cosmetics = {
 			fx = { colors = { Color3.fromHex("FFB04A"), Color3.fromHex("FF3A1F") }, rate = 14, speed = 0.8, up = 3, size = 0.12, life = 0.8 } },
 		{ id = "GunFrost", name = "Frost", rarity = "Epic", body = Color3.fromHex("BFE6FF"), accent = Color3.fromHex("E8FBFF"),
 			fx = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("9FDFFF") }, rate = 8, speed = 0.4, up = -0.6, size = 0.1, life = 1.4 } },
-		{ id = "GunGalaxy", name = "Galaxy", rarity = "Legendary", body = Color3.fromHex("2A1B4D"), accent = Color3.fromHex("C9A8FF"),
-			fx = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("8F6BFF") }, rate = 10, speed = 0.3, up = 0, size = 0.14, life = 1.2 } },
+		{ id = "GunGalaxy", name = "Galaxy", rarity = "Legendary", body = Color3.fromHex("0B1E3A"), accent = Color3.fromHex("5CE1E6"),
+			fx = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("5CE1E6") }, rate = 10, speed = 0.3, up = 0, size = 0.14, life = 1.2 } },
 		{ id = "GunMolten", name = "Molten Gold", rarity = "Legendary", body = Color3.fromHex("FFC94A"), accent = Color3.fromHex("FF8A1F"),
 			fx = { colors = { Color3.fromHex("FFF2B0"), Color3.fromHex("FFB020") }, rate = 12, speed = 0.5, up = 1, size = 0.1, life = 0.9 } },
 		{ id = "GunPrism", name = "Prism", rarity = "Mythic", body = Color3.fromHex("F4F4FF"), accent = Color3.fromHex("FF4FD8"), prism = true,
 			fx = { colors = { Color3.fromHex("FF6B6B"), Color3.fromHex("6BC1FF") }, rate = 12, speed = 0.5, up = 0.5, size = 0.12, life = 1 } },
+		-- M30b: tactical, tiger, galaxy, fade and neon-tech styles (original names). Kept after the
+		-- first nine so rollCrate's order inside each tier only grows at the end.
+		{ id = "GunCarbon", name = "Carbon", rarity = "Rare", body = Color3.fromHex("2B2B30"), bodyMaterial = Enum.Material.DiamondPlate, accent = Color3.fromHex("E63946") },
+		{ id = "GunTiger", name = "Tiger", rarity = "Rare", body = Color3.fromHex("FF8C1A"), accent = Color3.fromHex("1A1A1A"), accentMaterial = Enum.Material.Metal },
+		{ id = "GunUrban", name = "Urban", rarity = "Rare", body = Color3.fromHex("8A9099"), bodyMaterial = Enum.Material.CorrodedMetal, accent = Color3.fromHex("F2F2F2"), accentMaterial = Enum.Material.Metal },
+		{ id = "GunMint", name = "Mint", rarity = "Rare", body = Color3.fromHex("9EF0D0"), accent = Color3.fromHex("2E7D6B"), accentMaterial = Enum.Material.Metal },
+		{ id = "GunNeon", name = "Neo Tokyo", rarity = "Epic", body = Color3.fromHex("101418"), accent = Color3.fromHex("FF2EA6"),
+			fx = { colors = { Color3.fromHex("FF2EA6"), Color3.fromHex("2EF2FF") }, rate = 10, speed = 1.2, up = 0, size = 0.1, life = 0.5 } },
+		{ id = "GunTempered", name = "Tempered", rarity = "Epic", body = Color3.fromHex("3B5BA9"), bodyMaterial = Enum.Material.Foil, accent = Color3.fromHex("D9A441"), accentMaterial = Enum.Material.Metal },
+		{ id = "GunVenom", name = "Venom", rarity = "Epic", body = Color3.fromHex("0F2A12"), accent = Color3.fromHex("A8FF3E"),
+			fx = { colors = { Color3.fromHex("A8FF3E"), Color3.fromHex("3EFF8B") }, rate = 8, speed = 0.2, up = -4, size = 0.12, life = 0.9 } },
+		{ id = "GunCircuit", name = "Circuit", rarity = "Epic", body = Color3.fromHex("0E1A1F"), accent = Color3.fromHex("33F0FF"),
+			cycle = { Color3.fromHex("33F0FF"), Color3.fromHex("1B6CFF") }, cycleOn = "accent" },
+		{ id = "GunWyrmfire", name = "Wyrmfire", rarity = "Legendary", body = Color3.fromHex("7A1E0E"), accent = Color3.fromHex("FFB000"),
+			fx = { colors = { Color3.fromHex("FFD24A"), Color3.fromHex("FF3A0A") }, rate = 24, speed = 1, up = 4, size = 0.22, life = 0.7 } },
+		{ id = "GunSunfade", name = "Sunfade", rarity = "Legendary", body = Color3.fromHex("FF7AC8"), accent = Color3.fromHex("FFE066"),
+			cycle = { Color3.fromHex("FF7AC8"), Color3.fromHex("FF9F43"), Color3.fromHex("FFD166") }, cycleOn = "body" },
+		{ id = "GunRonin", name = "Ronin", rarity = "Legendary", body = Color3.fromHex("EDE6DA"), bodyMaterial = Enum.Material.Marble, accent = Color3.fromHex("C1121F"),
+			fx = { colors = { Color3.fromHex("FF4D5E"), Color3.fromHex("FFFFFF") }, rate = 6, speed = 0.5, up = -1, size = 0.16, life = 1.4 } },
+		{ id = "GunVoid", name = "Void", rarity = "Mythic", body = Color3.fromHex("05070A"), bodyMaterial = Enum.Material.ForceField, accent = Color3.fromHex("FF2E4D"),
+			cycle = { Color3.fromHex("FF2E4D"), Color3.fromHex("5CE1E6") }, cycleOn = "accent",
+			fx = { colors = { Color3.fromHex("FF6B6B"), Color3.fromHex("330008") }, rate = 16, speed = 0.3, up = 0, size = 0.15, life = 1.2 } },
+		{ id = "GunCrown", name = "Crown", rarity = "Mythic", body = Color3.fromHex("F7F2E6"), bodyMaterial = Enum.Material.Marble, accent = Color3.fromHex("FFD24A"),
+			fx = { colors = { Color3.fromHex("FFF6C2"), Color3.fromHex("FFC21A") }, rate = 18, speed = 0.6, up = 0.6, size = 0.14, life = 1.1 } },
 	},
 }
 
@@ -302,7 +329,7 @@ Shared.Cosmetics = {
 -- what a duplicate gives; `craft` the Dust a skin of the tier costs; `price` its pass in Robux.
 Shared.Rarities = {
 	{ key = "Rare", weight = 70, dust = 10, craft = 60, price = 99, color = Color3.fromHex("4B9BFF") },
-	{ key = "Epic", weight = 22, dust = 25, craft = 150, price = 199, color = Color3.fromHex("B05CFF") },
+	{ key = "Epic", weight = 22, dust = 25, craft = 150, price = 199, color = Color3.fromHex("36D399") }, -- emerald, not purple (M30b)
 	{ key = "Legendary", weight = 7, dust = 60, craft = 400, price = 399, color = Color3.fromHex("FFC23A") },
 	{ key = "Mythic", weight = 1, dust = 150, craft = 1000, price = 799, color = Color3.fromHex("FF4F7A") },
 }
@@ -372,16 +399,22 @@ function Shared.dressGun(gun: Instance, id: string?)
 			old:Destroy()
 		end
 		p:RemoveTag("GunPrism")
+		p:RemoveTag("GunCycle")
 		local baseMaterial = (Enum.Material :: any)[p:GetAttribute("BaseMaterial")]
-		if GUN_BODY[p.Name] and item.body then
-			p.Color, p.Material = item.body, baseMaterial
-		elseif GUN_ACCENT[p.Name] and item.accent then
-			p.Color, p.Material = item.accent, Enum.Material.Neon
+		local role = if GUN_BODY[p.Name] and item.body then "body" elseif GUN_ACCENT[p.Name] and item.accent then "accent" else nil
+		if role == "body" then
+			p.Color, p.Material = item.body, item.bodyMaterial or baseMaterial
+		elseif role == "accent" then
+			p.Color, p.Material = item.accent, item.accentMaterial or Enum.Material.Neon
 			if item.prism then
 				p:AddTag("GunPrism")
 			end
 		else
 			p.Color, p.Material = p:GetAttribute("BaseColor"), baseMaterial
+		end
+		if role and item.cycle and item.cycleOn == role then -- M30b: blended by every client
+			p:SetAttribute("CycleSkin", item.id)
+			p:AddTag("GunCycle")
 		end
 		if p.Name == "Barrel" and item.fx then
 			local fx = Instance.new("ParticleEmitter")
@@ -619,14 +652,14 @@ function Shared.selfTest()
 	assert(Shared.canWear("Flash", "FlashNope", allPasses, 5) == false, "unknown id")
 	assert(Shared.shardCount("") == 0 and Shared.shardCount("L1,L3") == 2 and Shared.shardCount(nil) == 0, "shardCount")
 	-- M30
-	for _, row in { { 0, "GunArctic" }, { 0.6999, "GunSunset" }, { 0.70, "GunSakura" }, { 0.95, "GunGalaxy" }, { 0.99, "GunPrism" }, { 0.9999, "GunPrism" } } do
+	for _, row in { { 0, "GunArctic" }, { 0.6999, "GunMint" }, { 0.70, "GunSakura" }, { 0.95, "GunWyrmfire" }, { 0.99, "GunPrism" }, { 0.9999, "GunCrown" } } do
 		assert(Shared.rollCrate(row[1]) == row[2], "rollCrate(" .. row[1] .. ")")
 	end
 	local oddsSum = 0
 	for _, row in Shared.crateOdds() do
 		oddsSum += row.chance
 	end
-	assert(#Shared.crateOdds() == 9 and math.abs(oddsSum - 100) < 1e-6, "crateOdds sum 100")
+	assert(#Shared.crateOdds() == 22 and math.abs(oddsSum - 100) < 1e-6, "crateOdds sum 100")
 	assert(Shared.canWear("Gun", "GunJade", noPass, 0) == true, "free colour")
 	assert(Shared.canWear("Gun", "GunEmber", noPass, 5) == false, "crate skin not owned")
 	assert(Shared.canWear("Gun", "GunEmber", function(id) return id == "GunEmber" end, 0) == true, "crate skin owned")

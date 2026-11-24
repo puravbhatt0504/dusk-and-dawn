@@ -161,7 +161,7 @@ do
 		lens.Grip = CFrame.new(0, -0.5, 0)
 		handle = ensure(lens, "Part", "Handle")
 		handle.Size = Vector3.new(0.45, 1.3, 0.6)
-		handle.Color = Color3.fromHex("6C4AB6") -- LunaraViolet grip
+		handle.Color = Color3.fromHex("2A2D33") -- graphite grip (M30b, was violet)
 		handle.Material = Enum.Material.Fabric
 		handle.CFrame = CFrame.new()
 		-- name, shape, size, offset from the Handle, colour, material, transparency
@@ -286,7 +286,7 @@ for name, id in SFX do
 end
 
 -- HUD (art-audio 9.1 and 9.2)
-local INK = Color3.fromHex("1E1B2E")
+local INK = Color3.fromHex("15171C") -- M30b: graphite, no purple (owner)
 local PAPER = Color3.fromHex("FFF8EC")
 
 local hud = ensure(StarterGui, "ScreenGui", "HUD")
@@ -375,7 +375,7 @@ ensure(finish, "UICorner", "UICorner").CornerRadius = UDim.new(0, 16)
 local GOLD = Color3.fromHex("F2B53A") -- SolaraGold
 local function dressPanel(frame)
 	local gradient = ensure(frame, "UIGradient", "UIGradient")
-	gradient.Color = ColorSequence.new(Color3.fromHex("3A3266"), Color3.fromHex("14121C"))
+	gradient.Color = ColorSequence.new(Color3.fromHex("2A2F38"), Color3.fromHex("111317"))
 	gradient.Rotation = 90
 	frame.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient gives the colour
 	frame.BackgroundTransparency = 0.04
@@ -469,7 +469,7 @@ end
 -- Seven since M18; M30: cards in two columns, 60 apart, so Skip and its note fit below.
 for n, levelTitle in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Mirror Works", "Eclipse Tower" } do
 	local card = menuButtonAt(menu.Levels, "Level" .. n, n .. "    " .. levelTitle, UDim2.new((n - 1) % 2 * 0.5, (n - 1) % 2 * 6, 0, (n - 1) // 2 * 60), UDim2.new(0.5, -6, 0, 52))
-	card.BackgroundColor3 = Color3.fromHex("2C2842")
+	card.BackgroundColor3 = Color3.fromHex("242830")
 	card.TextXAlignment = Enum.TextXAlignment.Left
 	ensure(card, "UIPadding", "UIPadding").PaddingLeft = UDim.new(0, 16)
 end

@@ -1,4 +1,4 @@
--- M30Check (PLAN.md M30): press Play (1 player, a fresh Play: it grants skins), then paste the
+-- M30Check (PLAN.md M30 and M30b): press Play (1 player, a fresh Play: it grants skins), then paste the
 -- whole file into the Command Bar (it runs on the client). Gun skins, crates, Dust, crafting,
 -- the reel and the restyled Menu. Prints one PASS or FAIL line per check, then "done". About
 -- 25 seconds. Uses the Studio-only TestGoToLevel, TestCrate and TestBuy hooks.
@@ -121,6 +121,23 @@ local reelOk = waitFor(function()
 	return menu.Visible and menu.Reel.Visible and (string.find(result.Text, "^You got") ~= nil or string.find(result.Text, "^Duplicate") ~= nil)
 end, 7)
 report("the reel shows the result", reelOk, "Reel " .. tostring(menu.Reel.Visible) .. ", \"" .. result.Text .. "\"")
+-- M30b: every card is a gun preview, and card 34 (the result) wears the won skin.
+local won = nil
+for _, item in Shared.Cosmetics.Gun do
+	if item.rarity and string.find(result.Text, item.name, 1, true) then
+		won = item
+	end
+end
+local cards, previews = 0, 0
+for _, card in menu.Reel.Window.Strip:GetChildren() do
+	cards += 1
+	previews += if card:IsA("ViewportFrame") and card:FindFirstChildOfClass("Model") then 1 else 0
+end
+local winner = menu.Reel.Window.Strip:FindFirstChild("Card34")
+local winnerGun = winner and winner:FindFirstChildOfClass("Model")
+local bodyOk = won ~= nil and winnerGun ~= nil and (won.cycleOn == "body" or same(winnerGun.Barrel.Color, won.body))
+report("reel cards are gun previews", cards == 40 and previews == 40 and bodyOk,
+	string.format("%d cards, %d previews, won %s, card 34 %s", cards, previews, if won then won.id else "?", if winnerGun then tostring(winnerGun.Barrel.Color) else "no gun"))
 menu.Reel.Visible = false
 
 player:SetAttribute("TestMenu", "Crates")
@@ -132,7 +149,7 @@ for _, row in menu.Crates.SkinList:GetChildren() do
 		sum += tonumber(string.match(row.Chance.Text, "([%d%.]+)%%")) or 0
 	end
 end
-report("Crates lists 9 skins, chances sum 100", rows == 9 and math.abs(sum - 100) < 0.05, string.format("%d rows, sum %.2f", rows, sum))
+report("Crates lists 22 skins, chances sum 100", rows == 22 and math.abs(sum - 100) < 0.1, string.format("%d rows, sum %.2f", rows, sum))
 
 local tabsOk = true
 for _, name in { "TabLevels", "TabShop", "TabCrates", "TabWardrobe" } do
@@ -145,6 +162,32 @@ task.wait(0.3)
 local card = menu.Crates.CrateCard
 report("restricted: no Open button", not card.OpenCrate.Visible and card.RegionNote.Visible, string.format("OpenCrate %s, RegionNote %s", tostring(card.OpenCrate.Visible), tostring(card.RegionNote.Visible)))
 player:SetAttribute("CratesAllowed", true)
+
+-- M30b: a locked skin previews in the Wardrobe without being worn, and Inspect shows it in the world.
+player:SetAttribute("TestMenu", "Wardrobe")
+task.wait(0.3)
+local wornBefore = player:GetAttribute("EqGun")
+player:SetAttribute("TestPreview", "GunCrown")
+task.wait(0.3)
+local viewport = menu.Wardrobe.List.GunPreview
+local shown = viewport:FindFirstChildOfClass("Model")
+local crown = Shared.cosmetic("Gun", "GunCrown").body
+report("locked GunCrown previews, not worn", shown ~= nil and same(shown.Barrel.Color, crown) and string.find(viewport.PreviewNote.Text, "Crown") ~= nil
+	and viewport.GetButton.Visible and player:GetAttribute("EqGun") == wornBefore,
+	string.format("Barrel %s, note \"%s\", Get %s, EqGun %s", if shown then tostring(shown.Barrel.Color) else "no model", viewport.PreviewNote.Text,
+		tostring(viewport.GetButton.Visible), tostring(player:GetAttribute("EqGun"))))
+
+player:SetAttribute("TestInspect", "GunWyrmfire")
+task.wait(0.5)
+local inspected = workspace.CurrentCamera:FindFirstChild("Inspect")
+local bar = player.PlayerGui.HUD.InspectBar
+report("Inspect shows Wyrmfire in the world", inspected ~= nil and fxCount(inspected.Barrel) == 1 and bar.Visible and not menu.Visible
+	and string.find(bar.InspectName.Text, "Wyrmfire") ~= nil,
+	string.format("model %s, fx %s, bar %s, menu %s", tostring(inspected ~= nil), if inspected then fxCount(inspected.Barrel) else "-", tostring(bar.Visible), tostring(menu.Visible)))
+player:SetAttribute("TestInspect", "")
+task.wait(0.4)
+report("Back ends Inspect", workspace.CurrentCamera:FindFirstChild("Inspect") == nil and not bar.Visible and menu.Visible and menu.Wardrobe.Visible,
+	string.format("model %s, bar %s, Wardrobe %s", tostring(workspace.CurrentCamera:FindFirstChild("Inspect") ~= nil), tostring(bar.Visible), tostring(menu.Wardrobe.Visible)))
 
 player:SetAttribute("TestMenu", "Close")
 task.wait(0.3)

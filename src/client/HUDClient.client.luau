@@ -18,10 +18,10 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
 local player = Players.LocalPlayer
-local INK = Color3.fromHex("1E1B2E")
+local INK = Color3.fromHex("15171C") -- M30b: graphite, no purple (owner)
 local PAPER = Color3.fromHex("FFF8EC")
 local GOLD = Color3.fromHex("F2B53A") -- SolaraGold
-local CARD = Color3.fromHex("2C2842") -- M30: menu cards
+local CARD = Color3.fromHex("242830") -- M30: menu cards
 
 local hud = script.Parent
 local fade = hud:WaitForChild("Fade") :: Frame
@@ -131,7 +131,7 @@ RunService.RenderStepped:Connect(updateTimer)
 -- The system pointer shows only while the Menu or the Finish screen frees the mouse (M19);
 -- in play the Crosshair is the aim.
 RunService.RenderStepped:Connect(function()
-	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible
+	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible or player:GetAttribute("Inspecting") == true
 end)
 ReplicatedStorage:GetAttributeChangedSignal("RunStart"):Connect(function()
 	finishedMs = nil -- a new run
@@ -317,6 +317,103 @@ local function scroller(parent: Instance, name: string, position: UDim2, size: U
 	return list
 end
 
+-- M30b: a gun skin's line: "Ember  Epic  Owned", "...  Locked: crate, Craft 150 or R$199", "Jade  Free".
+local function skinStatus(id: string): string
+	local item = Shared.cosmetic("Gun", id) :: { [string]: any }
+	local tier = Shared.rarity(item.rarity)
+	local name = item.name or "Default"
+	if not tier then
+		return name .. "  Free"
+	elseif table.find(ownedPasses(), id) then
+		return string.format("%s  %s  Owned", name, tier.key)
+	end
+	return string.format("%s  %s  Locked: crate, Craft %d or R$%d", name, tier.key, tier.craft, tier.price)
+end
+
+-- M30b Inspect (CS-style): the Menu steps aside and a dressed copy of the gun turns in front of
+-- the camera, in the world, so its particles show (a ViewportFrame draws none).
+local gunTemplate = ReplicatedStorage:FindFirstChild("GunPreview") :: Model? -- made by SetupPlace
+local gunCentre, gunLength = Vector3.zero, 3
+if gunTemplate then
+	local box, size = gunTemplate:GetBoundingBox() -- built with the Handle at the origin
+	gunCentre, gunLength = box.Position, math.max(size.X, size.Y, size.Z)
+end
+local inspectBar = Instance.new("Frame")
+inspectBar.Name = "InspectBar"
+inspectBar.AnchorPoint = Vector2.new(0.5, 1)
+inspectBar.Position = UDim2.new(0.5, 0, 1, -96) -- above the hotbar
+inspectBar.Size = UDim2.new(0, 560, 0, 84)
+inspectBar.BackgroundColor3 = CARD
+inspectBar.BackgroundTransparency = 0.1
+inspectBar.BorderSizePixel = 0
+inspectBar.ZIndex = 30 -- the HUD sorts ZIndex globally: below its 31 children
+inspectBar.Visible = false
+Instance.new("UICorner", inspectBar).CornerRadius = UDim.new(0, 16)
+local inspectRim = Instance.new("UIStroke")
+inspectRim.Color = GOLD
+inspectRim.Thickness = 2
+inspectRim.Transparency = 0.35
+inspectRim.Parent = inspectBar
+inspectBar.Parent = hud
+local inspectName = menuItem(inspectBar, "InspectName", "", UDim2.new(0, 18, 0, 10), UDim2.new(1, -150, 0, 30), 26, true)
+local inspectStatus = menuItem(inspectBar, "InspectStatus", "", UDim2.new(0, 18, 0, 46), UDim2.new(1, -150, 0, 22), 15, true)
+local backButton = menuItem(inspectBar, "BackButton", "Back", UDim2.new(1, -124, 0.5, -22), UDim2.new(0, 108, 0, 44), 20)
+backButton.BackgroundColor3 = GOLD
+backButton.BackgroundTransparency = 0
+backButton.TextColor3 = INK
+backButton.Modal = true -- frees the first-person mouse
+
+local inspectModel: Model? = nil
+local inspectFrom = "Levels"
+local function stopInspect()
+	if inspectModel then
+		inspectModel:Destroy()
+		inspectModel = nil
+	end
+	inspectBar.Visible = false
+	player:SetAttribute("Inspecting", nil)
+end
+local function inspect(id: string)
+	local item = Shared.cosmetic("Gun", id)
+	if not gunTemplate or not item then
+		return
+	end
+	for key, page in pages do
+		if page.Visible then
+			inspectFrom = key
+		end
+	end
+	stopInspect()
+	menu.Visible = false
+	local model = gunTemplate:Clone()
+	model.Name = "Inspect"
+	Shared.dressGun(model, id)
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+		end
+	end
+	model.Parent = workspace.CurrentCamera
+	inspectModel = model
+	local tier = Shared.rarity(item.rarity)
+	inspectName.Text = item.name or "Default"
+	inspectName.TextColor3 = if tier then tier.color else PAPER
+	inspectStatus.Text = skinStatus(id)
+	inspectBar.Visible = true
+	player:SetAttribute("Inspecting", true)
+end
+backButton.Activated:Connect(function()
+	stopInspect()
+	openMenu()
+	showTab(inspectFrom)
+end)
+RunService.RenderStepped:Connect(function()
+	if inspectModel then
+		local spin = os.clock() * 0.2 * 2 * math.pi -- 0.2 turns a second
+		inspectModel:PivotTo(workspace.CurrentCamera.CFrame * CFrame.new(0, 0, -1.1 * gunLength) * CFrame.Angles(math.rad(15), spin, 0) * CFrame.new(-gunCentre))
+	end
+end)
+
 -- Shop: one card per pass. The price button opens Roblox's own purchase window; an owned pass
 -- reads "Owned". In Level 1 before the first checkpoint no pass is offered.
 local shopButtons: { [string]: TextButton } = {}
@@ -405,7 +502,13 @@ for index, odds in Shared.crateOdds() do
 	bar.ZIndex = 32
 	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 	bar.Parent = row
-	menuItem(row, "SkinName", item.name, UDim2.new(0, 20, 0, 4), UDim2.new(1, -190, 0, 24), 18, true)
+	menuItem(row, "SkinName", item.name .. "  >", UDim2.new(0, 20, 0, 4), UDim2.new(1, -190, 0, 24), 18, true)
+	local look = menuItem(row, "Inspect", "", UDim2.new(0, 0, 0, 0), UDim2.new(1, -170, 1, 0), 14, true) -- M30b: the name opens Inspect
+	look.Active = true
+	look.ZIndex = 33
+	look.Activated:Connect(function()
+		inspect(odds.id)
+	end)
 	menuItem(row, "Chance", string.format("%s  %.2f%%", tier.key, odds.chance), UDim2.new(0, 20, 0, 28), UDim2.new(1, -190, 0, 18), 14, true).TextColor3 = tier.color
 	local buy = menuItem(row, "Buy", "R$" .. tier.price, UDim2.new(1, -164, 0, 8), UDim2.new(0, 76, 0, 36), 16)
 	local craft = menuItem(row, "Craft", "Craft " .. tier.craft, UDim2.new(1, -82, 0, 8), UDim2.new(0, 76, 0, 36), 15)
@@ -465,7 +568,7 @@ window.Name = "Window"
 window.AnchorPoint = Vector2.new(0.5, 0.5)
 window.Position = UDim2.new(0.5, 0, 0.42, 0)
 window.Size = UDim2.new(0, WINDOW_W, 0, 130)
-window.BackgroundColor3 = Color3.fromHex("0F0D16")
+window.BackgroundColor3 = Color3.fromHex("0C0E11")
 window.BorderSizePixel = 0
 window.ClipsDescendants = true
 window.ZIndex = 41
@@ -489,14 +592,23 @@ marker.Parent = window
 local reelResult = menuItem(reel, "Result", "", UDim2.new(0, 16, 0.42, 80), UDim2.new(1, -32, 0, 40), 26, true)
 reelResult.TextXAlignment = Enum.TextXAlignment.Center
 reelResult.ZIndex = 41
-local reelClose = menuItem(reel, "ReelClose", "Nice!", UDim2.new(0.5, -80, 1, -72), UDim2.new(0, 160, 0, 48), 22)
+local reelClose = menuItem(reel, "ReelClose", "Nice!", UDim2.new(0.5, -170, 1, -72), UDim2.new(0, 160, 0, 48), 22)
 goldButton(reelClose)
 reelClose.ZIndex = 41
 reelClose.Activated:Connect(function()
 	reel.Visible = false
 end)
+local reelWon = "Default"
+local reelInspect = menuItem(reel, "ReelInspect", "Inspect", UDim2.new(0.5, 10, 1, -72), UDim2.new(0, 160, 0, 48), 22)
+reelInspect.ZIndex = 41
+reelInspect.Activated:Connect(function()
+	reel.Visible = false
+	inspect(reelWon)
+end)
 
 local reelCount = 0
+-- M30b: the reel cards' camera, side-on to the gun (square card, field of view 30).
+local reelEye = CFrame.lookAt(gunCentre + Vector3.new(gunLength * 2.1, gunLength * 0.35, 0), gunCentre)
 local function playReel(id: string, duplicate: boolean, dust: number)
 	local won = Shared.cosmetic("Gun", id)
 	if not won then
@@ -508,20 +620,36 @@ local function playReel(id: string, duplicate: boolean, dust: number)
 	for n = 1, REEL_CARDS do
 		local item = if n == REEL_WIN then won else Shared.cosmetic("Gun", Shared.rollCrate(math.random())) :: { [string]: any }
 		local tier = Shared.rarity(item.rarity) :: { [string]: any }
-		local face = Instance.new("TextLabel")
+		-- M30b: each card shows the skin's gun (owner: "previews of the skin instead of the names")
+		local face = Instance.new("ViewportFrame")
 		face.Name = "Card" .. n
 		face.Position = UDim2.new(0, (n - 1) * STEP, 0, 0)
 		face.Size = UDim2.new(0, CARD_W, 1, 0)
-		face.BackgroundColor3 = item.body
+		face.BackgroundColor3 = CARD:Lerp(tier.color, 0.25)
 		face.BorderSizePixel = 0
-		face.Font = Enum.Font.FredokaOne
-		face.TextSize = 18
-		face.TextWrapped = true
-		face.Text = item.name
-		face.TextColor3 = PAPER
-		face.TextStrokeTransparency = 0.4
+		face.Ambient = Color3.fromRGB(170, 170, 180)
+		face.LightDirection = Vector3.new(-1, -1, -0.5)
 		face.ZIndex = 43
 		Instance.new("UICorner", face).CornerRadius = UDim.new(0, 10)
+		local eye = Instance.new("Camera")
+		eye.FieldOfView = 30
+		eye.CFrame = reelEye
+		eye.Parent = face
+		face.CurrentCamera = eye
+		if gunTemplate then
+			local gunCopy = gunTemplate:Clone()
+			Shared.dressGun(gunCopy, item.id)
+			gunCopy.Parent = face
+		end
+		local band = Instance.new("Frame")
+		band.Name = "Band"
+		band.AnchorPoint = Vector2.new(0, 1)
+		band.Position = UDim2.new(0, 0, 1, 0)
+		band.Size = UDim2.new(1, 0, 0, 8)
+		band.BackgroundColor3 = tier.color
+		band.BorderSizePixel = 0
+		band.ZIndex = 44
+		band.Parent = face
 		local rim = Instance.new("UIStroke")
 		rim.Color = tier.color
 		rim.Thickness = 4
@@ -532,6 +660,8 @@ local function playReel(id: string, duplicate: boolean, dust: number)
 	strip.Position = UDim2.new(0, 0, 0, 10)
 	reelResult.Text = ""
 	reelClose.Visible = false
+	reelInspect.Visible = false
+	reelWon = id
 	reel.Visible = true
 	local target = WINDOW_W / 2 - ((REEL_WIN - 1) * STEP + CARD_W / 2)
 	local tween = TweenService:Create(strip, TweenInfo.new(5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0, target, 0, 10) })
@@ -553,6 +683,7 @@ local function playReel(id: string, duplicate: boolean, dust: number)
 		reelResult.Text = if duplicate then string.format("Duplicate %s: +%d Dust", won.name, dust) else string.format("You got %s (%s)!", won.name, tier.key)
 		reelResult.TextColor3 = tier.color
 		reelClose.Visible = true
+		reelInspect.Visible = true
 		sfxShard.TimePosition = 0
 		sfxShard:Play()
 	end)
@@ -561,12 +692,13 @@ end
 
 -- Wardrobe (M30: a scrolling list): the gun preview, then per slot a title, its swatches
 -- (wrapping) and a note. The equipped swatch has a bright rim; a locked one is dimmed and the
--- note says how to unlock it. A locked pass swatch only switches to the Shop tab, a locked crate
--- skin to the Crates tab; neither opens a purchase window by itself.
+-- note says how to unlock it. A locked pass swatch only switches to the Shop tab; neither it nor
+-- a locked gun skin opens a purchase window by itself. M30b: a Gun swatch under the mouse, or the
+-- last one clicked (locked ones too), shows in the preview, with its status, Inspect and Get it.
 local wardrobeList = scroller(pages.Wardrobe, "List", UDim2.new(), UDim2.new(1, 0, 1, 0), 8)
 local preview = Instance.new("ViewportFrame")
 preview.Name = "GunPreview"
-preview.Size = UDim2.new(1, -10, 0, 120)
+preview.Size = UDim2.new(1, -10, 0, 150)
 preview.BackgroundColor3 = CARD
 preview.BackgroundTransparency = 0.1
 preview.Ambient = Color3.fromRGB(170, 170, 185)
@@ -589,6 +721,33 @@ if previewModel then
 	local distance = math.max(size.X, size.Y, size.Z) * 1.5
 	previewCamera.CFrame = CFrame.lookAt(previewCentre + Vector3.new(distance, distance * 0.25, 0), previewCentre)
 end
+local previewNote = menuItem(preview, "PreviewNote", "", UDim2.new(0, 14, 1, -30), UDim2.new(1, -260, 0, 22), 15, true)
+local inspectButton = menuItem(preview, "InspectButton", "Inspect", UDim2.new(1, -112, 1, -48), UDim2.new(0, 100, 0, 38), 17)
+local getButton = menuItem(preview, "GetButton", "Get it", UDim2.new(1, -220, 1, -48), UDim2.new(0, 100, 0, 38), 17)
+goldButton(getButton)
+for _, child in { previewNote, inspectButton, getButton } do
+	child.ZIndex = 32 -- over the viewport (31)
+end
+local hoverPreview: string? = nil
+local pickedPreview: string? = nil
+local function previewId(): string
+	return hoverPreview or pickedPreview or player:GetAttribute("EqGun") or "Default"
+end
+local function refreshPreview()
+	local id = previewId()
+	if previewModel then
+		Shared.dressGun(previewModel, id)
+	end
+	previewNote.Text = skinStatus(id)
+	local item = Shared.cosmetic("Gun", id)
+	getButton.Visible = item ~= nil and item.rarity ~= nil and not table.find(ownedPasses(), id)
+end
+inspectButton.Activated:Connect(function()
+	inspect(previewId())
+end)
+getButton.Activated:Connect(function()
+	showTab("Crates")
+end)
 RunService.RenderStepped:Connect(function()
 	if previewModel and menu.Visible and pages.Wardrobe.Visible then
 		previewModel:PivotTo(CFrame.new(previewCentre) * CFrame.Angles(0, os.clock() * 0.8, 0) * CFrame.new(-previewCentre))
@@ -642,12 +801,26 @@ for row, slot in Shared.Slots do
 			swatch:SetAttribute("RimColor", tier.color)
 			swatch:FindFirstChildOfClass("UIStroke").Color = tier.color
 		end
+		if slot == "Gun" then
+			swatch.MouseEnter:Connect(function()
+				hoverPreview = item.id
+				refreshPreview()
+			end)
+			swatch.MouseLeave:Connect(function()
+				if hoverPreview == item.id then
+					hoverPreview = nil
+					refreshPreview()
+				end
+			end)
+		end
 		swatch.Activated:Connect(function()
+			if slot == "Gun" then
+				pickedPreview = item.id
+				refreshPreview()
+			end
 			if wearable(slot, item.id) then
 				equipRemote:FireServer(slot, item.id)
-			elseif item.rarity then
-				showTab("Crates")
-			elseif item.pass then
+			elseif item.pass and not item.rarity then
 				showTab("Shop")
 			end
 		end)
@@ -658,9 +831,7 @@ for row, slot in Shared.Slots do
 end
 
 local function refreshWardrobe()
-	if previewModel then
-		Shared.dressGun(previewModel, player:GetAttribute("EqGun"))
-	end
+	refreshPreview()
 	for _, slot in Shared.Slots do
 		local equipped = player:GetAttribute("Eq" .. slot)
 		local locks = {}
@@ -893,6 +1064,22 @@ if RunService:IsStudio() then
 		elseif pages[wanted] then
 			openMenu()
 			showTab(wanted)
+		end
+	end)
+	-- M30b: TestPreview = a Gun id previews it as a click on a locked swatch would; TestInspect =
+	-- a Gun id inspects it, "" presses Back (src/tools/M30Check.luau).
+	player:GetAttributeChangedSignal("TestPreview"):Connect(function()
+		pickedPreview = player:GetAttribute("TestPreview")
+		refreshPreview()
+	end)
+	player:GetAttributeChangedSignal("TestInspect"):Connect(function()
+		local id = player:GetAttribute("TestInspect")
+		if id == "" then
+			stopInspect()
+			openMenu()
+			showTab(inspectFrom)
+		elseif typeof(id) == "string" then
+			inspect(id)
 		end
 	end)
 end

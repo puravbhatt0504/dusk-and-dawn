@@ -165,8 +165,8 @@ calloutConnection:Disconnect()
 report("callout cooldown", heard >= 1 and heard <= 2, heard .. " callouts sent out (wanted 1 or 2)")
 report("callout buttons hidden in solo", mode() == "Duo" or not hud.CalloutSwitch.Visible, "Mode " .. mode() .. ", CalloutSwitch visible " .. tostring(hud.CalloutSwitch.Visible))
 
--- 11. The Menu: Skip hidden in the first 180 s, four Shop rows, 36 Wardrobe swatches (21, and
--- M30's 15 gun looks; since M30 the rows sit in cards and the swatches in a scrolling list).
+-- 11. The Menu: Skip hidden in the first 180 s, four Shop rows, 49 Wardrobe swatches (21, and
+-- M30's 28 gun looks; since M30 the rows sit in cards and the swatches in a scrolling list).
 player:SetAttribute("TestMenu", "Levels")
 task.wait(0.3)
 report("Skip hidden early", not menu.Levels.SkipButton.Visible, "SkipButton visible " .. tostring(menu.Levels.SkipButton.Visible))
@@ -182,7 +182,7 @@ for _, slot in Shared.Slots do
 		swatchCount += if child:IsA("TextButton") then 1 else 0
 	end
 end
-report("Shop and Wardrobe rows", rows == 4 and swatchCount == 36, string.format("%d Shop rows (wanted 4), %d swatches (wanted 36)", rows, swatchCount))
+report("Shop and Wardrobe rows", rows == 4 and swatchCount == 49, string.format("%d Shop rows (wanted 4), %d swatches (wanted 49)", rows, swatchCount))
 player:SetAttribute("TestMenu", "Close")
 
 toastConnection:Disconnect()
