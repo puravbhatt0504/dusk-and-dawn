@@ -158,7 +158,7 @@ Folder: `Workspace.Levels.Level2` with attributes `LevelIndex` = 2, `Title` = "S
 - [ ] S3 Beam | tags Hazard, DayOnly | none | 2 x 2 x 10 | centre 132, 3, 2 | Day (CanCollide false)
 - [ ] CP3_Pad | tag Checkpoint | Order=3, StartWorld="Night" | 8 x 1 x 8 | 178, 0.5, 0 | Both (island I1, CanCollide false)
 - [ ] PlateSun | tags Plate, DayOnly | Signal="L2_Bridge" | 6 x 1 x 6 | 144, 0, 12 | Day (half-sunk, top 0.5)
-- [ ] SundialBridge | tags Mover, NightOnly | Signal="L2_Bridge", MoveOffset=(0,14,0), TurnDegrees=90, MoveTime=3, Latch=true | 6 x 1 x 28 | rest 161, -14.5, 0 (open 161, -0.5, 0 lying along X) | Night
+- [ ] SundialBridge | tags Mover, NightOnly | Signal="L2_Bridge", MoveOffset=(0,14,0), TurnDegrees=90, MoveTime=3, Latch=true | 6 x 1 x 22 | rest 161, -14.5, 0 (open 161, -0.5, 0 lying along X) | Night
 - [ ] Sundial_Decor | none | none | 3 x 6 x 3 | 144, 3, 15.5 | Both (decor, CanCollide false)
 
 **Beat 4: Moondial Bridge**
@@ -167,7 +167,7 @@ Folder: `Workspace.Levels.Level2` with attributes `LevelIndex` = 2, `Title` = "S
 - [ ] S4 Beam | tags Hazard, DayOnly | none | 2 x 2 x 10 | centre 196, 3, 2 | Day (CanCollide false)
 - [ ] CP4_Pad | tag Checkpoint | Order=4, StartWorld="Day" | 8 x 1 x 8 | 248, 0.5, 0 | Both
 - [ ] PlateMoon | tags Plate, NightOnly | Signal="L2_MoonBridge" | 6 x 1 x 6 | 214, 0, 0 | Night (half-sunk, top 0.5)
-- [ ] MoonBridge | tags Mover, DayOnly | Signal="L2_MoonBridge", MoveOffset=(0,14,0), TurnDegrees=90, MoveTime=3, Latch=true | 6 x 1 x 28 | rest 233, -14.5, 0 (open 233, -0.5, 0 lying along X) | Day
+- [ ] MoonBridge | tags Mover, DayOnly | Signal="L2_MoonBridge", MoveOffset=(0,14,0), TurnDegrees=90, MoveTime=3, Latch=true | 6 x 1 x 22 | rest 233, -14.5, 0 (open 233, -0.5, 0 lying along X) | Day
 - [ ] Moondial_Decor | none | none | 3 x 6 x 3 | 214, 3, 3 | Both (decor, CanCollide false)
 
 **Beat 5: Zigzag Courtyard**

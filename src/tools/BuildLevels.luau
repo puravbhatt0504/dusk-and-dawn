@@ -239,12 +239,13 @@ end
 -- The two cross-world levers: a Day plate swings in a Night bridge, and the other way round.
 -- Each bridge rests under the cloud sea, lying north-south, and turns 90 degrees as it rises.
 part(L2, O2, "PlateSun", V(6, 1, 6), V(144, 0, 12), GOLD, { tags = { "Plate", "DayOnly" }, attrs = { Signal = "L2_Bridge" } })
-part(L2, O2, "SundialBridge", V(6, 1, 28), V(161, -14.5, 0), GOLD, {
+-- Each bridge is exactly as long as its gap (22): an overlap on the floors z-fights (M28).
+part(L2, O2, "SundialBridge", V(6, 1, 22), V(161, -14.5, 0), GOLD, {
 	tags = { "Mover", "NightOnly" },
 	attrs = { Signal = "L2_Bridge", MoveOffset = V(0, 14, 0), TurnDegrees = 90, MoveTime = 3, Latch = true },
 })
 part(L2, O2, "PlateMoon", V(6, 1, 6), V(214, 0, 0), CYAN, { tags = { "Plate", "NightOnly" }, attrs = { Signal = "L2_MoonBridge" } })
-part(L2, O2, "MoonBridge", V(6, 1, 28), V(233, -14.5, 0), STAR, {
+part(L2, O2, "MoonBridge", V(6, 1, 22), V(233, -14.5, 0), STAR, {
 	tags = { "Mover", "DayOnly" },
 	attrs = { Signal = "L2_MoonBridge", MoveOffset = V(0, 14, 0), TurnDegrees = 90, MoveTime = 3, Latch = true },
 })
@@ -331,11 +332,11 @@ lanternLight.Parent = lanternBody
 lantern.PrimaryPart = lanternBody
 lantern.Parent = L3
 
--- Beat 2: hand-off. Chasms are 24 wide; bridges are 28 long with 2 of overlap each side.
-part(L3, O3, "DayBridge_1", V(28, 2, 8), V(56, -1, 0), TEAL, day)
+-- Beat 2: hand-off. Chasms are 24 wide; bridges are 24 long, flush with the floors (an overlap z-fights, M28).
+part(L3, O3, "DayBridge_1", V(24, 2, 8), V(56, -1, 0), TEAL, day)
 part(L3, O3, "Floor_I3", V(36, 2, 20), V(86, -1, 0), CREAM)
 pedestal(L3, O3, 3, V(86, 2, -6), "Night")
-part(L3, O3, "NightBridge_1", V(28, 2, 8), V(116, -1, 0), STAR, night)
+part(L3, O3, "NightBridge_1", V(24, 2, 8), V(116, -1, 0), STAR, night)
 
 -- Beat 3: held gate 1. A Night plate holds the door open; it is NOT latched.
 part(L3, O3, "Floor_I4", V(44, 2, 20), V(150, -1, 0), CREAM)
@@ -346,7 +347,7 @@ part(L3, O3, "Gate_1", V(4, 20, 22), V(166, 10, 0), EMBER, {
 	attrs = { Signal = "L3_Gate1", MoveOffset = V(0, -21, 0), MoveTime = 1 },
 })
 sign(L3, O3, "Sign_Gate1", V(160, 3, -9.75), "This door is open only while the moon plate is pressed.")
-part(L3, O3, "DayBridge_2", V(28, 2, 8), V(184, -1, 0), TEAL, day)
+part(L3, O3, "DayBridge_2", V(24, 2, 8), V(184, -1, 0), TEAL, day)
 
 -- Beat 4: stepping stones. A Day plate holds the door; the stretch is Night.
 part(L3, O3, "Floor_I5", V(44, 2, 20), V(218, -1, 0), CREAM)
