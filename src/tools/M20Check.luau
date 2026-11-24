@@ -31,7 +31,7 @@ end
 -- 1. The Lens: at least 6 parts, all joined to the Handle, massless, not colliding.
 ReplicatedStorage.Remotes.TestGoToLevel:FireServer(0)
 task.wait(2)
-local lens = player.Backpack:WaitForChild("Lens", 5) or player.Character:FindFirstChild("Lens")
+local lens = player.Backpack:WaitForChild("Portal Gun", 5) or player.Character:FindFirstChild("Portal Gun")
 if not lens then
 	report("Lens model", false, "no Lens in the Backpack on the test course")
 else

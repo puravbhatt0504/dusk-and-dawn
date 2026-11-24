@@ -280,7 +280,7 @@ Every pad has ground in both places (section 4.4): you respawn on its StartWorld
 
 | Who | World | Position | Text (max 80 characters) |
 |---|---|---|---|
-| Sunfolk tinker (Order 0) | Day | 4, 0, -4 (on Floor_A) | Press 1 for the Lens. Click a brass wall. Each world has its own portal. |
+| Sunfolk tinker (Order 0) | Day | 4, 0, -4 (on Floor_A) | Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal. |
 | Moonfolk tinker (Order 1) | Night | 38, 0, -4 (on L5N_Stone_4) | Shoot the far brass wall, press E, shoot the near one, then walk in. |
 | Sunfolk tinker (Order 2) | Day | 94, 0, -4 (on Floor_B) | You come out in the far portal's world. Put the Night one on the island. |
 | Moonfolk tinker (Order 3) | Night | 174, 0, -4 (on Island_N) | Carry the sun cube through a portal. It turns Night. Set it on the plate. |

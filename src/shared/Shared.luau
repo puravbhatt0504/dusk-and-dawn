@@ -712,7 +712,7 @@ Shared.Hints = {
 	},
 	-- Levels 5 and 6 (M18): section 9 of level-5-lens-workshop.md and level-6-mirror-works.md.
 	[5] = {
-		[0] = "Press 1 for the Lens. Click a brass wall. Each world has its own portal.",
+		[0] = "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal.",
 		-- M24 island: Orders 1 to 3 are sites A to C, done in any order.
 		[1] = "Portal onto the night stack. Jump under the sun deck and press E at the top.",
 		[2] = "Walk into the sun pen at night, press E inside. Day portal on its wall, then the cube.",
@@ -802,7 +802,7 @@ function Shared.selfTest()
 	assert(Shared.hintText(1, 2, "Solo") == "Jump from the last petal and press E in the air.", "hintText(1,2)")
 	assert(Shared.hintText(7, 3, "Duo") == Shared.hintText(7, 3, "Solo"), "one text for both modes")
 	assert(Shared.hintText(7, 8, "Duo") == "Wait for the right half of the clock, then cross together.", "hintText(7,8)")
-	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Lens. Click a brass wall. Each world has its own portal.", "hintText(5,0)")
+	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal.", "hintText(5,0)")
 	assert(Shared.hintText(6, 2, "Duo") == "One stays on the moon plate. The other portals over to the sun plate.", "hintText(6,2,Duo)")
 	for _, row in { { 0, "" }, { 1, "" }, { 2, "OutlineRose" }, { 3, "OutlineRose" }, { 4, "OutlineRose,FlashStarburst" }, { 5, "OutlineRose,FlashStarburst,LanternMoonglass" } } do
 		assert(table.concat(Shared.shardCosmetics(row[1]), ",") == row[2], "shardCosmetics(" .. row[1] .. ")")

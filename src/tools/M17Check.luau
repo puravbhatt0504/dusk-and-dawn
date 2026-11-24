@@ -51,7 +51,7 @@ local receiver, gateCube, gateLaser = lane.ReceiverDay, lane.GateCube, lane.Gate
 local home = O + Vector3.new(10, 1.5, -52) -- where BuildM1Course puts it
 local gateCubeY, gateLaserY = gateCube.Position.Y, gateLaser.Position.Y
 
-local lens = player.Backpack:WaitForChild("Lens", 5) or player.Character:FindFirstChild("Lens")
+local lens = player.Backpack:WaitForChild("Portal Gun", 5) or player.Character:FindFirstChild("Portal Gun")
 if not lens then
 	report("Lens", false, "no Lens in the Backpack")
 	return

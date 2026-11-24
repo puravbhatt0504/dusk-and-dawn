@@ -43,7 +43,7 @@ if not lane:FindFirstChild("LensWall_Both") then
 end
 
 -- The Lens is in the Backpack on the test course; hold it (the server only shoots for a holder).
-local lens = player.Backpack:WaitForChild("Lens", 5) or player.Character:FindFirstChild("Lens")
+local lens = player.Backpack:WaitForChild("Portal Gun", 5) or player.Character:FindFirstChild("Portal Gun")
 report("Lens given on the test course", lens ~= nil, if lens then "found" else "no Lens in the Backpack")
 if not lens then
 	return

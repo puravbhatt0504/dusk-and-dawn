@@ -176,4 +176,23 @@ report("locked Supernova previews its streak", string.find(note, "Supernova") ~=
 	string.format("note \"%s\", streak %s, Get %s", note, tostring(gun ~= nil and gun:FindFirstChild("Streak") ~= nil), tostring(viewport.GetButton.Visible)))
 player:SetAttribute("TestPreview", "Default")
 player:SetAttribute("TestMenu", "Close")
+
+-- The longest hint fits inside the toast (owner: hint boxes "not filling up the hints").
+local longest = ""
+for level = 1, 7 do
+	for order = 0, 13 do
+		for _, mode in { "Solo", "Duo" } do
+			local text = Shared.hintText(level, order, mode)
+			longest = if #text > #longest then text else longest
+		end
+	end
+end
+local toast = player.PlayerGui.HUD.Toast
+local oldText, oldVisible = toast.Text, toast.Visible
+toast.Text = longest
+toast.Visible = true
+task.wait(0.2)
+report("the longest hint fits the toast", toast.TextWrapped and toast.TextFits and toast.TextBounds.X <= toast.AbsoluteSize.X,
+	string.format("%d chars, TextFits %s, box %dx%d", #longest, tostring(toast.TextFits), toast.AbsoluteSize.X, toast.AbsoluteSize.Y))
+toast.Text, toast.Visible = oldText, oldVisible
 print(string.format("[M31Check] done: %d failed", failed))

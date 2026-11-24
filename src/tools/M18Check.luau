@@ -124,7 +124,7 @@ for _, n in { 5, 6 } do
 	local pad = byIndex[n]:FindFirstChild("CP0_Pad")
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local near = pad and root and (root.Position - pad.Position).Magnitude < 8
-	local lens = player.Backpack:FindFirstChild("Lens") or player.Character:FindFirstChild("Lens")
+	local lens = player.Backpack:FindFirstChild("Portal Gun") or player.Character:FindFirstChild("Portal Gun")
 	report(
 		"Level " .. n .. " loads with the Lens",
 		ReplicatedStorage:GetAttribute("Level") == n and near and lens ~= nil,

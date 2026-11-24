@@ -28,7 +28,7 @@ local function same(a: Color3, b: Color3)
 	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.02
 end
 local function lens()
-	return player.Backpack:FindFirstChild("Lens") or (player.Character and player.Character:FindFirstChild("Lens"))
+	return player.Backpack:FindFirstChild("Portal Gun") or (player.Character and player.Character:FindFirstChild("Portal Gun"))
 end
 local function skins()
 	return player:GetAttribute("GunSkins") or ""

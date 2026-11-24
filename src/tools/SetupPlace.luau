@@ -101,7 +101,12 @@ end
 -- until then it is the M20 gun of parts. The muzzle points along -Z; `Muzzle` is at its tip.
 do
 	local ServerStorage = game:GetService("ServerStorage")
-	local lens = ensure(ServerStorage, "Tool", "Lens")
+	-- The tool's name is what the hotbar shows (owner, 24 Nov 2026: "Portal Gun", not "Lens").
+	local oldLens = ServerStorage:FindFirstChild("Lens")
+	if oldLens and oldLens:IsA("Tool") then
+		oldLens.Name = "Portal Gun"
+	end
+	local lens = ensure(ServerStorage, "Tool", "Portal Gun")
 	lens.ToolTip = "Portal Gun"
 	lens.CanBeDropped = false
 	local BRASS = Color3.fromHex("E07A2E") -- SolaraEmber
@@ -337,7 +342,14 @@ panel(denied, 24)
 local toast = ensure(hud, "TextLabel", "Toast")
 toast.AnchorPoint = Vector2.new(0.5, 0)
 toast.Position = UDim2.new(0.5, 0, 0, 72)
-toast.Size = UDim2.new(0, 420, 0, 44)
+-- Hints run to ~90 characters (owner, 24 Nov 2026: "not filling up the hints"): the toast wraps
+-- and grows down from 44 to fit them.
+toast.Size = UDim2.new(0, 520, 0, 44)
+toast.AutomaticSize = Enum.AutomaticSize.Y
+toast.TextWrapped = true
+local toastPad = ensure(toast, "UIPadding", "UIPadding")
+toastPad.PaddingLeft, toastPad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
+toastPad.PaddingTop, toastPad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
 toast.Text = ""
 toast.Visible = false
 panel(toast, 22)

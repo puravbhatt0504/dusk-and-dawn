@@ -21,7 +21,7 @@ if not (level == 0 or (typeof(level) == "number" and level >= 5)) then
 	character = player.Character or player.CharacterAdded:Wait()
 	humanoid = character:WaitForChild("Humanoid") :: Humanoid
 end
-local lens = character:FindFirstChild("Lens") or player.Backpack:WaitForChild("Lens", 5)
+local lens = character:FindFirstChild("Portal Gun") or player.Backpack:WaitForChild("Portal Gun", 5)
 if not lens then
 	print("[M23Check] FAIL  gun  no Lens tool on Level 5")
 	return

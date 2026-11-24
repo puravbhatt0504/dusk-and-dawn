@@ -32,7 +32,7 @@ report("crosshair dot", dot ~= nil and dot.Visible and dot.AnchorPoint == Vector
 -- The Lens is given on the test course (level 0) and on the portal levels.
 ReplicatedStorage.Remotes.TestGoToLevel:FireServer(0)
 task.wait(2)
-local lens = player.Backpack:WaitForChild("Lens", 5) or player.Character:FindFirstChild("Lens")
+local lens = player.Backpack:WaitForChild("Portal Gun", 5) or player.Character:FindFirstChild("Portal Gun")
 if lens then
 	player.Character.Humanoid:EquipTool(lens)
 	task.wait(1)

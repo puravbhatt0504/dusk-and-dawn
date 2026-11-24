@@ -289,7 +289,7 @@ local function applyWorld(newWorld: string, animate: boolean)
 	if animate then
 		playSwitchFx(newWorld)
 	end
-	local lens = player.Character and player.Character:FindFirstChild("Lens")
+	local lens = player.Character and player.Character:FindFirstChild("Portal Gun")
 	local core = lens and lens:FindFirstChild("Core")
 	if core and core:IsA("BasePart") then
 		core.Color = C.PortalColor[newWorld] -- M20: the Lens glows in your world's colour
@@ -643,7 +643,7 @@ local function fire()
 	sfx("SfxGunFire")
 	local view = gun.view
 	local handle = view and view:FindFirstChild("Handle") :: BasePart?
-	local real = player.Character and player.Character:FindFirstChild("Lens")
+	local real = player.Character and player.Character:FindFirstChild("Portal Gun")
 	local realHandle = real and real:FindFirstChild("Handle") :: BasePart?
 	local from = if handle then handle.CFrame * gun.muzzle elseif realHandle then realHandle.Position else workspace.CurrentCamera.CFrame.Position
 	Shared.drawBolt(from, aim, colour, player:GetAttribute("EqShot"), function() -- M31: the Shot effect
@@ -661,7 +661,7 @@ local mouse = player:GetMouse()
 local function watchLens(character: Model)
 	mouse.TargetFilter = character -- aim past your own body
 	character.ChildAdded:Connect(function(child)
-		if child:IsA("Tool") and child.Name == "Lens" then
+		if child:IsA("Tool") and child.Name == "Portal Gun" then
 			gun.raise = 1 -- every equip raises the gun into view
 			if not child:GetAttribute("Wired") then
 				child:SetAttribute("Wired", true)
@@ -766,7 +766,7 @@ end)
 -- Others still see the real tool in your hand.
 RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local character = player.Character
-	local lens = character and character:FindFirstChild("Lens")
+	local lens = character and character:FindFirstChild("Portal Gun")
 	local camera = workspace.CurrentCamera
 	-- third person shows the real gun in your hand (ThirdPerson, above)
 	-- M30b: the Inspect copy (HUDClient) takes the screen while the player attribute Inspecting is set

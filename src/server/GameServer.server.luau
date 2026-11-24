@@ -595,14 +595,14 @@ local function lensLevel(): boolean
 end
 
 -- Give or take the Lens tool to match the level (Backpack or, when equipped, the character).
-local lensTemplate = game:GetService("ServerStorage"):FindFirstChild("Lens")
+local lensTemplate = game:GetService("ServerStorage"):FindFirstChild("Portal Gun")
 if not lensTemplate then
 	warn("[GameServer] ServerStorage.Lens is missing: run src/tools/SetupPlace.luau")
 end
 -- M30: the Lens wears the player's Gun cosmetic, for everyone to see.
 local function dressLens(player: Player)
 	for _, holder in { player:FindFirstChildOfClass("Backpack"), player.Character } do
-		local lens = holder and holder:FindFirstChild("Lens")
+		local lens = holder and holder:FindFirstChild("Portal Gun")
 		if lens then
 			Shared.dressGun(lens, player:GetAttribute("EqGun"))
 		end
@@ -611,7 +611,7 @@ end
 local function syncLens(player: Player)
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	local character = player.Character
-	local have = (backpack and backpack:FindFirstChild("Lens")) or (character and character:FindFirstChild("Lens"))
+	local have = (backpack and backpack:FindFirstChild("Portal Gun")) or (character and character:FindFirstChild("Portal Gun"))
 	if lensLevel() and not have and backpack and lensTemplate then
 		local lens = lensTemplate:Clone()
 		Shared.dressGun(lens, player:GetAttribute("EqGun"))
@@ -626,7 +626,7 @@ shootPortal.OnServerEvent:Connect(function(player, aim)
 	if typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude > 1e6 or not lensLevel() then
 		return
 	end
-	if not (player.Character and player.Character:FindFirstChild("Lens")) then
+	if not (player.Character and player.Character:FindFirstChild("Portal Gun")) then
 		return
 	end
 	local ok, reason = Portals.shoot(player, aim)
