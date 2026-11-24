@@ -827,6 +827,7 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 			end
 		end
 		copy.PrimaryPart = copy:FindFirstChild("Handle") :: BasePart
+		Shared.dressGun(copy, player:GetAttribute("EqGun")) -- M30: the clones lost the skin's particles
 		local muzzle = (lens :: any).Handle:FindFirstChild("Muzzle")
 		gun.muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle.Position else Vector3.new(0, 0.85, -2)
 		local flash = Instance.new("Part")
@@ -881,6 +882,22 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 	light.Color = colour
 	light.Enabled = gun.flash > 0
 	flash.CFrame = (view.PrimaryPart :: BasePart).CFrame * CFrame.new(gun.muzzle)
+end)
+
+-- M30: a new gun skin rebuilds the view; GunPrism parts (any player's gun) cycle the rainbow.
+player:GetAttributeChangedSignal("EqGun"):Connect(function()
+	if gun.view then
+		gun.view:Destroy()
+		gun.view = nil
+	end
+end)
+RunService.RenderStepped:Connect(function()
+	local colour = Color3.fromHSV(os.clock() * 0.25 % 1, 0.75, 1)
+	for _, part in CollectionService:GetTagged("GunPrism") do
+		if part:IsA("BasePart") then
+			part.Color = colour
+		end
+	end
 end)
 
 -- A hint (PLAN.md showHint): for `seconds` the other world's parts show as ghosts. A switch

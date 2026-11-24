@@ -598,12 +598,23 @@ local lensTemplate = game:GetService("ServerStorage"):FindFirstChild("Lens")
 if not lensTemplate then
 	warn("[GameServer] ServerStorage.Lens is missing: run src/tools/SetupPlace.luau")
 end
+-- M30: the Lens wears the player's Gun cosmetic, for everyone to see.
+local function dressLens(player: Player)
+	for _, holder in { player:FindFirstChildOfClass("Backpack"), player.Character } do
+		local lens = holder and holder:FindFirstChild("Lens")
+		if lens then
+			Shared.dressGun(lens, player:GetAttribute("EqGun"))
+		end
+	end
+end
 local function syncLens(player: Player)
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	local character = player.Character
 	local have = (backpack and backpack:FindFirstChild("Lens")) or (character and character:FindFirstChild("Lens"))
 	if lensLevel() and not have and backpack and lensTemplate then
-		lensTemplate:Clone().Parent = backpack
+		local lens = lensTemplate:Clone()
+		Shared.dressGun(lens, player:GetAttribute("EqGun"))
+		lens.Parent = backpack
 	elseif not lensLevel() and have then
 		have:Destroy()
 	end
@@ -1610,6 +1621,29 @@ equip.OnServerEvent:Connect(function(player, slot, id)
 	end
 	if slot == "Trail" then
 		applyTrail(player)
+	elseif slot == "Gun" then
+		dressLens(player)
+	end
+end)
+
+-- M30: the Portal Crate. The server prompts, and only where paid random items are allowed.
+local requestCrate = remotes:WaitForChild("RequestCrate") :: RemoteEvent
+requestCrate.OnServerEvent:Connect(function(player)
+	if player:GetAttribute("CratesAllowed") ~= true then
+		return
+	elseif C.Products.GunCrate ~= 0 then
+		MarketplaceService:PromptProductPurchase(player, C.Products.GunCrate)
+	else
+		warn("[Shop] the GunCrate product id is not set (Shared.C.Products.GunCrate)")
+		if RunService:IsStudio() then
+			notify:FireClient(player, "Toast", { text = "Crate purchase (no product id yet)" })
+		end
+	end
+end)
+local craftSkin = remotes:WaitForChild("CraftSkin") :: RemoteEvent
+craftSkin.OnServerEvent:Connect(function(player, id)
+	if typeof(id) == "string" and Shop.craft(player, id) then
+		notify:FireClient(player, "Toast", { text = "Crafted " .. ((Shared.cosmetic("Gun", id) :: any).name or id) .. "!" })
 	end
 end)
 
@@ -1694,6 +1728,16 @@ if RunService:IsStudio() then
 	testBuy.OnServerInvoke = function(player, key, purchaseId, userId)
 		local buyer = if typeof(userId) == "number" then userId else player.UserId
 		return tostring(Shop.grant(buyer, key, tostring(purchaseId)))
+	end
+	-- M30: a crate with a chosen roll, no receipt (src/tools/M30Check.luau).
+	local testCrate = Instance.new("RemoteFunction")
+	testCrate.Name = "TestCrate"
+	testCrate.Parent = remotes
+	testCrate.OnServerInvoke = function(player, r)
+		if typeof(r) ~= "number" or r < 0 or r >= 1 then
+			return nil
+		end
+		return Shop.openCrate(player, r)
 	end
 end
 
@@ -1871,6 +1915,8 @@ local function onPlayer(player: Player)
 			end
 		end
 		applyTrail(player)
+		Shop.refreshSkins(player)
+		dressLens(player)
 	end)
 
 	-- Each player gets a hidden SpawnLocation that follows their checkpoint, and Roblox

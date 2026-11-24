@@ -34,7 +34,9 @@ local function defaults(): { [string]: any }
 		shards = {},
 		bestSoloMs = 0,
 		bestDuoMs = 0,
-		equipped = { Flash = "Default", Outline = "Default", Trail = "None", Lantern = "Default" },
+		equipped = { Flash = "Default", Outline = "Default", Trail = "None", Lantern = "Default", Gun = "Default" },
+		gunSkins = {}, -- M30: crate skins owned from crates or Dust, as a set of ids
+		dust = 0, -- M30: from duplicate crate skins, spent on crafting
 		tokens = 3,
 		tipTotal = 0,
 		pranksOn = true,

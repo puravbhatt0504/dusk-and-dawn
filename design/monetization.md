@@ -1,6 +1,6 @@
 # Monetization: Dusk & Dawn (working title)
 
-Owner of this file: monetization writer. `PLAN.md` wins wherever the two differ (prices and effects come from PLAN.md 5.9). Free to play, no paid entry, no loot boxes, no pay-to-win, no purchase window in the middle of a puzzle.
+Owner of this file: monetization writer. `PLAN.md` wins wherever the two differ (prices and effects come from PLAN.md 5.9). Free to play, no paid entry, no pay-to-win, no purchase window in the middle of a puzzle. Since PLAN.md M30 (owner, 24 Nov 2026) there is one paid random item, the Portal Crate of gun skins: odds shown before buying, hidden where PolicyService restricts paid random items, and every skin also sold outright or crafted with Dust.
 
 Words used here:
 
@@ -239,7 +239,7 @@ Each rule has a check that can fail (section 11 runs them).
 
 | # | Rule | Check |
 |---|---|---|
-| F1 | No loot boxes, no random paid rewards, no paid draws, no "mystery" items. Every product's page says exactly what it gives. | Read the six store pages: each lists its contents. Fail if any says "random", "surprise" or "mystery" |
+| F1 | (M30) The only paid random item is the Portal Crate. Its odds per skin are on the Crates tab before buying, it is hidden where `ArePaidRandomItemsRestricted`, there is no trading, and every crate skin is also a game pass and craftable. Every other product's page says exactly what it gives. | Crates tab: 9 rows whose chances sum to 100 (src/tools/M30Check.luau); a restricted player sees no Open button; every other store page lists its contents |
 | F2 | Nothing needed to finish the game is for sale. | A fresh account with no purchases finishes Level 1 to Level 5 solo (the full-run check from the level documents) |
 | F3 | A purchase window opens only after a press on a button that shows the price. | Play one full run. Count purchase windows opened and buttons pressed. Pass if windows = presses on price buttons (0 if none pressed) |
 | F4 | Prices are shown before the press: "R$35", "R$10", "R$99" and so on. | Open the Menu and HUD: every price button shows its Robux amount |
@@ -321,7 +321,7 @@ Retention hooks that exist without new levels (all from PLAN.md): the Solo and D
 | Field | Text |
 |---|---|
 | Title | Dusk & Dawn (working title; PLAN.md Q1) |
-| Description (starts here) | "The eclipse is stuck and the sky is split in two. You are a Lantern Keeper. Press one key to step between golden Solara (day) and starlit Lunara (night) and solve puzzles that only work when you use both worlds. Switch in mid-air for long jumps. Play solo and your echo holds the door for you. Bring one friend and split up across the two worlds. Seven levels, a hidden Star Shard in each, and speedrun boards for solo and duo. Free to play. No random boxes. Optional cosmetics only. Private servers are free." |
+| Description (starts here) | "The eclipse is stuck and the sky is split in two. You are a Lantern Keeper. Press one key to step between golden Solara (day) and starlit Lunara (night) and solve puzzles that only work when you use both worlds. Switch in mid-air for long jumps. Play solo and your echo holds the door for you. Bring one friend and split up across the two worlds. Seven levels, a hidden Star Shard in each, and speedrun boards for solo and duo. Free to play. Optional cosmetics, including Portal Crates with odds shown. Private servers are free." |
 | Genre and tags | puzzle, platformer, co-op, adventure (the exact genre list is in the dashboard, MV7) |
 | Players | up to 2 |
 | Icon | art-audio.md section 11.1 |
@@ -343,7 +343,7 @@ Read the current Roblox pages (search the Roblox Creator Documentation and Roblo
 | MV2 | The creator share (about 70%) and how fractions are rounded | Recompute section 2 and 5 with the real rule |
 | MV3 | The higher rate 0.0054: who qualifies (age-verified US adult buyers), the R15-only condition and where to set R15 only | Remove the upside rows in 5.1 or change the rates |
 | MV4 | DevEx: rate 0.0038, the 30,000 minimum, owner eligibility (age, identity checks, any paid membership, tax forms), and fees | Update section 5.4. If a paid membership is needed, decide before launch. Roblox's DevEx page, read 14 November 2026, lists age 13+, 30,000 Earned Robux, a verified email, a DevEx portal account and a tax form, and no paid membership; the full list is in the DevEx Terms of Use, still to be read |
-| MV5 | Roblox rules on in-experience purchases: pay-to-skip, hints for sale, prompting rules (a prompt only after a player action), paid random items (we have none), rewards for likes or favourites, and rules for marketing to children | Change the offending product or text |
+| MV5 | Roblox rules on in-experience purchases: pay-to-skip, hints for sale, prompting rules (a prompt only after a player action), paid random items (the Portal Crate, M30: odds shown, PolicyService region block), rewards for likes or favourites, and rules for marketing to children | Change the offending product or text |
 | MV6 | Parental controls and spend limits do not need our code, and purchases by under-13 accounts are handled by Roblox | Add what Roblox requires |
 | MV7 | Experience Questionnaire (maturity), genre list, store text limits | Fix text; keep content to all ages |
 | MV8 | Game Settings: Max Players 2; R15 only; private servers free (PLAN.md V15) | Update PLAN.md 5.1 |

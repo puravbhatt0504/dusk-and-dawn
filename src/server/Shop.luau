@@ -1,6 +1,6 @@
 -- Shop (ModuleScript) -> ServerScriptService.Shop
 -- Milestone M11: developer product receipts (Skip Level, Hint), game pass ownership and
--- which cosmetics a player may wear.
+-- which cosmetics a player may wear. M30: gun skins, the Portal Crate, Dust and crafting.
 -- Contract: PLAN.md 5.3 script 4 and 5.9; design/monetization.md sections 2 and 3.
 -- While an id in Shared.C.Products or Shared.C.Passes is 0 (not made on the Creator
 -- Dashboard yet) that product cannot be bought and that pass reads as not owned.
@@ -9,7 +9,9 @@
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
@@ -55,11 +57,77 @@ local function refreshPasses(player: Player)
 	end
 end
 
+-- M30: a crate skin is owned through its own pass, or from a crate or Dust (saved gunSkins).
+function Shop.ownsSkin(player: Player, id: string): boolean
+	local data = Data.get(player)
+	return (data ~= nil and data.gunSkins[id] == true) or Shop.owns(player, id)
+end
+
 -- The rule itself is Shared.canWear, so the Wardrobe on the client shows the same locks.
 function Shop.canEquip(player: Player, slot: string, id: string): boolean
-	return Shared.canWear(slot, id, function(passKey)
-		return Shop.owns(player, passKey)
+	return Shared.canWear(slot, id, function(key)
+		return if Shared.cosmetic("Gun", key) then Shop.ownsSkin(player, key) else Shop.owns(player, key)
 	end, Shared.shardCount(player:GetAttribute("Shards")))
+end
+
+-- The player attributes GunSkins ("GunArctic,GunEmber", from crates and Dust) and Dust.
+function Shop.refreshSkins(player: Player)
+	local data = Data.get(player)
+	if not data or not player.Parent then
+		return
+	end
+	local ids = {}
+	for id in data.gunSkins do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	player:SetAttribute("GunSkins", table.concat(ids, ","))
+	player:SetAttribute("Dust", data.dust)
+end
+
+-- Opens one crate for a roll 0 <= r < 1: a new skin, or a duplicate worth its tier's Dust.
+function Shop.openCrate(player: Player, r: number): (string?, boolean, number)
+	local data = Data.get(player)
+	if not data then
+		return nil, false, 0
+	end
+	local id = Shared.rollCrate(r)
+	local duplicate = Shop.ownsSkin(player, id)
+	local dust = 0
+	if duplicate then
+		dust = (Shared.rarity((Shared.cosmetic("Gun", id) :: any).rarity) :: any).dust
+		data.dust += dust
+	else
+		data.gunSkins[id] = true
+	end
+	Shop.refreshSkins(player)
+	print(string.format("[Shop] crate for %s: %s%s", player.Name, id, if duplicate then " (duplicate +" .. dust .. " Dust)" else ""))
+	return id, duplicate, dust
+end
+
+-- Crafts a crate skin the player does not own for its tier's Dust. true when it did.
+function Shop.craft(player: Player, id: string): boolean
+	local data = Data.get(player)
+	local item = Shared.cosmetic("Gun", id)
+	local tier = item and Shared.rarity(item.rarity)
+	if not data or not tier or Shop.ownsSkin(player, id) or data.dust < tier.craft then
+		return false
+	end
+	data.dust -= tier.craft
+	data.gunSkins[id] = true
+	Shop.refreshSkins(player)
+	Data.save(player)
+	return true
+end
+
+-- Roblox's rule on paid random items: no crate where they are restricted (M30). A failed
+-- question counts as restricted, except in Studio (no policy there to ask).
+local function refreshPolicy(player: Player)
+	local ok, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+	local allowed = if ok then not info.ArePaidRandomItemsRestricted else RunService:IsStudio()
+	if player.Parent then
+		player:SetAttribute("CratesAllowed", allowed)
+	end
 end
 
 -- Grants one developer product purchase. key is a key of C.Products, or nil for a product
@@ -73,7 +141,18 @@ function Shop.grant(userId: number, key: string?, purchaseId: string): Enum.Prod
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- granted before
 	end
 	local done = false
-	if key == "SkipLevel" then
+	if key == "GunCrate" then
+		local data = Data.get(player) :: any
+		if data._failed and not RunService:IsStudio() then
+			return Enum.ProductPurchaseDecision.NotProcessedYet -- the skin could not be saved
+		end
+		local id, duplicate, dust = Shop.openCrate(player, Random.new():NextNumber())
+		local notify = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Notify")
+		if notify then
+			notify:FireClient(player, "Crate", { id = id, duplicate = duplicate, dust = dust })
+		end
+		done = true
+	elseif key == "SkipLevel" then
 		done = handlers.skipLevel(player)
 	elseif key == "Hint" then
 		handlers.grantHint(player)
@@ -120,8 +199,10 @@ function Shop.init(given: { skipLevel: (Player) -> boolean, grantHint: (Player) 
 		refreshPasses(player)
 	end)
 	Players.PlayerAdded:Connect(refreshPasses)
+	Players.PlayerAdded:Connect(refreshPolicy)
 	for _, player in Players:GetPlayers() do
 		task.spawn(refreshPasses, player)
+		task.spawn(refreshPolicy, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		owned[player] = nil

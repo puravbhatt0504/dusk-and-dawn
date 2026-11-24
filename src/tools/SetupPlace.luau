@@ -197,6 +197,19 @@ do
 		end
 	end
 	ensure(handle, "Attachment", "Muzzle").Position = muzzle
+	-- M30: an anchored copy of the gun's parts for the Wardrobe's GunPreview (clients cannot
+	-- see ServerStorage).
+	local preview = ensure(ReplicatedStorage, "Model", "GunPreview")
+	preview:ClearAllChildren()
+	for _, p in lens:GetChildren() do
+		if p:IsA("BasePart") then
+			local c = p:Clone()
+			c:ClearAllChildren()
+			c.Anchored = true
+			c.Parent = preview
+		end
+	end
+	preview.PrimaryPart = preview:FindFirstChild("Handle")
 	print(string.format("[SetupPlace] Lens: %s gun, %d parts", if mesh then "mesh" else "parts", #lens:GetChildren()))
 end
 
@@ -358,6 +371,20 @@ finish.BorderSizePixel = 0
 finish.Visible = false
 finish.ZIndex = 40
 ensure(finish, "UICorner", "UICorner").CornerRadius = UDim.new(0, 16)
+-- M30: the gradient and gold rim the Menu has (`dressPanel`, below).
+local GOLD = Color3.fromHex("F2B53A") -- SolaraGold
+local function dressPanel(frame)
+	local gradient = ensure(frame, "UIGradient", "UIGradient")
+	gradient.Color = ColorSequence.new(Color3.fromHex("3A3266"), Color3.fromHex("14121C"))
+	gradient.Rotation = 90
+	frame.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient gives the colour
+	frame.BackgroundTransparency = 0.04
+	local rim = ensure(frame, "UIStroke", "UIStroke")
+	rim.Color = GOLD
+	rim.Thickness = 2
+	rim.Transparency = 0.35
+end
+dressPanel(finish)
 for _, row in { { "TimeLabel", 20, 64, 48, "0:00.00" }, { "RankLabel", 96, 40, 26, "Ranked" } } do
 	local label = ensure(finish, "TextLabel", row[1])
 	label.Position = UDim2.new(0, 16, 0, row[2])
@@ -391,16 +418,32 @@ menuButton.Size = UDim2.new(0, 88, 0, 44)
 menuButton.Text = "Menu"
 panel(menuButton, 20)
 
+-- M30 restyle: a dimmed backdrop, a 620 x 520 panel with the gradient and gold rim, a title,
+-- four tabs and a UIScale HUDClient tweens on open.
+local backdrop = sheet("Backdrop", 29)
+backdrop.BackgroundColor3 = INK
+backdrop.BackgroundTransparency = 0.45
+backdrop.Visible = false
 local menu = ensure(hud, "Frame", "Menu")
 menu.AnchorPoint = Vector2.new(0.5, 0.5)
 menu.Position = UDim2.new(0.5, 0, 0.5, 0)
-menu.Size = UDim2.new(0, 480, 0, 470)
-menu.BackgroundColor3 = INK
-menu.BackgroundTransparency = 0.1
+menu.Size = UDim2.new(0, 620, 0, 520)
 menu.BorderSizePixel = 0
 menu.Visible = false
 menu.ZIndex = 30
-ensure(menu, "UICorner", "UICorner").CornerRadius = UDim.new(0, 16)
+ensure(menu, "UICorner", "UICorner").CornerRadius = UDim.new(0, 18)
+dressPanel(menu)
+ensure(menu, "UIScale", "UIScale")
+local title = ensure(menu, "TextLabel", "Title")
+title.Position = UDim2.new(0, 20, 0, 12)
+title.Size = UDim2.new(1, -40, 0, 34)
+title.Text = "DUSK & DAWN"
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 31
+panel(title, 26)
+title.TextColor3 = GOLD
+title.BackgroundTransparency = 1
+title.UIStroke.Enabled = false
 
 -- A button inside the menu, with the HUD panel look.
 local function menuButtonAt(parent, name, text, position, size)
@@ -412,25 +455,31 @@ local function menuButtonAt(parent, name, text, position, size)
 	panel(button, 20)
 	return button
 end
-for index, row in { { "TabLevels", "Levels" }, { "TabShop", "Shop" }, { "TabWardrobe", "Wardrobe" } } do
-	menuButtonAt(menu, row[1], row[2], UDim2.new(0, 16 + (index - 1) * 152, 0, 16), UDim2.new(0, 140, 0, 40))
+for index, row in { { "TabLevels", "Levels" }, { "TabShop", "Shop" }, { "TabCrates", "Crates" }, { "TabWardrobe", "Wardrobe" } } do
+	menuButtonAt(menu, row[1], row[2], UDim2.new(0, 16 + (index - 1) * 148, 0, 56), UDim2.new(0, 140, 0, 40))
 end
-for _, name in { "Levels", "Shop", "Wardrobe" } do
+for _, name in { "Levels", "Shop", "Crates", "Wardrobe" } do
 	local page = ensure(menu, "Frame", name)
-	page.Position = UDim2.new(0, 16, 0, 68)
-	page.Size = UDim2.new(1, -32, 1, -136)
+	page.Position = UDim2.new(0, 16, 0, 108)
+	page.Size = UDim2.new(1, -32, 1, -176)
 	page.BackgroundTransparency = 1
 	page.ZIndex = 31
 	page.Visible = name == "Levels"
 end
--- Seven since M18: rows 36 apart, so the Skip button and its note still fit below.
-for n, title in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Mirror Works", "Eclipse Tower" } do
-	menuButtonAt(menu.Levels, "Level" .. n, n .. "   " .. title, UDim2.new(0, 0, 0, (n - 1) * 36), UDim2.new(1, 0, 0, 32))
+-- Seven since M18; M30: cards in two columns, 60 apart, so Skip and its note fit below.
+for n, levelTitle in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Mirror Works", "Eclipse Tower" } do
+	local card = menuButtonAt(menu.Levels, "Level" .. n, n .. "    " .. levelTitle, UDim2.new((n - 1) % 2 * 0.5, (n - 1) % 2 * 6, 0, (n - 1) // 2 * 60), UDim2.new(0.5, -6, 0, 52))
+	card.BackgroundColor3 = Color3.fromHex("2C2842")
+	card.TextXAlignment = Enum.TextXAlignment.Left
+	ensure(card, "UIPadding", "UIPadding").PaddingLeft = UDim.new(0, 16)
 end
-menuButtonAt(menu, "CloseButton", "Close", UDim2.new(0.5, -80, 1, -56), UDim2.new(0, 160, 0, 44)).Modal = true -- M19: frees the mouse while the Menu is open
+menuButtonAt(menu, "CloseButton", "Close", UDim2.new(1, -176, 1, -56), UDim2.new(0, 160, 0, 44)).Modal = true -- M19: frees the mouse while the Menu is open
 -- M29: back to the lobby (hidden while in it).
 ensure(remotes, "RemoteEvent", "RequestLobby")
 menuButtonAt(menu, "LobbyButton", "Lobby", UDim2.new(0, 16, 1, -56), UDim2.new(0, 120, 0, 44))
+-- M30: the crate and craft remotes.
+ensure(remotes, "RemoteEvent", "RequestCrate")
+ensure(remotes, "RemoteEvent", "CraftSkin")
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false
@@ -489,12 +538,12 @@ banner.Text = ""
 banner.Visible = false
 panel(banner, 22)
 
-local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 256), UDim2.new(0, 280, 0, 40))
+local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 248), UDim2.new(0, 280, 0, 40))
 skip.BackgroundColor3 = Color3.fromHex("F2B53A") -- SolaraGold
 skip.TextColor3 = INK
 skip.Visible = false
 local skipNote = ensure(menu.Levels, "TextLabel", "SkipNote")
-skipNote.Position = UDim2.new(0, 0, 0, 300)
+skipNote.Position = UDim2.new(0, 0, 0, 292)
 skipNote.Size = UDim2.new(1, 0, 0, 20)
 skipNote.Text = "Try a free hint first. Skipped runs are not ranked."
 skipNote.ZIndex = 31

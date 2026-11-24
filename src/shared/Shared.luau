@@ -78,8 +78,14 @@ Shared.C = {
 
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
-	Products = { SkipLevel = 0, Hint = 0 },
-	Passes = { FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0 },
+	Products = { SkipLevel = 0, Hint = 0, GunCrate = 0 },
+	Passes = {
+		FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0,
+		-- M30: one pass per crate skin, keyed by its id, at its tier's price (Shared.Rarities)
+		GunArctic = 0, GunToxic = 0, GunSunset = 0, GunSakura = 0, GunEmber = 0, GunFrost = 0,
+		GunGalaxy = 0, GunMolten = 0, GunPrism = 0,
+	},
+	CratePrice = 49, -- Robux, the GunCrate product (M30)
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.
@@ -233,7 +239,7 @@ Shared.Passes = {
 -- Every cosmetic by slot, the free one first (design/art-audio.md section 10). An item has
 -- `pass` (unlocked by that game pass) or `shards` (unlocked by that many Star Shards) or
 -- neither (free). `color` is an outline tint; `colors` a trail's start and end colour.
-Shared.Slots = { "Flash", "Outline", "Trail", "Lantern" }
+Shared.Slots = { "Flash", "Outline", "Trail", "Lantern", "Gun" }
 Shared.Cosmetics = {
 	Flash = {
 		{ id = "Default" },
@@ -264,7 +270,136 @@ Shared.Cosmetics = {
 		{ id = "LanternSunflower", pass = "LanternSkins" },
 		{ id = "LanternClockwork", pass = "LanternSkins" },
 	},
+	-- M30: free colours (`body`), then the crate skins (`rarity`; owned from a crate, Dust or
+	-- the pass of the same id). `accent` parts turn Neon; `fx` is a particle on the barrel;
+	-- `prism` cycles the accent through the rainbow.
+	Gun = {
+		{ id = "Default" },
+		{ id = "GunCrimson", name = "Crimson", body = Color3.fromHex("C8323C") },
+		{ id = "GunJade", name = "Jade", body = Color3.fromHex("2FA36B") },
+		{ id = "GunCobalt", name = "Cobalt", body = Color3.fromHex("2F5BD3") },
+		{ id = "GunAmber", name = "Amber", body = Color3.fromHex("E8A33A") },
+		{ id = "GunOnyx", name = "Onyx", body = Color3.fromHex("26262E") },
+		{ id = "GunArctic", name = "Arctic", rarity = "Rare", body = Color3.fromHex("DDEFFF"), accent = Color3.fromHex("7FD4FF") },
+		{ id = "GunToxic", name = "Toxic", rarity = "Rare", body = Color3.fromHex("1E2420"), accent = Color3.fromHex("7CFF4F") },
+		{ id = "GunSunset", name = "Sunset", rarity = "Rare", body = Color3.fromHex("FF8A5C"), accent = Color3.fromHex("FFD35C") },
+		{ id = "GunSakura", name = "Sakura", rarity = "Epic", body = Color3.fromHex("FFC4DA"), accent = Color3.fromHex("FF6FA8"),
+			fx = { colors = { Color3.fromHex("FFB3CF"), Color3.fromHex("FFFFFF") }, rate = 6, speed = 0.6, up = -1, size = 0.18, life = 1.6 } },
+		{ id = "GunEmber", name = "Ember", rarity = "Epic", body = Color3.fromHex("241A18"), accent = Color3.fromHex("FF6A1F"),
+			fx = { colors = { Color3.fromHex("FFB04A"), Color3.fromHex("FF3A1F") }, rate = 14, speed = 0.8, up = 3, size = 0.12, life = 0.8 } },
+		{ id = "GunFrost", name = "Frost", rarity = "Epic", body = Color3.fromHex("BFE6FF"), accent = Color3.fromHex("E8FBFF"),
+			fx = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("9FDFFF") }, rate = 8, speed = 0.4, up = -0.6, size = 0.1, life = 1.4 } },
+		{ id = "GunGalaxy", name = "Galaxy", rarity = "Legendary", body = Color3.fromHex("2A1B4D"), accent = Color3.fromHex("C9A8FF"),
+			fx = { colors = { Color3.fromHex("FFFFFF"), Color3.fromHex("8F6BFF") }, rate = 10, speed = 0.3, up = 0, size = 0.14, life = 1.2 } },
+		{ id = "GunMolten", name = "Molten Gold", rarity = "Legendary", body = Color3.fromHex("FFC94A"), accent = Color3.fromHex("FF8A1F"),
+			fx = { colors = { Color3.fromHex("FFF2B0"), Color3.fromHex("FFB020") }, rate = 12, speed = 0.5, up = 1, size = 0.1, life = 0.9 } },
+		{ id = "GunPrism", name = "Prism", rarity = "Mythic", body = Color3.fromHex("F4F4FF"), accent = Color3.fromHex("FF4FD8"), prism = true,
+			fx = { colors = { Color3.fromHex("FF6B6B"), Color3.fromHex("6BC1FF") }, rate = 12, speed = 0.5, up = 0.5, size = 0.12, life = 1 } },
+	},
 }
+
+-- M30: crate tiers, most common first. `weight` is the chance in percent of the tier; `dust`
+-- what a duplicate gives; `craft` the Dust a skin of the tier costs; `price` its pass in Robux.
+Shared.Rarities = {
+	{ key = "Rare", weight = 70, dust = 10, craft = 60, price = 99, color = Color3.fromHex("4B9BFF") },
+	{ key = "Epic", weight = 22, dust = 25, craft = 150, price = 199, color = Color3.fromHex("B05CFF") },
+	{ key = "Legendary", weight = 7, dust = 60, craft = 400, price = 399, color = Color3.fromHex("FFC23A") },
+	{ key = "Mythic", weight = 1, dust = 150, craft = 1000, price = 799, color = Color3.fromHex("FF4F7A") },
+}
+function Shared.rarity(key: string?): { [string]: any }?
+	for _, tier in Shared.Rarities do
+		if tier.key == key then
+			return tier
+		end
+	end
+	return nil
+end
+local function tierSkins(key: string): { { [string]: any } }
+	local list = {}
+	for _, item in Shared.Cosmetics.Gun do
+		if item.rarity == key then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+
+-- The crate skin for a roll 0 <= r < 1: a tier by cumulative weight, then a skin evenly in it.
+function Shared.rollCrate(r: number): string
+	local total = 0
+	for _, tier in Shared.Rarities do
+		total += tier.weight
+	end
+	local at = r * total
+	for _, tier in Shared.Rarities do
+		if at < tier.weight then
+			local skins = tierSkins(tier.key)
+			return skins[math.floor(at / tier.weight * #skins) + 1].id
+		end
+		at -= tier.weight
+	end
+	local last = tierSkins(Shared.Rarities[#Shared.Rarities].key)
+	return last[#last].id
+end
+
+-- Every crate skin with its chance in percent, in Cosmetics order (shown before buying).
+function Shared.crateOdds(): { { id: string, rarity: string, chance: number } }
+	local out = {}
+	for _, tier in Shared.Rarities do
+		local skins = tierSkins(tier.key)
+		for _, item in skins do
+			table.insert(out, { id = item.id, rarity = tier.key, chance = tier.weight / #skins })
+		end
+	end
+	return out
+end
+
+-- Recolours a gun (the Lens tool or a copy of its parts) for a Gun cosmetic (M30).
+local GUN_BODY = { Body = true, Shroud = true, Barrel = true, Grip = true, Handle = true }
+local GUN_ACCENT = { Prongs = true, Rings = true, RingBack = true, RingFront = true, Sight = true }
+function Shared.dressGun(gun: Instance, id: string?)
+	local item = Shared.cosmetic("Gun", id or "Default") or Shared.Cosmetics.Gun[1]
+	for _, p in gun:GetChildren() do
+		if not p:IsA("BasePart") then
+			continue
+		end
+		if p:GetAttribute("BaseColor") == nil then
+			p:SetAttribute("BaseColor", p.Color)
+			p:SetAttribute("BaseMaterial", p.Material.Name)
+		end
+		local old = p:FindFirstChild("SkinFx")
+		if old then
+			old:Destroy()
+		end
+		p:RemoveTag("GunPrism")
+		local baseMaterial = (Enum.Material :: any)[p:GetAttribute("BaseMaterial")]
+		if GUN_BODY[p.Name] and item.body then
+			p.Color, p.Material = item.body, baseMaterial
+		elseif GUN_ACCENT[p.Name] and item.accent then
+			p.Color, p.Material = item.accent, Enum.Material.Neon
+			if item.prism then
+				p:AddTag("GunPrism")
+			end
+		else
+			p.Color, p.Material = p:GetAttribute("BaseColor"), baseMaterial
+		end
+		if p.Name == "Barrel" and item.fx then
+			local fx = Instance.new("ParticleEmitter")
+			fx.Name = "SkinFx"
+			fx.Color = ColorSequence.new(item.fx.colors[1], item.fx.colors[2])
+			fx.LightEmission = 0.8
+			fx.Rate = item.fx.rate
+			fx.Speed = NumberRange.new(item.fx.speed)
+			fx.SpreadAngle = Vector2.new(180, 180)
+			fx.Acceleration = Vector3.new(0, item.fx.up, 0)
+			fx.Lifetime = NumberRange.new(item.fx.life * 0.6, item.fx.life)
+			fx.Size = NumberSequence.new(item.fx.size, 0)
+			fx.Transparency = NumberSequence.new(0.1, 1)
+			fx.LockedToPart = true
+			fx.Parent = p
+		end
+	end
+end
 
 -- The item with this id in this slot, or nil.
 function Shared.cosmetic(slot: string, id: string): { [string]: any }?
@@ -292,6 +427,8 @@ function Shared.canWear(slot: string, id: string, hasPass: (string) -> boolean, 
 	local item = Shared.cosmetic(slot, id)
 	if not item then
 		return false
+	elseif item.rarity then -- M30: a crate skin, owned from a crate, Dust or its own pass
+		return hasPass(item.id)
 	elseif item.pass then
 		return hasPass(item.pass)
 	elseif item.shards then
@@ -481,6 +618,18 @@ function Shared.selfTest()
 	assert(Shared.canWear("Trail", "None", noPass, 0) == true, "no trail")
 	assert(Shared.canWear("Flash", "FlashNope", allPasses, 5) == false, "unknown id")
 	assert(Shared.shardCount("") == 0 and Shared.shardCount("L1,L3") == 2 and Shared.shardCount(nil) == 0, "shardCount")
+	-- M30
+	for _, row in { { 0, "GunArctic" }, { 0.6999, "GunSunset" }, { 0.70, "GunSakura" }, { 0.95, "GunGalaxy" }, { 0.99, "GunPrism" }, { 0.9999, "GunPrism" } } do
+		assert(Shared.rollCrate(row[1]) == row[2], "rollCrate(" .. row[1] .. ")")
+	end
+	local oddsSum = 0
+	for _, row in Shared.crateOdds() do
+		oddsSum += row.chance
+	end
+	assert(#Shared.crateOdds() == 9 and math.abs(oddsSum - 100) < 1e-6, "crateOdds sum 100")
+	assert(Shared.canWear("Gun", "GunJade", noPass, 0) == true, "free colour")
+	assert(Shared.canWear("Gun", "GunEmber", noPass, 5) == false, "crate skin not owned")
+	assert(Shared.canWear("Gun", "GunEmber", function(id) return id == "GunEmber" end, 0) == true, "crate skin owned")
 
 	assert(Shared.flipPhase(0) == "Day", "flipPhase(0)")
 	assert(Shared.flipPhase(5.99) == "Day", "flipPhase(5.99)")

@@ -1,7 +1,7 @@
 -- HUDClient (LocalScript) -> StarterGui.HUD.HUDClient
 -- Milestones M3, M5, M8 to M11: the Reset button, the respawn fade, the toast (also used as
 -- the "level complete" banner and for the zone toasts), the run timer, the Finish screen,
--- the Menu with Level Select, Skip, Shop and Wardrobe, the Hint button and the callouts.
+-- the Menu with Level Select, Skip, Shop, Crates (M30) and Wardrobe, the Hint button and the callouts.
 -- Contract: PLAN.md 2.6, 2.11 and 5.3 (script 6); design/art-audio.md 9.2 and 9.4;
 -- design/monetization.md section 2 (where each product is offered, and where it never is).
 
@@ -19,6 +19,9 @@ local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
 local C = Shared.C
 local player = Players.LocalPlayer
 local INK = Color3.fromHex("1E1B2E")
+local PAPER = Color3.fromHex("FFF8EC")
+local GOLD = Color3.fromHex("F2B53A") -- SolaraGold
+local CARD = Color3.fromHex("2C2842") -- M30: menu cards
 
 local hud = script.Parent
 local fade = hud:WaitForChild("Fade") :: Frame
@@ -36,13 +39,17 @@ local closeButton = menu:WaitForChild("CloseButton") :: TextButton
 local pages: { [string]: Frame } = {
 	Levels = menu:WaitForChild("Levels"),
 	Shop = menu:WaitForChild("Shop"),
+	Crates = menu:WaitForChild("Crates"),
 	Wardrobe = menu:WaitForChild("Wardrobe"),
 }
 local tabs: { [string]: TextButton } = {
 	Levels = menu:WaitForChild("TabLevels"),
 	Shop = menu:WaitForChild("TabShop"),
+	Crates = menu:WaitForChild("TabCrates"),
 	Wardrobe = menu:WaitForChild("TabWardrobe"),
 }
+local menuScale = menu:WaitForChild("UIScale") :: UIScale
+local backdrop = hud:WaitForChild("Backdrop") :: Frame
 local levelButtons: { TextButton } = {}
 for n = 1, 7 do -- SetupPlace makes Level1 to Level7 (PLAN.md M18)
 	levelButtons[n] = pages.Levels:WaitForChild("Level" .. n)
@@ -58,6 +65,7 @@ local calloutButtons: { [string]: TextButton } = {
 local calloutBanner = hud:WaitForChild("CalloutBanner") :: TextLabel
 local sfxShard = SoundService:WaitForChild("SfxShard") :: Sound
 local sfxCallout = SoundService:WaitForChild("SfxCallout") :: Sound
+local sfxTick = SoundService:WaitForChild("SfxTick") :: Sound
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestReset = remotes:WaitForChild("RequestReset") :: RemoteEvent
@@ -148,14 +156,18 @@ againButton.Activated:Connect(function()
 	requestLevel:FireServer(1)
 end)
 
--- The Menu (PLAN.md openMenu): three tabs, each showing its own page and hiding the others.
--- Levels above the highest LevelReached of the players present are greyed out.
+-- The Menu (PLAN.md openMenu): four tabs (M30), each showing its own page and hiding the
+-- others; the active tab is gold. Levels above the highest LevelReached of the players present
+-- are greyed out.
 local function showTab(name: string)
 	for key, page in pages do
 		page.Visible = key == name
 	end
 	for key, tab in tabs do
-		tab.BackgroundTransparency = if key == name then 0 else 0.5
+		local on = key == name
+		tab.BackgroundColor3 = if on then GOLD else INK
+		tab.BackgroundTransparency = if on then 0 else 0.6
+		tab.TextColor3 = if on then INK else PAPER
 	end
 end
 local function highestReached(): number
@@ -178,7 +190,12 @@ local function openMenu()
 	refreshLevels()
 	showTab("Levels")
 	menu.Visible = true
+	menuScale.Scale = 0.92 -- M30: a small pop in
+	TweenService:Create(menuScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 end
+menu:GetPropertyChangedSignal("Visible"):Connect(function()
+	backdrop.Visible = menu.Visible
+end)
 local function toggleMenu()
 	if menu.Visible then
 		menu.Visible = false
@@ -246,8 +263,13 @@ local function menuItem(parent: Instance, name: string, text: string, position: 
 	return item
 end
 
+-- Passes owned, plus (M30) the crate skins owned from crates or Dust.
 local function ownedPasses(): { string }
-	return string.split(player:GetAttribute("Passes") or "", ",")
+	local owned = string.split(player:GetAttribute("Passes") or "", ",")
+	for _, id in string.split(player:GetAttribute("GunSkins") or "", ",") do
+		table.insert(owned, id)
+	end
+	return owned
 end
 local function wearable(slot: string, id: string): boolean
 	local owned = ownedPasses()
@@ -256,16 +278,56 @@ local function wearable(slot: string, id: string): boolean
 	end, Shared.shardCount(player:GetAttribute("Shards")))
 end
 
--- Shop: one row per pass. The price button opens Roblox's own purchase window; an owned pass
+-- M30: a rounded card behind a group of menu items.
+local function card(parent: Instance, name: string, position: UDim2, size: UDim2): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.Position = position
+	frame.Size = size
+	frame.BackgroundColor3 = CARD
+	frame.BackgroundTransparency = 0.1
+	frame.BorderSizePixel = 0
+	frame.ZIndex = 31
+	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+	frame.Parent = parent
+	return frame
+end
+local function goldButton(button: TextButton)
+	button.BackgroundColor3 = GOLD
+	button.BackgroundTransparency = 0
+	button.TextColor3 = INK
+end
+local function scroller(parent: Instance, name: string, position: UDim2, size: UDim2, gap: number): ScrollingFrame
+	local list = Instance.new("ScrollingFrame")
+	list.Name = name
+	list.Position = position
+	list.Size = size
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.ScrollBarThickness = 6
+	list.ScrollBarImageColor3 = GOLD
+	list.CanvasSize = UDim2.new()
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.ZIndex = 31
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, gap)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+	list.Parent = parent
+	return list
+end
+
+-- Shop: one card per pass. The price button opens Roblox's own purchase window; an owned pass
 -- reads "Owned". In Level 1 before the first checkpoint no pass is offered.
 local shopButtons: { [string]: TextButton } = {}
 local passByKey: { [string]: { [string]: any } } = {}
 for index, pass in Shared.Passes do
 	passByKey[pass.key] = pass
-	local y = (index - 1) * 64
-	menuItem(pages.Shop, pass.key .. "Name", pass.name, UDim2.new(0, 0, 0, y), UDim2.new(1, -100, 0, 24), 20, true)
-	menuItem(pages.Shop, pass.key .. "Info", pass.info, UDim2.new(0, 0, 0, y + 26), UDim2.new(1, -100, 0, 20), 16, true)
-	local buy = menuItem(pages.Shop, pass.key, "R$" .. pass.price, UDim2.new(1, -88, 0, y + 4), UDim2.new(0, 88, 0, 40), 20)
+	local row = card(pages.Shop, pass.key .. "Card", UDim2.new(0, 0, 0, (index - 1) * 68), UDim2.new(1, 0, 0, 60))
+	menuItem(row, pass.key .. "Name", pass.name, UDim2.new(0, 14, 0, 6), UDim2.new(1, -130, 0, 24), 20, true)
+	menuItem(row, pass.key .. "Info", pass.info, UDim2.new(0, 14, 0, 32), UDim2.new(1, -130, 0, 20), 15, true).TextTransparency = 0.25
+	local buy = menuItem(row, pass.key, "R$" .. pass.price, UDim2.new(1, -106, 0, 10), UDim2.new(0, 94, 0, 40), 20)
+	goldButton(buy)
 	buy.Activated:Connect(function()
 		if table.find(ownedPasses(), pass.key) then
 			return
@@ -278,6 +340,9 @@ for index, pass in Shared.Passes do
 	end)
 	shopButtons[pass.key] = buy
 end
+menuItem(pages.Shop, "SkinsLink", "Gun skins and Portal Crates  >", UDim2.new(0, 0, 0, #Shared.Passes * 68 + 4), UDim2.new(1, 0, 0, 48), 20).Activated:Connect(function()
+	showTab("Crates")
+end)
 local shopNote = menuItem(pages.Shop, "ShopNote", "The shop opens after the first checkpoint.", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 24), 16, true)
 
 local function refreshShop()
@@ -297,43 +362,305 @@ local function refreshShop()
 	end
 end
 
--- Wardrobe: one row of swatches per slot. The equipped one has a bright stroke; a locked one
--- is dimmed and the line under the row says how to unlock it. A locked pass swatch only
--- switches to the Shop tab; it never opens a purchase window by itself.
+-- M30 Crates: the Portal Crate card (open, Dust, the odds of each tier) and a list of every
+-- crate skin with its own chance, Buy (its game pass) and Craft (Dust). Where Roblox restricts
+-- paid random items (CratesAllowed false) a note replaces the Open button.
+local requestCrate = remotes:WaitForChild("RequestCrate") :: RemoteEvent
+local craftRemote = remotes:WaitForChild("CraftSkin") :: RemoteEvent
+local crateCard = card(pages.Crates, "CrateCard", UDim2.new(0, 0, 0, 0), UDim2.new(0, 200, 1, 0))
+menuItem(crateCard, "CrateTitle", "Portal Crate", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 28), 22, true).TextColor3 = GOLD
+local crateInfo = menuItem(crateCard, "CrateInfo", "One random gun skin. A skin you already own gives Dust.", UDim2.new(0, 14, 0, 40), UDim2.new(1, -28, 0, 40), 14, true)
+crateInfo.TextWrapped = true
+crateInfo.TextYAlignment = Enum.TextYAlignment.Top
+local openCrate = menuItem(crateCard, "OpenCrate", "Open R$" .. C.CratePrice, UDim2.new(0, 14, 0, 88), UDim2.new(1, -28, 0, 48), 22)
+goldButton(openCrate)
+openCrate.Activated:Connect(function()
+	requestCrate:FireServer()
+end)
+local regionNote = menuItem(crateCard, "RegionNote", "Crates are not available where you live. Buy or craft skins instead.", UDim2.new(0, 14, 0, 84), UDim2.new(1, -28, 0, 56), 14, true)
+regionNote.TextWrapped = true
+regionNote.TextYAlignment = Enum.TextYAlignment.Top
+local dustLabel = menuItem(crateCard, "DustLabel", "Dust: 0", UDim2.new(0, 14, 0, 146), UDim2.new(1, -28, 0, 24), 18, true)
+for index, tier in Shared.Rarities do
+	local odds = menuItem(crateCard, "Odds" .. tier.key, string.format("%s   %g%%", tier.key, tier.weight), UDim2.new(0, 14, 0, 178 + (index - 1) * 22), UDim2.new(1, -28, 0, 20), 15, true)
+	odds.TextColor3 = tier.color
+end
+local oddsNote = menuItem(crateCard, "OddsNote", "Odds are fixed and the same for everyone.", UDim2.new(0, 14, 0, 270), UDim2.new(1, -28, 0, 40), 13, true)
+oddsNote.TextWrapped = true
+oddsNote.TextTransparency = 0.3
+
+local skinList = scroller(pages.Crates, "SkinList", UDim2.new(0, 212, 0, 0), UDim2.new(1, -212, 1, 0), 6)
+local skinRows: { [string]: { buy: TextButton, craft: TextButton, tier: { [string]: any } } } = {}
+for index, odds in Shared.crateOdds() do
+	local item = Shared.cosmetic("Gun", odds.id) :: { [string]: any }
+	local tier = Shared.rarity(odds.rarity) :: { [string]: any }
+	local row = card(skinList, odds.id, UDim2.new(), UDim2.new(1, -10, 0, 52))
+	row.LayoutOrder = index
+	local bar = Instance.new("Frame")
+	bar.Name = "Bar"
+	bar.Position = UDim2.new(0, 6, 0, 6)
+	bar.Size = UDim2.new(0, 6, 1, -12)
+	bar.BackgroundColor3 = tier.color
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 32
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+	bar.Parent = row
+	menuItem(row, "SkinName", item.name, UDim2.new(0, 20, 0, 4), UDim2.new(1, -190, 0, 24), 18, true)
+	menuItem(row, "Chance", string.format("%s  %.2f%%", tier.key, odds.chance), UDim2.new(0, 20, 0, 28), UDim2.new(1, -190, 0, 18), 14, true).TextColor3 = tier.color
+	local buy = menuItem(row, "Buy", "R$" .. tier.price, UDim2.new(1, -164, 0, 8), UDim2.new(0, 76, 0, 36), 16)
+	local craft = menuItem(row, "Craft", "Craft " .. tier.craft, UDim2.new(1, -82, 0, 8), UDim2.new(0, 76, 0, 36), 15)
+	buy.Activated:Connect(function()
+		if table.find(ownedPasses(), odds.id) then
+			return
+		end
+		if C.Passes[odds.id] == 0 then
+			warn("[HUD] the " .. odds.id .. " pass id is not set (Shared.C.Passes)")
+			return
+		end
+		MarketplaceService:PromptGamePassPurchase(player, C.Passes[odds.id])
+	end)
+	craft.Activated:Connect(function()
+		if not table.find(ownedPasses(), odds.id) and (player:GetAttribute("Dust") or 0) >= tier.craft then
+			craftRemote:FireServer(odds.id) -- the server checks the same
+		end
+	end)
+	skinRows[odds.id] = { buy = buy, craft = craft, tier = tier }
+end
+
+local function refreshCrates()
+	local allowed = player:GetAttribute("CratesAllowed") == true
+	openCrate.Visible = allowed
+	regionNote.Visible = not allowed
+	local dust = player:GetAttribute("Dust") or 0
+	dustLabel.Text = "Dust: " .. dust
+	local owned = ownedPasses()
+	for id, row in skinRows do
+		local has = table.find(owned, id) ~= nil
+		row.buy.Text = if has then "Owned" else "R$" .. row.tier.price
+		row.buy.Active = not has
+		row.buy.AutoButtonColor = not has
+		row.craft.Visible = not has
+		local afford = dust >= row.tier.craft
+		row.craft.Active = afford
+		row.craft.TextTransparency = if afford then 0 else 0.6
+	end
+end
+
+-- The reel (CS-style): 40 cards drawn with the true odds, the result at card 34, scrolled under
+-- the centre marker in 5 s. Only the result is placed; nothing is staged as a near miss.
+local REEL_CARDS, REEL_WIN, CARD_W, STEP, WINDOW_W = 40, 34, 110, 116, 588 -- WINDOW_W: Menu 620 - 32
+local reel = Instance.new("Frame")
+reel.Name = "Reel"
+reel.Size = UDim2.new(1, 0, 1, 0)
+reel.BackgroundColor3 = INK
+reel.BackgroundTransparency = 0.02
+reel.BorderSizePixel = 0
+reel.ZIndex = 40
+reel.Active = true -- the menu under it takes no clicks while it spins
+reel.Visible = false
+Instance.new("UICorner", reel).CornerRadius = UDim.new(0, 18)
+reel.Parent = menu
+local window = Instance.new("Frame")
+window.Name = "Window"
+window.AnchorPoint = Vector2.new(0.5, 0.5)
+window.Position = UDim2.new(0.5, 0, 0.42, 0)
+window.Size = UDim2.new(0, WINDOW_W, 0, 130)
+window.BackgroundColor3 = Color3.fromHex("0F0D16")
+window.BorderSizePixel = 0
+window.ClipsDescendants = true
+window.ZIndex = 41
+Instance.new("UICorner", window).CornerRadius = UDim.new(0, 12)
+window.Parent = reel
+local strip = Instance.new("Frame")
+strip.Name = "Strip"
+strip.Size = UDim2.new(0, REEL_CARDS * STEP, 1, -20)
+strip.BackgroundTransparency = 1
+strip.ZIndex = 42
+strip.Parent = window
+local marker = Instance.new("Frame")
+marker.Name = "Marker"
+marker.AnchorPoint = Vector2.new(0.5, 0)
+marker.Position = UDim2.new(0.5, 0, 0, 0)
+marker.Size = UDim2.new(0, 4, 1, 0)
+marker.BackgroundColor3 = GOLD
+marker.BorderSizePixel = 0
+marker.ZIndex = 45
+marker.Parent = window
+local reelResult = menuItem(reel, "Result", "", UDim2.new(0, 16, 0.42, 80), UDim2.new(1, -32, 0, 40), 26, true)
+reelResult.TextXAlignment = Enum.TextXAlignment.Center
+reelResult.ZIndex = 41
+local reelClose = menuItem(reel, "ReelClose", "Nice!", UDim2.new(0.5, -80, 1, -72), UDim2.new(0, 160, 0, 48), 22)
+goldButton(reelClose)
+reelClose.ZIndex = 41
+reelClose.Activated:Connect(function()
+	reel.Visible = false
+end)
+
+local reelCount = 0
+local function playReel(id: string, duplicate: boolean, dust: number)
+	local won = Shared.cosmetic("Gun", id)
+	if not won then
+		return
+	end
+	reelCount += 1
+	local mine = reelCount
+	strip:ClearAllChildren()
+	for n = 1, REEL_CARDS do
+		local item = if n == REEL_WIN then won else Shared.cosmetic("Gun", Shared.rollCrate(math.random())) :: { [string]: any }
+		local tier = Shared.rarity(item.rarity) :: { [string]: any }
+		local face = Instance.new("TextLabel")
+		face.Name = "Card" .. n
+		face.Position = UDim2.new(0, (n - 1) * STEP, 0, 0)
+		face.Size = UDim2.new(0, CARD_W, 1, 0)
+		face.BackgroundColor3 = item.body
+		face.BorderSizePixel = 0
+		face.Font = Enum.Font.FredokaOne
+		face.TextSize = 18
+		face.TextWrapped = true
+		face.Text = item.name
+		face.TextColor3 = PAPER
+		face.TextStrokeTransparency = 0.4
+		face.ZIndex = 43
+		Instance.new("UICorner", face).CornerRadius = UDim.new(0, 10)
+		local rim = Instance.new("UIStroke")
+		rim.Color = tier.color
+		rim.Thickness = 4
+		rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		rim.Parent = face
+		face.Parent = strip
+	end
+	strip.Position = UDim2.new(0, 0, 0, 10)
+	reelResult.Text = ""
+	reelClose.Visible = false
+	reel.Visible = true
+	local target = WINDOW_W / 2 - ((REEL_WIN - 1) * STEP + CARD_W / 2)
+	local tween = TweenService:Create(strip, TweenInfo.new(5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0, target, 0, 10) })
+	local lastCard = 0
+	local ticking = RunService.RenderStepped:Connect(function()
+		local under = math.floor((WINDOW_W / 2 - strip.Position.X.Offset) / STEP)
+		if under ~= lastCard then
+			lastCard = under
+			sfxTick.TimePosition = 0
+			sfxTick:Play()
+		end
+	end)
+	tween.Completed:Once(function()
+		ticking:Disconnect()
+		if mine ~= reelCount then
+			return
+		end
+		local tier = Shared.rarity(won.rarity) :: { [string]: any }
+		reelResult.Text = if duplicate then string.format("Duplicate %s: +%d Dust", won.name, dust) else string.format("You got %s (%s)!", won.name, tier.key)
+		reelResult.TextColor3 = tier.color
+		reelClose.Visible = true
+		sfxShard.TimePosition = 0
+		sfxShard:Play()
+	end)
+	tween:Play()
+end
+
+-- Wardrobe (M30: a scrolling list): the gun preview, then per slot a title, its swatches
+-- (wrapping) and a note. The equipped swatch has a bright rim; a locked one is dimmed and the
+-- note says how to unlock it. A locked pass swatch only switches to the Shop tab, a locked crate
+-- skin to the Crates tab; neither opens a purchase window by itself.
+local wardrobeList = scroller(pages.Wardrobe, "List", UDim2.new(), UDim2.new(1, 0, 1, 0), 8)
+local preview = Instance.new("ViewportFrame")
+preview.Name = "GunPreview"
+preview.Size = UDim2.new(1, -10, 0, 120)
+preview.BackgroundColor3 = CARD
+preview.BackgroundTransparency = 0.1
+preview.Ambient = Color3.fromRGB(170, 170, 185)
+preview.LightDirection = Vector3.new(-1, -1, -0.5)
+preview.ZIndex = 31
+preview.LayoutOrder = 0
+Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 12)
+local previewCamera = Instance.new("Camera")
+previewCamera.FieldOfView = 30
+previewCamera.Parent = preview
+preview.CurrentCamera = previewCamera
+preview.Parent = wardrobeList
+local previewTemplate = ReplicatedStorage:FindFirstChild("GunPreview") -- made by SetupPlace
+local previewModel = previewTemplate and previewTemplate:Clone() :: Model?
+local previewCentre = Vector3.zero
+if previewModel then
+	previewModel.Parent = preview
+	local box, size = previewModel:GetBoundingBox()
+	previewCentre = box.Position
+	local distance = math.max(size.X, size.Y, size.Z) * 1.5
+	previewCamera.CFrame = CFrame.lookAt(previewCentre + Vector3.new(distance, distance * 0.25, 0), previewCentre)
+end
+RunService.RenderStepped:Connect(function()
+	if previewModel and menu.Visible and pages.Wardrobe.Visible then
+		previewModel:PivotTo(CFrame.new(previewCentre) * CFrame.Angles(0, os.clock() * 0.8, 0) * CFrame.new(-previewCentre))
+	end
+end)
+
 local swatches: { [string]: { [string]: TextButton } } = {}
 local slotNotes: { [string]: TextButton } = {}
 for row, slot in Shared.Slots do
-	local y = (row - 1) * 80
-	menuItem(pages.Wardrobe, slot .. "Title", slot, UDim2.new(0, 0, 0, y), UDim2.new(1, 0, 0, 18), 16, true)
-	local frame = Instance.new("Frame")
-	frame.Name = slot
-	frame.BackgroundTransparency = 1
-	frame.Position = UDim2.new(0, 0, 0, y + 20)
-	frame.Size = UDim2.new(1, 0, 0, 44)
-	frame.ZIndex = 31
-	frame.Parent = pages.Wardrobe
+	local section = Instance.new("Frame")
+	section.Name = slot
+	section.BackgroundTransparency = 1
+	section.Size = UDim2.new(1, -10, 0, 0)
+	section.AutomaticSize = Enum.AutomaticSize.Y
+	section.LayoutOrder = row
+	section.ZIndex = 31
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 4)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = section
+	section.Parent = wardrobeList
+	local heading = menuItem(section, slot .. "Title", slot, UDim2.new(), UDim2.new(1, 0, 0, 20), 17, true)
+	heading.LayoutOrder = 1
+	heading.TextColor3 = GOLD
+	local grid = Instance.new("Frame")
+	grid.Name = "Grid"
+	grid.BackgroundTransparency = 1
+	grid.Size = UDim2.new(1, 0, 0, 0)
+	grid.AutomaticSize = Enum.AutomaticSize.Y
+	grid.LayoutOrder = 2
+	grid.ZIndex = 31
+	local gridLayout = Instance.new("UIGridLayout")
+	gridLayout.CellSize = UDim2.new(0, 84, 0, 44)
+	gridLayout.CellPadding = UDim2.new(0, 6, 0, 6)
+	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	gridLayout.Parent = grid
+	grid.Parent = section
 	swatches[slot] = {}
 	for index, item in Shared.Cosmetics[slot] do
-		local short = (string.gsub(item.id, "^" .. slot, ""))
-		local swatch = menuItem(frame, item.id, short, UDim2.new(0, (index - 1) * 72, 0, 0), UDim2.new(0, 68, 0, 44), 14)
-		local color = item.color or (item.colors and item.colors[1])
+		local short = item.name or (string.gsub(item.id, "^" .. slot, ""))
+		local swatch = menuItem(grid, item.id, short, UDim2.new(), UDim2.new(), 14)
+		swatch.LayoutOrder = index
+		swatch.TextWrapped = true
+		local color = item.color or (item.colors and item.colors[1]) or item.body
 		if color then
 			swatch.BackgroundColor3 = color
-			swatch.TextColor3 = INK
+			swatch.TextColor3 = if color.R + color.G + color.B > 1.3 then INK else PAPER
+		end
+		local tier = Shared.rarity(item.rarity)
+		if tier then
+			swatch:SetAttribute("RimColor", tier.color)
+			swatch:FindFirstChildOfClass("UIStroke").Color = tier.color
 		end
 		swatch.Activated:Connect(function()
 			if wearable(slot, item.id) then
 				equipRemote:FireServer(slot, item.id)
+			elseif item.rarity then
+				showTab("Crates")
 			elseif item.pass then
 				showTab("Shop")
 			end
 		end)
 		swatches[slot][item.id] = swatch
 	end
-	slotNotes[slot] = menuItem(pages.Wardrobe, slot .. "Note", "", UDim2.new(0, 0, 0, y + 64), UDim2.new(1, 0, 0, 14), 14, true)
+	slotNotes[slot] = menuItem(section, slot .. "Note", "", UDim2.new(), UDim2.new(1, 0, 0, 16), 14, true)
+	slotNotes[slot].LayoutOrder = 3
 end
 
 local function refreshWardrobe()
+	if previewModel then
+		Shared.dressGun(previewModel, player:GetAttribute("EqGun"))
+	end
 	for _, slot in Shared.Slots do
 		local equipped = player:GetAttribute("Eq" .. slot)
 		local locks = {}
@@ -345,8 +672,9 @@ local function refreshWardrobe()
 			swatch.BackgroundTransparency = if open then 0.15 else 0.6
 			stroke.Thickness = if item.id == equipped then 3 else 2
 			stroke.Transparency = if item.id == equipped then 0 else 0.7
+			swatch:SetAttribute("RimT", stroke.Transparency)
 			if not open then
-				local lock = if item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
+				local lock = if item.rarity then "crate skins (Crates tab)" elseif item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
 				if not table.find(locks, lock) then
 					table.insert(locks, lock)
 				end
@@ -355,6 +683,33 @@ local function refreshWardrobe()
 		slotNotes[slot].Text = if #locks > 0 then "Locked: " .. table.concat(locks, ", ") else ""
 	end
 end
+
+-- M30: every menu button lights its rim gold under the mouse.
+local hovered: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function hoverRim(button: Instance)
+	if hovered[button] or not button:IsA("TextButton") or not button.Active then
+		return
+	end
+	local stroke = button:FindFirstChildOfClass("UIStroke")
+	if not stroke then
+		return
+	end
+	hovered[button] = true
+	button.MouseEnter:Connect(function()
+		stroke.Color = GOLD
+		stroke.Transparency = 0
+	end)
+	button.MouseLeave:Connect(function()
+		stroke.Color = button:GetAttribute("RimColor") or PAPER
+		stroke.Transparency = button:GetAttribute("RimT") or 0.7
+	end)
+end
+for _, child in menu:GetDescendants() do
+	hoverRim(child)
+end
+menu.DescendantAdded:Connect(function(child)
+	task.defer(hoverRim, child)
+end)
 
 -- Skip (design/monetization.md 2.1): only in the Menu, only after SkipShowAfter seconds in
 -- the level, never once the run is finished and never while this player holds the lantern.
@@ -382,11 +737,12 @@ local function refreshMenu()
 	if menu.Visible then
 		refreshSkip()
 		refreshShop()
+		refreshCrates()
 		refreshWardrobe()
 	end
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(refreshMenu)
-for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "CheckpointOrder", "HoldingLantern" } do
+for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshMenu)
 end
 
@@ -482,6 +838,12 @@ local function onNotify(kind: string, data: any)
 		showToast(tostring(data.text), C.ToastSeconds)
 	elseif kind == "Checkpoint" then
 		showToast("Checkpoint", C.ToastSeconds)
+	elseif kind == "Crate" then -- M30: the reel for a crate just bought
+		if not menu.Visible then
+			openMenu()
+		end
+		showTab("Crates")
+		playReel(tostring(data.id), data.duplicate == true, tonumber(data.dust) or 0)
 	elseif kind == "LevelComplete" then
 		-- The level banner is the toast, held until the team moves on.
 		showToast("Level " .. tostring(data.level) .. " complete!", C.LevelCompleteDelay)
@@ -521,7 +883,7 @@ ContextActionService:BindAction("ResetToCheckpoint", function(_, state)
 	end
 end, false, Enum.KeyCode.Backspace, Enum.KeyCode.ButtonR1)
 
--- Studio only, for testing: setting the attribute TestMenu to "Levels", "Shop" or
+-- Studio only, for testing: setting the attribute TestMenu to "Levels", "Shop", "Crates" or
 -- "Wardrobe" opens the Menu on that tab, "Close" closes it (src/tools/M10Check.luau).
 if RunService:IsStudio() then
 	player:GetAttributeChangedSignal("TestMenu"):Connect(function()

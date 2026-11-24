@@ -1098,6 +1098,79 @@ Status 24 Nov 2026 (Studio, 1 player): `M29Check` 0 failed (all 7 lines), `M28Ch
 Duo, 24 Nov 2026 (Studio, server and 2 clients, `src/tools/M29DuoCheck.luau` in the server's Command Bar): 0 failed. Both in the lobby: Phase Lobby, Mode Duo. One player on `DuoPad` for 6.5 s: still Lobby. Both on it: Run after 5.1 s, Mode Duo, RunRanked true, both 0.0 studs from `CP0_Pad`.
 Not done: the teleports, which need the owner to publish and set Max players 12.
 
+**M30. Gun skins, Portal Crates and the menu restyle (owner, 24 Nov 2026: "add cosmetic stuff, like different coloured gun, gun with special effects skins for robux microtransactions and polish the in game menus", then "implement lootboxes like it is on csgo skins"; picked: crates and direct buy, duplicates give Dust, plain colours free, a full menu restyle).**
+This overrides design/monetization.md principle 1 and check F1 ("no loot boxes"). The rules below keep the crate inside Roblox's paid-random-item policy (odds shown before buying, PolicyService region block), and every crate skin can also be bought outright or crafted.
+- `Shared`: new slot `Gun` (`Shared.Slots` = Flash, Outline, Trail, Lantern, Gun).
+  - `Cosmetics.Gun` holds `Default`, then 5 free colours (`GunCrimson`, `GunJade`, `GunCobalt`, `GunAmber`, `GunOnyx`; field `body`), then 9 crate skins, each with a `rarity`:
+    - Rare: `GunArctic`, `GunToxic`, `GunSunset`;
+    - Epic: `GunSakura`, `GunEmber`, `GunFrost`;
+    - Legendary: `GunGalaxy`, `GunMolten`;
+    - Mythic: `GunPrism`.
+  - Crate skins have `body`, `accent` (Neon) and sometimes `fx` (a particle emitter) or `prism = true` (the accent cycles the rainbow on every client).
+  - `Shared.Rarities`:
+    | Tier | Weight | Dust for a duplicate | Craft cost (Dust) | Price (R$) | Colour |
+    | --- | --- | --- | --- | --- | --- |
+    | Rare | 70 | 10 | 60 | 99 | blue |
+    | Epic | 22 | 25 | 150 | 199 | violet |
+    | Legendary | 7 | 60 | 400 | 399 | gold |
+    | Mythic | 1 | 150 | 1000 | 799 | rainbow |
+  - `Shared.rollCrate(r)`, with `0 <= r < 1`, picks a tier by cumulative weight, then a skin evenly inside the tier:
+    - `rollCrate(0)` -> `GunArctic`; `rollCrate(0.6999)` -> `GunSunset`; `rollCrate(0.70)` -> `GunSakura`;
+    - `rollCrate(0.95)` -> `GunGalaxy`; `rollCrate(0.99)` -> `GunPrism`; `rollCrate(0.9999)` -> `GunPrism`.
+  - `Shared.crateOdds()` gives the 9 skins with `chance` = tier weight / skins in the tier (Rare 23.33 each, Epic 7.33, Legendary 3.5, Mythic 1). The chances sum to 100.
+  - `Shared.canWear("Gun", id, owns, shards)`: a crate skin is wearable when `owns(id)` is true. A free colour is always wearable.
+  - `Shared.dressGun(gun, id)` recolours the gun's parts:
+    - body parts (`Body`, `Shroud`, `Barrel`, `Grip`, `Handle`) take `body`;
+    - accent parts (`Prongs`, `Rings`, `RingBack`, `RingFront`, `Sight`) take `accent` and Neon;
+    - `fx` is a `ParticleEmitter` named `SkinFx` on `Barrel`, and accent parts get the tag `GunPrism` when `prism` is set;
+    - `Default` puts back the built colours and materials (kept in the attributes `BaseColor` and `BaseMaterial` the first time).
+    - Dressing twice leaves one `SkinFx`.
+- `C.Products.GunCrate = 0` (price R$49), and `C.Passes` gets one game pass per crate skin, keyed by its id, at its tier's price. All stay 0 until the owner makes them on the Creator Dashboard.
+- `Data`: saved `gunSkins` (a set of ids) and `dust` (number), and the default `equipped.Gun = "Default"`.
+- `Shop`:
+  - `Shop.ownsSkin(player, id)` = owns the pass `id`, or `gunSkins[id]`. `canEquip` uses it for `Gun`.
+  - `Shop.openCrate(player, r)` returns `id, duplicate, dustGained`. If the skin is new, it adds it to `gunSkins`; if it is a duplicate, it adds the tier's Dust. Either way it sets the player attributes `GunSkins` ("GunArctic,GunEmber") and `Dust`.
+  - The `GunCrate` receipt: if the load failed outside Studio, `NotProcessedYet` (nothing would be saved). Otherwise `openCrate(player, Random)`, save, and `Notify "Crate" {id, duplicate, dust}`.
+  - `CratesAllowed` (player attribute) = `not PolicyService:GetPolicyInfoForPlayerAsync(player).ArePaidRandomItemsRestricted`. If the call fails it is false, except in Studio, where it is true.
+- `GameServer`:
+  - the remote `RequestCrate` prompts the GunCrate product only when `CratesAllowed`. The server prompts, so a blocked player is never offered it.
+  - the remote `CraftSkin(id)`: a crate skin not owned, with `dust >= craft cost`, takes the Dust, gives the skin and saves. Otherwise nothing happens.
+  - `syncLens` and Equip `Gun` call `Shared.dressGun` on the player's Lens, so others see the skin.
+  - Studio only: `TestCrate(r)` returns `openCrate(player, r)`.
+- `WorldClient`: the first-person `LensView` copy is dressed after it is cloned and rebuilt when `EqGun` changes. Parts tagged `GunPrism` cycle hue (0.25 turns a second).
+- Menu restyle (`SetupPlace` builds, `HUDClient` fills):
+  - The Menu is 620 x 520. It has a vertical gradient, a gold rim (`UIStroke`) and a title, plus a `Backdrop` sheet that dims the game behind it. A `UIScale` tweens from 0.92 to 1 (Back, 0.18 s) on open.
+  - There are four tabs: Levels, Shop, Crates and Wardrobe. The active tab is gold with ink text; the others are clear with paper text.
+  - Menu buttons light their rim gold on hover.
+  - Levels: 7 cards in 2 columns. Shop: one card per pass.
+  - Crates: the crate card has an `OpenCrate` button "Open R$49" and a Dust line. A note replaces the button when `CratesAllowed` is false. A scrolling list shows every crate skin: its rarity colour, its chance, Owned or `Buy R$x`, and `Craft N` (greyed below the cost).
+  - Opening a crate shows `Reel`: a clipped strip of 40 cards drawn with the true odds, with the result at card 34. It scrolls to the centre marker in 5 s (Quint Out), then shows "You got <name> (<tier>)!" or "Duplicate: +N Dust". Nothing on the strip is placed to look like a near miss.
+  - Wardrobe: a `ScrollingFrame` with a row per slot. The swatches wrap (`UIGridLayout`), and a `GunPreview` `ViewportFrame` shows the equipped gun skin. A locked crate skin swatch switches to the Crates tab.
+  - The Finish screen gets the same gradient and rim.
+- Docs: in monetization.md, F1 and the store description change to "Optional cosmetics, including Portal Crates with odds shown"; MV5 notes the crate.
+Examples:
+- New player: `EqGun` Default. Equip `GunJade`: the Lens body turns jade for everyone. Equip `GunEmber` (not owned): refused.
+- `TestCrate(0)` twice: `GunArctic` new, then a duplicate +10 Dust. Six more give Dust 70. `CraftSkin("GunToxic")` gives `GunToxic`, Dust 10. `CraftSkin("GunPrism")` with Dust 10 does nothing.
+- `TestCrate(0.70)`, then equip `GunSakura`: the Lens `Barrel` and `Camera.LensView.Barrel` each have one `SkinFx`.
+- A player in a restricted country sees "Crates are not available where you live", and `RequestCrate` prompts nothing. The skins still show Buy and Craft.
+ponytail: no trading and no market (that is what turned CS skins into gambling). Dust is not sold. The odds are fixed and the same for everyone.
+Check: `src/tools/M30Check.luau` (Play, 1 player) prints `done: 0 failed` for:
+- `Shared.selfTest` (the rollCrate and crateOdds examples, odds sum 100);
+- a free colour equip, with the Lens `Barrel` colour = `GunJade` body after `TestGoToLevel(5)`;
+- a locked equip refused;
+- the TestCrate duplicate, Dust and craft lines above;
+- a craft refused below cost;
+- Sakura `SkinFx` on the tool and on the view;
+- `TestBuy("GunCrate", id)` granted once for a repeated id;
+- the Reel shown with the result text;
+- Crates tab: 9 skin rows whose chances sum to 100.0;
+- `CratesAllowed` false (set on the client) hides `OpenCrate`;
+- 4 tabs, with the active tab gold;
+- the Menu's `UIScale.Scale` is 1 after 0.4 s open.
+
+Status 24 Nov 2026 (Studio, 1 player): `M30Check` 0 failed (all 13 lines). Regression with the restyled Menu: `M29Check`, `M10Check` and `M11Check` (now counting 36 swatches inside cards and the scrolling list) all 0 failed. Checked by eye: Sakura on the first-person gun, the reel landing on its result, the Crates list and the Wardrobe gun row and preview.
+Not done (owner, on the Creator Dashboard after publishing): the `GunCrate` product (R$49) and the 9 skin passes (Rare R$99, Epic R$199, Legendary R$399, Mythic R$799), with their ids put in `Shared.C`. Until then Open and Buy only warn. Also not done: a real `PolicyService` answer (Studio assumes crates are allowed).
+
 **M25. Natural look (owner, 24 Nov 2026: "the world in earlier levels can use different textures / more realistic", "these sunflowers look really dumb too and the dark world also looks bad and when we fall down the down view is also bad").** Files: `src/tools/fetch_textures.py` and `SetupPlace` (3 more photo sets: Limestone, LeafyGrass, Pebble, which Levels 1 to 3 use; all 57 images uploaded by the agent on the owner's yes and their ids in `TEXTURES`); `BuildDecor` (sunflowers and mushrooms become `bush`, trees get a bark trunk, branches and five leafy balls in natural greens, `LEAF` by Day and `LEAF_NIGHT` at Night; islet rock grey `STONE`, turf `TURF`, pilings `BARK`; the cream part clouds and the Night star rivers are gone; an ocean of Terrain water, top at y -70, from x -800 to 5200 and z -1200 to 1200); `BuildLevels` (the five sea sheets `Sunwater` and `*CloudSea` keep their Hazard tag and size but are Transparency 1); `SetupPlace` (`Terrain.Clouds`, Cover 0.55, Density 0.6); `Shared` (the moonlit Night preset in 3.6).
 Examples: fall off the Level 1 dock -> you see the sea far below, then respawn at the checkpoint when you touch the invisible sheet at y -10; switch to Night on Level 2 -> the garden reads in blue moonlight, not near-black; the Level 1 landmark is a 30-tall tree where the sunflower stood.
 Check: `src/tools/M25Check.luau` prints PASS for: no part named Petal, Face, Bud, Cap, Gill, Spot, Cloud, Fruit or StarRiver under `Levels`; every sea sheet Transparency 1; Terrain water at y -74 under every level and every KillY above -70; `Terrain.Clouds` exists; Night Brightness at least 2. `M22Check` 17 made, 0 failed. The owner looks at Levels 1 to 4 in both worlds (taste).
