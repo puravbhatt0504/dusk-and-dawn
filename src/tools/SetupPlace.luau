@@ -497,6 +497,10 @@ ensure(remotes, "RemoteEvent", "CraftSkin")
 for _, name in { "SpinWheel", "OpenSparkCrate", "WatchAd" } do
 	ensure(remotes, "RemoteEvent", name)
 end
+-- M34 VIP and M35 rentals (the Shop's VIP card and the Wardrobe's Rent buttons).
+for _, name in { "RequestVip", "RequestRent" } do
+	ensure(remotes, "RemoteEvent", name)
+end
 
 -- M8: a phone must never jump, and so flip the world, by itself (PLAN.md 5.1, V25).
 game:GetService("StarterPlayer").AutoJumpEnabled = false

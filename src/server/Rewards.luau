@@ -1,12 +1,15 @@
 -- Rewards (ModuleScript) -> ServerScriptService.Rewards
 -- Milestone M31: login track, Sparks, the Spark Crate, the wheel, ad and invite spins.
 -- Contract: PLAN.md M31. Days are UTC day numbers, os.time() // 86400.
--- Player attributes: Sparks, Streak, FreeSpin, Spins, PlaySparksLeft, AdSpinsLeft.
+-- Player attributes: Sparks, Streak, FreeSpin, Spins, PlaySparksLeft, AdSpinsLeft, VipUntil (M34).
+-- M34 VIP: the VIP30 receipt adds 30 days; a VIP has a gold tag over the head and a second
+-- free spin each day.
 -- ponytail: the login reward and the free spin follow the day the player joined; someone
 -- playing across UTC midnight gets the new day on their next join.
 
 local AdService = game:GetService("AdService")
 local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -30,6 +33,67 @@ local function nameOf(id: string): string
 	return if item then item.name or id else id
 end
 
+local function isVip(data: { [string]: any }): boolean
+	return data.vipUntil > os.time()
+end
+
+-- M34: a VIP's character wears the gold VipTag (a badge over the name) instead of Roblox's
+-- own name; it comes off once VIP has ended.
+-- ponytail: an ending is noticed at the next refresh or spawn, not to the second.
+function Rewards.vipTag(player: Player)
+	local data = Data.get(player)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not data or not head or not humanoid then
+		return
+	end
+	local tag = head:FindFirstChild("VipTag")
+	if not isVip(data) then
+		if tag then
+			tag:Destroy()
+			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+		end
+		return
+	elseif tag then
+		return
+	end
+	tag = Instance.new("BillboardGui")
+	tag.Name = "VipTag"
+	tag.Size = UDim2.new(0, 220, 0, 50)
+	tag.StudsOffset = Vector3.new(0, 2.6, 0)
+	tag.MaxDistance = 120
+	tag.LightInfluence = 0
+	local badge = Instance.new("TextLabel")
+	badge.Name = "Badge"
+	badge.AnchorPoint = Vector2.new(0.5, 0)
+	badge.Position = UDim2.new(0.5, 0, 0, 0)
+	badge.Size = UDim2.new(0, 44, 0, 20)
+	badge.BackgroundColor3 = Color3.fromHex("F2B53A")
+	badge.TextColor3 = Color3.fromHex("15171C")
+	badge.Font = Enum.Font.GothamBlack
+	badge.TextSize = 14
+	badge.Text = "VIP"
+	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
+	badge.Parent = tag
+	local name = Instance.new("TextLabel")
+	name.Name = "Name"
+	name.Position = UDim2.new(0, 0, 0, 22)
+	name.Size = UDim2.new(1, 0, 0, 26)
+	name.BackgroundTransparency = 1
+	name.TextColor3 = Color3.fromHex("FFD24A")
+	name.Font = Enum.Font.GothamBold
+	name.TextSize = 20
+	name.Text = player.DisplayName
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromHex("15171C")
+	stroke.Thickness = 1.5
+	stroke.Parent = name
+	name.Parent = tag
+	tag.Parent = head
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+end
+
 -- The attributes the Rewards page reads.
 function Rewards.refresh(player: Player)
 	local data = Data.get(player)
@@ -39,7 +103,9 @@ function Rewards.refresh(player: Player)
 	local t = today()
 	player:SetAttribute("Sparks", data.sparks)
 	player:SetAttribute("Streak", data.streak)
-	player:SetAttribute("FreeSpin", data.freeSpinDay ~= t)
+	player:SetAttribute("VipUntil", data.vipUntil)
+	player:SetAttribute("FreeSpin", data.freeSpinDay ~= t or (isVip(data) and data.vipSpinDay ~= t))
+	Rewards.vipTag(player)
 	player:SetAttribute("Spins", data.spins)
 	player:SetAttribute("PlaySparksLeft", C.PlaySparksCap - (if data.playDay == t then data.playSparks else 0))
 	player:SetAttribute("AdSpinsLeft", C.AdSpinsPerDay - (if data.adDay == t then data.adCount else 0))
@@ -139,8 +205,9 @@ function Rewards.openSparkCrate(player: Player, r: number): string?
 	return id
 end
 
--- One spin: the free one of today first, then a banked one. Returns the segment index and
--- the prize { text, id?, duplicate?, dust? }, or nil when there is no spin.
+-- One spin: the free one of today first, then (M34) a VIP's second free one, then a banked
+-- one. Returns the segment index and the prize { text, id?, duplicate?, dust? }, or nil when
+-- there is no spin.
 function Rewards.spin(player: Player, r: number): (number?, { [string]: any }?)
 	local data = Data.get(player)
 	if not data then
@@ -148,6 +215,8 @@ function Rewards.spin(player: Player, r: number): (number?, { [string]: any }?)
 	end
 	if data.freeSpinDay ~= today() then
 		data.freeSpinDay = today()
+	elseif isVip(data) and data.vipSpinDay ~= today() then
+		data.vipSpinDay = today()
 	elseif data.spins > 0 then
 		data.spins -= 1
 	else
@@ -198,6 +267,18 @@ function Rewards.adSpin(player: Player): boolean
 	data.spins += 1
 	Rewards.refresh(player)
 	notify:FireClient(player, "Toast", { text = "+1 spin" })
+	return true
+end
+
+-- M34: the VIP30 receipt (Shop.grant): VipDays more days of VIP, on top of any left.
+function Rewards.addVip(player: Player): boolean
+	local data = Data.get(player)
+	if not data or (data._failed and not RunService:IsStudio()) then
+		return false -- VIP could not be saved; Roblox offers the receipt again later
+	end
+	data.vipUntil = Shared.extendUntil(data.vipUntil, os.time(), C.VipDays * 86400)
+	Rewards.refresh(player)
+	notify:FireClient(player, "Toast", { text = "VIP: " .. Shared.timeLeft(data.vipUntil - os.time()) })
 	return true
 end
 
@@ -326,6 +407,29 @@ function Rewards.init()
 	Players.PlayerRemoving:Connect(function(player)
 		lastAct[player] = nil
 	end)
+	-- M34: the Shop's VIP button. The server prompts, like the crate.
+	local requestVip = remotes:WaitForChild("RequestVip") :: RemoteEvent
+	requestVip.OnServerEvent:Connect(function(player)
+		if C.Products.VIP30 ~= 0 then
+			MarketplaceService:PromptProductPurchase(player, C.Products.VIP30)
+		else
+			warn("[Rewards] the VIP30 product id is not set (Shared.C.Products.VIP30)")
+			if RunService:IsStudio() then
+				notify:FireClient(player, "Toast", { text = "VIP purchase (no product id yet)" })
+			end
+		end
+	end)
+	local function watchSpawns(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			character:WaitForChild("Head", 5)
+			character:WaitForChild("Humanoid", 5)
+			Rewards.vipTag(player)
+		end)
+	end
+	Players.PlayerAdded:Connect(watchSpawns)
+	for _, player in Players:GetPlayers() do
+		watchSpawns(player)
+	end
 
 	-- Studio only: src/tools/M31Check.luau drives every reward with chosen rolls.
 	if RunService:IsStudio() then
@@ -353,6 +457,11 @@ function Rewards.init()
 				data.sparks = a
 				Rewards.refresh(player)
 				return data.sparks
+			elseif action == "vip" then -- M34: VIP for `a` seconds from now, and a fresh day of spins
+				data.vipUntil = os.time() + a
+				data.freeSpinDay, data.vipSpinDay, data.spins = 0, 0, 0
+				Rewards.refresh(player)
+				return data.vipUntil
 			end
 			return nil
 		end

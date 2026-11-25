@@ -397,7 +397,7 @@ local function makeEcho(player: Player, cf: CFrame, world: string): Model?
 		elseif inst:IsA("Humanoid") then
 			inst.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 			inst.EvaluateStateMachine = false
-		elseif inst:IsA("BaseScript") or inst:IsA("ForceField") or inst:IsA("Sound") then
+		elseif inst:IsA("BaseScript") or inst:IsA("ForceField") or inst:IsA("Sound") or inst:IsA("BillboardGui") then -- M34: not the VIP tag
 			inst:Destroy()
 		end
 	end
@@ -1547,7 +1547,10 @@ local function grantHint(player: Player)
 	notify:FireClient(player, "Hint", { seconds = C.HintSeconds, text = text })
 end
 
-Shop.init({ skipLevel = skipLevel, grantHint = grantHint, adSpin = Rewards.adSpin } :: any)
+local equipItem: (Player, string, string) -> () -- M35: rentals equip and unequip; set with the Equip remote below
+Shop.init({ skipLevel = skipLevel, grantHint = grantHint, adSpin = Rewards.adSpin, vip = Rewards.addVip, equip = function(player, slot, id)
+	equipItem(player, slot, id)
+end } :: any)
 Rewards.init()
 
 -- The Hint button: ignored while a hint shows; the free hint of this level if it is left;
@@ -1612,14 +1615,7 @@ end
 -- Outline tints are drawn by every client's WorldClient from EqOutline.
 -- ponytail: flash and lantern looks are stored but not drawn yet; they need the templates
 -- in ReplicatedStorage.Cosmetics (art, M12).
-local equip = remotes:WaitForChild("Equip") :: RemoteEvent
-equip.OnServerEvent:Connect(function(player, slot, id)
-	if typeof(slot) ~= "string" or typeof(id) ~= "string" or not Shared.cosmetic(slot, id) then
-		return
-	end
-	if not Shop.canEquip(player, slot, id) then
-		return
-	end
+function equipItem(player: Player, slot: string, id: string)
 	player:SetAttribute("Eq" .. slot, id)
 	local data = Data.get(player)
 	if data then
@@ -1630,6 +1626,16 @@ equip.OnServerEvent:Connect(function(player, slot, id)
 	elseif slot == "Gun" then
 		dressLens(player)
 	end
+end
+local equip = remotes:WaitForChild("Equip") :: RemoteEvent
+equip.OnServerEvent:Connect(function(player, slot, id)
+	if typeof(slot) ~= "string" or typeof(id) ~= "string" or not Shared.cosmetic(slot, id) then
+		return
+	end
+	if not Shop.canEquip(player, slot, id) then
+		return
+	end
+	equipItem(player, slot, id)
 end)
 
 -- M30: the Portal Crate. The server prompts, and only where paid random items are allowed.

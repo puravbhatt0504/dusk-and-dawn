@@ -5,7 +5,8 @@
 -- While an id in Shared.C.Products or Shared.C.Passes is 0 (not made on the Creator
 -- Dashboard yet) that product cannot be bought and that pass reads as not owned.
 -- The player attribute `Passes` ("FlashPack,Trails") tells the player's own Shop and
--- Wardrobe what they own.
+-- Wardrobe what they own. M34: the VIP30 receipt (Rewards.addVip). M35: one-day rentals of
+-- Legendary and Mythic gun skins; attribute `Rent<id>` is a rental's end (os.time).
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -63,10 +64,16 @@ function Shop.ownsSkin(player: Player, id: string): boolean
 	return (data ~= nil and data.gunSkins[id] == true) or Shop.owns(player, id)
 end
 
+-- M35: a rental still running. Not ownership: crates, crafting and rewards ignore it.
+function Shop.rented(player: Player, id: string): boolean
+	local data = Data.get(player)
+	return data ~= nil and (data.rentals[id] or 0) > os.time()
+end
+
 -- The rule itself is Shared.canWear, so the Wardrobe on the client shows the same locks.
 function Shop.canEquip(player: Player, slot: string, id: string): boolean
 	return Shared.canWear(slot, id, function(key)
-		return if Shared.crateItem(key) then Shop.ownsSkin(player, key) else Shop.owns(player, key)
+		return if Shared.crateItem(key) then Shop.ownsSkin(player, key) or Shop.rented(player, key) else Shop.owns(player, key)
 	end, Shared.shardCount(player:GetAttribute("Shards")))
 end
 
@@ -83,6 +90,89 @@ function Shop.refreshSkins(player: Player)
 	table.sort(ids)
 	player:SetAttribute("GunSkins", table.concat(ids, ","))
 	player:SetAttribute("Dust", data.dust)
+	for id, ends in data.rentals do -- M35 (an ended one goes in expireRentals)
+		player:SetAttribute("Rent" .. id, ends)
+	end
+end
+
+local function toast(player: Player, text: string)
+	local notify = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Notify")
+	if notify then
+		notify:FireClient(player, "Toast", { text = text })
+	end
+end
+local function nameOf(id: string): string
+	return (Shared.cosmetic("Gun", id) :: any).name or id
+end
+
+-- M35: one more day of a skin (on top of any left), worn at once.
+function Shop.giveRental(player: Player, id: string)
+	local data = Data.get(player) :: any
+	data.rentals[id] = Shared.extendUntil(data.rentals[id] or 0, os.time(), C.RentSeconds)
+	Shop.refreshSkins(player)
+	local h = handlers :: any
+	h.equip(player, "Gun", id)
+	toast(player, string.format("Rented %s: %s", nameOf(id), Shared.timeLeft(data.rentals[id] - os.time())))
+end
+
+-- M35: rents a Legendary or Mythic skin the player does not own. "Sparks" pays and rents at
+-- once; "Robux" keeps the choice in rentPending and opens the tier's product (the receipt
+-- rents it). true when done.
+function Shop.rent(player: Player, id: string, how: string): boolean
+	local data = Data.get(player)
+	local price = Shared.rentPrice(id)
+	if not data or not price or not handlers or Shop.ownsSkin(player, id) then
+		return false
+	end
+	if how == "Sparks" then
+		if data.sparks < price.sparks then
+			return false
+		end
+		data.sparks -= price.sparks
+		player:SetAttribute("Sparks", data.sparks)
+		Shop.giveRental(player, id)
+		Data.save(player)
+		return true
+	elseif how == "Robux" then
+		local tier = (Shared.cosmetic("Gun", id) :: any).rarity
+		data.rentPending[tier] = id
+		Data.save(player)
+		local product = C.Products["Rent" .. tier]
+		if product ~= 0 then
+			MarketplaceService:PromptProductPurchase(player, product)
+		else
+			warn("[Shop] the Rent" .. tier .. " product id is not set (Shared.C.Products)")
+			if RunService:IsStudio() then
+				toast(player, "Rent purchase (no product id yet)")
+			end
+		end
+		return true
+	end
+	return false
+end
+
+-- M35: takes out the rentals that have ended and returns their ids. A worn one the player
+-- does not own goes back to Default.
+function Shop.expireRentals(player: Player): { string }
+	local data = Data.get(player)
+	local ended = {}
+	if not data then
+		return ended
+	end
+	for id, ends in data.rentals do
+		if ends <= os.time() then
+			table.insert(ended, id)
+		end
+	end
+	for _, id in ended do
+		data.rentals[id] = nil
+		player:SetAttribute("Rent" .. id, nil)
+		if player:GetAttribute("EqGun") == id and not Shop.ownsSkin(player, id) then
+			(handlers :: any).equip(player, "Gun", "Default")
+		end
+		toast(player, "Your " .. nameOf(id) .. " rental ended")
+	end
+	return ended
 end
 
 -- Gives a crate item: new, or a duplicate worth its tier's Dust (M31: also for rewards).
@@ -160,6 +250,21 @@ function Shop.grant(userId: number, key: string?, purchaseId: string): Enum.Prod
 		done = true
 	elseif key == "AdSpin" then -- M31: a rewarded video ad watched to the end
 		done = (handlers :: any).adSpin(player)
+	elseif key == "VIP30" then -- M34
+		done = (handlers :: any).vip(player)
+	elseif key == "RentLegendary" or key == "RentMythic" then -- M35: the skin chosen before the prompt
+		local data = Data.get(player) :: any
+		local tier = string.sub(key, 5)
+		local id = data.rentPending[tier]
+		if not id then
+			warn("[Shop] a " .. key .. " receipt with no skin chosen for " .. player.Name)
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		elseif data._failed and not RunService:IsStudio() then
+			return Enum.ProductPurchaseDecision.NotProcessedYet -- the rental could not be saved
+		end
+		data.rentPending[tier] = nil
+		Shop.giveRental(player, id)
+		done = true
 	elseif key == "SkipLevel" then
 		done = handlers.skipLevel(player)
 	elseif key == "Hint" then
@@ -212,9 +317,47 @@ function Shop.init(given: { skipLevel: (Player) -> boolean, grantHint: (Player) 
 		task.spawn(refreshPasses, player)
 		task.spawn(refreshPolicy, player)
 	end
+	-- M35: the Wardrobe's Rent buttons, one request a second; ended rentals every 15 s.
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local lastRent: { [Player]: number } = {}
+	local requestRent = remotes:WaitForChild("RequestRent") :: RemoteEvent
+	requestRent.OnServerEvent:Connect(function(player, id, how)
+		if typeof(id) ~= "string" or typeof(how) ~= "string" or os.clock() - (lastRent[player] or -math.huge) < 1 then
+			return
+		end
+		lastRent[player] = os.clock()
+		Shop.rent(player, id, how)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(15)
+			for _, player in Players:GetPlayers() do
+				Shop.expireRentals(player)
+			end
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		owned[player] = nil
+		lastRent[player] = nil
 	end)
+	-- Studio only: src/tools/M35Check.luau rents without the remote's cooldown and ends a rental now.
+	if RunService:IsStudio() then
+		local test = Instance.new("RemoteFunction")
+		test.Name = "TestRent"
+		test.Parent = remotes
+		test.OnServerInvoke = function(player, action, id, how)
+			local data = Data.get(player)
+			if not data or typeof(id) ~= "string" then
+				return nil
+			elseif action == "rent" then
+				return Shop.rent(player, id, tostring(how))
+			elseif action == "end" and data.rentals[id] then
+				data.rentals[id] = os.time() - 1
+				return Shop.expireRentals(player)
+			end
+			return nil
+		end
+	end
 end
 
 return Shop

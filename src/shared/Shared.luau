@@ -78,7 +78,8 @@ Shared.C = {
 
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
-	Products = { SkipLevel = 0, Hint = 0, GunCrate = 0, AdSpin = 0 }, -- AdSpin: granted by a rewarded video ad (M31)
+	Products = { SkipLevel = 0, Hint = 0, GunCrate = 0, AdSpin = 0, -- AdSpin: granted by a rewarded video ad (M31)
+		VIP30 = 0, RentLegendary = 0, RentMythic = 0 }, -- M34 VIP, M35 rentals
 	Passes = {
 		FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0,
 		-- M30: one pass per crate skin, keyed by its id, at its tier's price (Shared.Rarities)
@@ -98,6 +99,12 @@ Shared.C = {
 	AdSpinsPerDay = 5,
 	InviteSpinsPerDay = 5,
 	StreakDays = 21,
+	-- M34: VIP, 30 days for 199 Robux (the VIP30 product); buying again adds 30 days.
+	VipPrice = 199,
+	VipDays = 30,
+	-- M35: one-day rentals of Legendary and Mythic gun skins, for Robux or Sparks.
+	Rent = { Legendary = { robux = 25, sparks = 150 }, Mythic = { robux = 49, sparks = 400 } },
+	RentSeconds = 86400,
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
 	-- everything else is tweened over LightingTween seconds.
@@ -971,6 +978,30 @@ function Shared.sparksCapped(earnedToday: number, amount: number, cap: number): 
 	return math.max(0, math.min(amount, cap - earnedToday))
 end
 
+-- M34 and M35: a VIP or rental end after adding time. Time still left adds up; an ended one
+-- starts from now. (0, 1000, 86400) -> 87400; (5000, 1000, 86400) -> 91400.
+function Shared.extendUntil(untilTime: number, now: number, seconds: number): number
+	return math.max(untilTime, now) + seconds
+end
+
+-- 2592000 -> "30 days left", 172799 -> "47 h left", 3599 -> "60 min left", 0 -> "ended".
+function Shared.timeLeft(seconds: number): string
+	if seconds >= 172800 then
+		return seconds // 86400 .. " days left"
+	elseif seconds >= 3600 then
+		return seconds // 3600 .. " h left"
+	elseif seconds > 0 then
+		return math.ceil(seconds / 60) .. " min left"
+	end
+	return "ended"
+end
+
+-- M35: the one-day rent price of a Legendary or Mythic gun skin ({ robux, sparks }), or nil.
+function Shared.rentPrice(id: string): { robux: number, sparks: number }?
+	local item = Shared.cosmetic("Gun", id)
+	return item and item.rarity and Shared.C.Rent[item.rarity] or nil
+end
+
 -- M31b: a glowing part that grows and fades out, for rings and impact bursts.
 local function flare(shape: Enum.PartType, cframe: CFrame, from: Vector3, to: Vector3, colour: Color3, seconds: number)
 	local part = Instance.new("Part")
@@ -1451,6 +1482,14 @@ function Shared.selfTest()
 			end
 		end
 	end
+	-- M34 and M35
+	assert(Shared.extendUntil(0, 1000, 86400) == 87400 and Shared.extendUntil(5000, 1000, 86400) == 91400 and Shared.extendUntil(999, 1000, 86400) == 87400, "extendUntil")
+	for seconds, text in { [2592000] = "30 days left", [172800] = "2 days left", [172799] = "47 h left", [86400] = "24 h left", [3599] = "60 min left", [1] = "1 min left", [0] = "ended", [-5] = "ended" } do
+		assert(Shared.timeLeft(seconds) == text, "timeLeft(" .. seconds .. ") = " .. Shared.timeLeft(seconds))
+	end
+	local crown, galaxy = Shared.rentPrice("GunCrown"), Shared.rentPrice("GunGalaxy")
+	assert(crown and crown.robux == 49 and crown.sparks == 400 and galaxy and galaxy.robux == 25 and galaxy.sparks == 150, "rentPrice Mythic and Legendary")
+	assert(Shared.rentPrice("GunArctic") == nil and Shared.rentPrice("ShotSupernova") == nil and Shared.rentPrice("Nope") == nil, "rentPrice nil")
 	assert(Shared.hintText(1, 0, "Solo") == "Press E. Night jumps go higher. Climb the big stone step.", "hintText(1,0)")
 	assert(Shared.hintText(4, 1, "Duo") == "Pick different lanes. Jump, then press E at take-off.", "hintText(4,1,Duo)")
 	assert(Shared.hintText(4, 1, "Solo") == "Jump toward the lamp whose colour is NOT the stone you stand on.", "hintText(4,1,Solo)")

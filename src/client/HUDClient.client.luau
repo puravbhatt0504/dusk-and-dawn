@@ -5,6 +5,7 @@
 -- Contract: PLAN.md 2.6, 2.11 and 5.3 (script 6); design/art-audio.md 9.2 and 9.4;
 -- design/monetization.md section 2 (where each product is offered, and where it never is).
 
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -273,10 +274,17 @@ local function ownedPasses(): { string }
 	end
 	return owned
 end
+-- M35: seconds left on a rental of this skin (0 or less: none). M34: the same for VIP.
+local function rentLeft(id: string): number
+	return (player:GetAttribute("Rent" .. id) or 0) - workspace:GetServerTimeNow()
+end
+local function vipLeft(): number
+	return (player:GetAttribute("VipUntil") or 0) - workspace:GetServerTimeNow()
+end
 local function wearable(slot: string, id: string): boolean
 	local owned = ownedPasses()
 	return Shared.canWear(slot, id, function(passKey)
-		return table.find(owned, passKey) ~= nil
+		return table.find(owned, passKey) ~= nil or rentLeft(passKey) > 0
 	end, Shared.shardCount(player:GetAttribute("Shards")))
 end
 
@@ -330,6 +338,8 @@ local function skinStatus(id: string): string
 		return name .. "  Free"
 	elseif table.find(ownedPasses(), id) then
 		return string.format("%s  %s  Owned", name, tier.key)
+	elseif rentLeft(id) > 0 then -- M35
+		return string.format("%s  %s  Rented: %s", name, tier.key, Shared.timeLeft(rentLeft(id)))
 	elseif item.source then
 		return string.format("%s  %s  Locked: %s", name, tier.key, SOURCE_LOCK[item.source])
 	end
@@ -469,12 +479,42 @@ end)
 -- reads "Owned". In Level 1 before the first checkpoint no pass is offered.
 local shopButtons: { [string]: TextButton } = {}
 local passByKey: { [string]: { [string]: any } } = {}
+-- M34: VIP comes first: the perks, the time left and the button (the server opens the
+-- purchase window). The pass cards are 52 tall, 58 apart, below it.
+local requestVip = remotes:WaitForChild("RequestVip") :: RemoteEvent
+local vipCard = card(pages.Shop, "VipCard", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 52))
+local vipRim = Instance.new("UIStroke")
+vipRim.Color = GOLD
+vipRim.Thickness = 2
+vipRim.Parent = vipCard
+menuItem(vipCard, "VipTitle", "VIP", UDim2.new(0, 14, 0, 4), UDim2.new(0, 50, 0, 24), 20, true).TextColor3 = GOLD
+local vipStatus = menuItem(vipCard, "VipStatus", "", UDim2.new(0, 64, 0, 4), UDim2.new(1, -240, 0, 24), 15, true)
+menuItem(vipCard, "VipInfo", "Gold VIP tag and name, and a second free spin every day.", UDim2.new(0, 14, 0, 28), UDim2.new(1, -190, 0, 20), 14, true).TextTransparency = 0.25
+local vipBuy = menuItem(vipCard, "VipBuy", "R$" .. C.VipPrice, UDim2.new(1, -166, 0, 7), UDim2.new(0, 154, 0, 38), 16)
+goldButton(vipBuy)
+vipBuy.Activated:Connect(function()
+	requestVip:FireServer()
+end)
+local vipBadge = Instance.new("TextLabel") -- top right of the Menu while VIP
+vipBadge.Name = "VipBadge"
+vipBadge.AnchorPoint = Vector2.new(1, 0)
+vipBadge.Position = UDim2.new(1, -20, 0, 16)
+vipBadge.Size = UDim2.new(0, 56, 0, 26)
+vipBadge.BackgroundColor3 = GOLD
+vipBadge.TextColor3 = INK
+vipBadge.Font = Enum.Font.GothamBlack
+vipBadge.TextSize = 16
+vipBadge.Text = "VIP"
+vipBadge.ZIndex = 32
+vipBadge.Visible = false
+Instance.new("UICorner", vipBadge).CornerRadius = UDim.new(0, 8)
+vipBadge.Parent = menu
 for index, pass in Shared.Passes do
 	passByKey[pass.key] = pass
-	local row = card(pages.Shop, pass.key .. "Card", UDim2.new(0, 0, 0, (index - 1) * 68), UDim2.new(1, 0, 0, 60))
-	menuItem(row, pass.key .. "Name", pass.name, UDim2.new(0, 14, 0, 6), UDim2.new(1, -130, 0, 24), 20, true)
-	menuItem(row, pass.key .. "Info", pass.info, UDim2.new(0, 14, 0, 32), UDim2.new(1, -130, 0, 20), 15, true).TextTransparency = 0.25
-	local buy = menuItem(row, pass.key, "R$" .. pass.price, UDim2.new(1, -106, 0, 10), UDim2.new(0, 94, 0, 40), 20)
+	local row = card(pages.Shop, pass.key .. "Card", UDim2.new(0, 0, 0, index * 58 + 2), UDim2.new(1, 0, 0, 52))
+	menuItem(row, pass.key .. "Name", pass.name, UDim2.new(0, 14, 0, 4), UDim2.new(1, -130, 0, 24), 20, true)
+	menuItem(row, pass.key .. "Info", pass.info, UDim2.new(0, 14, 0, 28), UDim2.new(1, -130, 0, 20), 15, true).TextTransparency = 0.25
+	local buy = menuItem(row, pass.key, "R$" .. pass.price, UDim2.new(1, -106, 0, 6), UDim2.new(0, 94, 0, 40), 20)
 	goldButton(buy)
 	buy.Activated:Connect(function()
 		if table.find(ownedPasses(), pass.key) then
@@ -488,7 +528,7 @@ for index, pass in Shared.Passes do
 	end)
 	shopButtons[pass.key] = buy
 end
-menuItem(pages.Shop, "SkinsLink", "Gun skins and Portal Crates  >", UDim2.new(0, 0, 0, #Shared.Passes * 68 + 4), UDim2.new(1, 0, 0, 48), 20).Activated:Connect(function()
+menuItem(pages.Shop, "SkinsLink", "Gun skins and Portal Crates  >", UDim2.new(0, 0, 0, (#Shared.Passes + 1) * 58 + 2), UDim2.new(1, 0, 0, 44), 20).Activated:Connect(function()
 	showTab("Crates")
 end)
 local shopNote = menuItem(pages.Shop, "ShopNote", "The shop opens after the first checkpoint.", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 24), 16, true)
@@ -501,6 +541,10 @@ local function refreshShop()
 		end
 	end
 	shopNote.Visible = early
+	local left = vipLeft()
+	vipStatus.Text = if left > 0 then "VIP: " .. Shared.timeLeft(left) else "30 days, no auto-renew"
+	vipBuy.Text = if left > 0 then "+30 days R$" .. C.VipPrice else "R$" .. C.VipPrice
+	vipBadge.Visible = left > 0
 	local owned = ownedPasses()
 	for key, button in shopButtons do
 		local has = table.find(owned, key) ~= nil
@@ -793,7 +837,14 @@ local previewNote = menuItem(preview, "PreviewNote", "", UDim2.new(0, 14, 1, -30
 local inspectButton = menuItem(preview, "InspectButton", "Inspect", UDim2.new(1, -112, 1, -48), UDim2.new(0, 100, 0, 38), 17)
 local getButton = menuItem(preview, "GetButton", "Get it", UDim2.new(1, -220, 1, -48), UDim2.new(0, 100, 0, 38), 17)
 goldButton(getButton)
-for _, child in { previewNote, inspectButton, getButton } do
+-- M35: rent the previewed Legendary or Mythic skin for a day (the server checks the price).
+local rentRemote = remotes:WaitForChild("RequestRent") :: RemoteEvent
+local rentLabel = menuItem(preview, "RentLabel", "Rent 1 day", UDim2.new(1, -232, 0, 8), UDim2.new(0, 220, 0, 18), 14, true)
+rentLabel.TextXAlignment = Enum.TextXAlignment.Right
+local rentRobux = menuItem(preview, "RentRobux", "", UDim2.new(1, -232, 0, 28), UDim2.new(0, 106, 0, 34), 16)
+goldButton(rentRobux)
+local rentSparks = menuItem(preview, "RentSparks", "", UDim2.new(1, -118, 0, 28), UDim2.new(0, 106, 0, 34), 15)
+for _, child in { previewNote, inspectButton, getButton, rentLabel, rentRobux, rentSparks } do
 	child.ZIndex = 32 -- over the viewport (31)
 end
 local hoverPreview: string? = nil
@@ -816,7 +867,26 @@ local function refreshPreview()
 	end
 	previewNote.Text = skinStatus(id)
 	getButton.Visible = item ~= nil and not table.find(ownedPasses(), id)
+	local price = Shared.rentPrice(id)
+	for _, child in { rentLabel, rentRobux, rentSparks } do
+		child.Visible = price ~= nil and not table.find(ownedPasses(), id)
+	end
+	if price then
+		rentLabel.Text = if rentLeft(id) > 0 then "Add 1 day" else "Rent 1 day"
+		rentRobux.Text = "R$" .. price.robux
+		rentSparks.Text = price.sparks .. " Sparks"
+		rentSparks.TextTransparency = if (player:GetAttribute("Sparks") or 0) >= price.sparks then 0 else 0.6
+	end
 end
+rentRobux.Activated:Connect(function()
+	rentRemote:FireServer(previewId(), "Robux")
+end)
+rentSparks.Activated:Connect(function()
+	local price = Shared.rentPrice(previewId())
+	if price and (player:GetAttribute("Sparks") or 0) >= price.sparks then
+		rentRemote:FireServer(previewId(), "Sparks")
+	end
+end)
 inspectButton.Activated:Connect(function()
 	inspect(previewId())
 end)
@@ -1007,6 +1077,39 @@ hub.BackgroundColor3 = GOLD
 hub.ZIndex = 33
 Instance.new("UICorner", hub).CornerRadius = UDim.new(1, 0)
 hub.Parent = wheel
+-- M37: the lobby's Spin Wheel shows a copy of this wheel on LobbyDecor's WheelScreen, and the
+-- LobbySpin models (the fountain disc, the armory guns) turn here, the same on every screen.
+local lobbyWheel: Frame? = nil
+task.spawn(function()
+	local decor = workspace:WaitForChild("LobbyDecor", 30)
+	local screen = decor and decor:FindFirstChild("WheelScreen", true)
+	if not screen then
+		return
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "LobbyWheel"
+	gui.Face = Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(WHEEL + 8, WHEEL + 8)
+	gui.LightInfluence = 0
+	local copy = wheel:Clone()
+	copy.AnchorPoint = Vector2.new(0.5, 0.5)
+	copy.Position = UDim2.new(0.5, 0, 0.5, 0)
+	copy.Parent = gui
+	gui.Parent = screen
+	lobbyWheel = copy
+end)
+RunService.RenderStepped:Connect(function()
+	local t = workspace:GetServerTimeNow()
+	for _, model in CollectionService:GetTagged("LobbySpin") do
+		local centre, offset, rate = model:GetAttribute("SpinCentre"), model:GetAttribute("SpinOffset"), model:GetAttribute("SpinRate")
+		if model:IsA("PVInstance") and typeof(centre) == "CFrame" and typeof(offset) == "CFrame" and type(rate) == "number" then
+			model:PivotTo(centre * CFrame.Angles(0, (rate * t) % (2 * math.pi), 0) * offset)
+		end
+	end
+	if lobbyWheel then
+		lobbyWheel.Rotation = -(20 * t) % 360
+	end
+end)
 local pointer = Instance.new("TextLabel")
 pointer.Name = "Pointer"
 pointer.AnchorPoint = Vector2.new(0.5, 0)
@@ -1234,8 +1337,25 @@ local function refreshMenu()
 	end
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(refreshMenu)
-for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern", "EqShot", "Sparks", "Spins", "FreeSpin", "Streak", "PlaySparksLeft", "AdSpinsLeft" } do
+for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern", "EqShot", "Sparks", "Spins", "FreeSpin", "Streak", "PlaySparksLeft", "AdSpinsLeft", "VipUntil" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshMenu)
+end
+ReplicatedStorage:GetAttributeChangedSignal("Level"):Connect(refreshMenu) -- the Shop opens by Level
+player.AttributeChanged:Connect(function(name) -- M35: Rent<id>
+	if string.sub(name, 1, 4) == "Rent" then
+		refreshMenu()
+	end
+end)
+
+-- M34: a VIP's name in chat gets a gold [VIP] in front.
+TextChatService.OnIncomingMessage = function(message: TextChatMessage)
+	local sender = message.TextSource and Players:GetPlayerByUserId(message.TextSource.UserId)
+	if sender and (sender:GetAttribute("VipUntil") or 0) > workspace:GetServerTimeNow() then
+		local properties = Instance.new("TextChatMessageProperties")
+		properties.PrefixText = '<font color="#F2B53A">[VIP] ' .. message.PrefixText .. "</font>"
+		return properties
+	end
+	return nil
 end
 
 -- Hint (PLAN.md onHintButton): the server decides free or paid. The label follows FreeHints

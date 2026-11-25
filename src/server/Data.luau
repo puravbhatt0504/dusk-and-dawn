@@ -49,6 +49,10 @@ local function defaults(): { [string]: any }
 		inviteCount = 0,
 		playDay = 0,
 		playSparks = 0,
+		vipUntil = 0, -- M34: os.time() when VIP ends
+		vipSpinDay = 0, -- M34: the day the VIP's extra spin was used
+		rentals = {}, -- M35: gun id -> os.time() when the rental ends
+		rentPending = {}, -- M35: tier -> the gun id a Robux rental of that tier is for
 		tokens = 3,
 		tipTotal = 0,
 		pranksOn = true,
