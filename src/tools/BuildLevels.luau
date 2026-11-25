@@ -753,17 +753,41 @@ local function face(inst, facing)
 	return inst
 end
 
--- A free lens monolith: a stone slab 12 wide, 16 tall, 3 deep behind an 8 x 8 brass panel
+-- M36: a lens panel is smoked glass in a frame of three Metal bars (top, left, right) that
+-- carry the panel's world tags; WorldClient colours glass and frame by world and adds the guis.
+local GLASS = Color3.fromHex("2A1C0A")
+local TRIM = Color3.fromHex("C99A3E")
+local function lensTrim(folder, panel, name, tags)
+	panel.Material = Enum.Material.Glass
+	panel.Color = GLASS
+	panel.Reflectance = 0.2
+	local frameTags = table.clone(tags)
+	table.insert(frameTags, "LensTrim")
+	for _, row in { { "_T", V(9.2, 0.6, 2.4), CF(0, 4.3, 0) }, { "_L", V(0.6, 8.6, 2.4), CF(-4.3, 0.3, 0) }, { "_R", V(0.6, 8.6, 2.4), CF(4.3, 0.3, 0) } } do
+		part(folder, V(), "Frame_" .. name .. row[1], row[2], V(), TRIM, { tags = frameTags, mat = Enum.Material.Metal }).CFrame = panel.CFrame * row[3]
+	end
+end
+
+-- A free lens monolith: a stone slab 12 wide, 16 tall, 3 deep behind an 8 x 8 glass panel
 -- (PortalWall) whose face looks along `facing` (an axis). `y` lifts the panel (shard ledge).
+-- M36: a cornice and a low gable (15 degrees) on top, and the panel's frame.
 local function monolith(folder, origin, name, base, facing, spec, y)
 	y = y or 0
 	local tags = spec and spec.tags or {}
 	local look = CFrame.lookAt(origin + base, origin + base + facing)
-	local slab = part(folder, origin, "Mono_" .. name, V(12, 16 + y, 3), V(), STONE, { tags = tags, mat = Enum.Material.Slate })
-	slab.CFrame = look * CF(0, (16 + y) / 2, 1.5)
-	local panel = part(folder, origin, "Panel_" .. name, V(8, 8, 2), V(), BRASS, { tags = tags, mat = Enum.Material.Metal })
+	local top = 16 + y
+	local slab = part(folder, origin, "Mono_" .. name, V(12, top, 3), V(), STONE, { tags = tags, mat = Enum.Material.Slate })
+	slab.CFrame = look * CF(0, top / 2, 1.5)
+	part(folder, origin, "Cornice_" .. name, V(13, 0.6, 3.6), V(), STONE, { tags = tags, mat = Enum.Material.Slate }).CFrame = look * CF(0, top + 0.3, 1.5)
+	for side, s in { L = -1, R = 1 } do
+		part(folder, origin, "Gable_" .. name .. "_" .. side, V(6.9, 0.9, 3), V(), STONE, { tags = tags, mat = Enum.Material.Slate }).CFrame = look
+			* CF(s * 3.25, top + 1.03, 1.5)
+			* CFrame.Angles(0, 0, -s * math.rad(15))
+	end
+	local panel = part(folder, origin, "Panel_" .. name, V(8, 8, 2), V(), BRASS, { tags = tags })
 	panel.CFrame = look * CF(0, 4 + y, -1)
 	CollectionService:AddTag(panel, "PortalWall")
+	lensTrim(folder, panel, name, tags)
 	return panel
 end
 
@@ -1070,7 +1094,9 @@ part(L5, O5, "StarShard_L7", V(2, 2, 2), V(494, 42, -29), GOLD, {
 -- The lens-wall way to the shard (Q19): a Day portal on the Perch wall, a Night portal on the
 -- wall on K1's north-east corner (clear of the ride-the-flip take-off at x 494). Both 18 tall.
 for _, w in { { "L5_PerchLens", "L5_LensHeaderP", V(494, 44, -36) }, { "L5_DaisLens", "L5_LensHeaderD", V(502, 44, -11) } } do
-	CollectionService:AddTag(part(L5, O5, w[1], V(8, 8, 2), w[3], BRASS), "PortalWall")
+	local panel = part(L5, O5, w[1], V(8, 8, 2), w[3], BRASS)
+	CollectionService:AddTag(panel, "PortalWall")
+	lensTrim(L5, panel, w[1], {})
 	part(L5, O5, w[2], V(8, 10, 2), w[3] + V(0, 9, 0), CREAM)
 end
 part(L5, O5, "L5_RunD1", V(10, 2, 8), V(571, 42, 0), GOLD, day)
@@ -1115,6 +1141,166 @@ part(L5, O5, "EclipseLamp", V(2, 8, 8), V(862, 83, 0), GOLD, {
 clock("GreatClock", V(560, 95, -60), 48)
 for _, row in { { "E", 436, 40, 6 }, { "F", 494, 40, 6 }, { "G", 550, 40, 6 }, { "H", 606, 49, 6 }, { "I", 662, 59, 6 }, { "Q1", 730, 59, 5 }, { "Q2", 794, 59, 5 } } do
 	clock("MiniClock_" .. row[1], V(row[2], row[3] + 10, row[4] - 12), 8)
+end
+
+-- M36: the Dawn Gate round every exit. The exit part keeps its size, place and tags and
+-- becomes the gate's curtain of light. Every exit is reached from -X, so the gate faces -X.
+local LIME = Color3.fromHex("E8DCC0")
+local function circleGui(parent, name, size, position, colour)
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Size = size
+	frame.Position = position
+	frame.BackgroundColor3 = colour
+	frame.BorderSizePixel = 0
+	Instance.new("UICorner", frame).CornerRadius = UDim.new(0.5, 0)
+	frame.Parent = parent
+	return frame
+end
+local function spinGui(inst, face, canvas)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(canvas, canvas)
+	gui.LightInfluence = 0
+	gui.ClipsDescendants = true
+	gui.Parent = inst
+	local spin = Instance.new("Frame")
+	spin.Name = "Spin"
+	spin.Size = UDim2.fromScale(1, 1)
+	spin.BackgroundTransparency = 1
+	spin.Parent = gui
+	return gui, spin
+end
+local function dawnGate(folder, exit)
+	local gate = Instance.new("Model")
+	gate.Name = "DawnGate"
+	local g = CFrame.new(exit.Position - V(0, exit.Size.Y / 2, 0)) * CFrame.Angles(0, math.rad(90), 0) -- local -Z is world -X
+	local function piece(name, size, at, colour, mat)
+		local inst = part(gate, V(), name, size, V(), colour, { mat = mat })
+		inst.CFrame = g * at
+		return inst
+	end
+	for side, s in { L = -1, R = 1 } do
+		local x = s * 5.2
+		piece("Gate_Base" .. side, V(3.2, 1, 2.4), CF(x, 0.5, 0), LIME, Enum.Material.Limestone)
+		piece("Gate_Pillar" .. side, V(2.4, 10, 1.6), CF(x, 6, 0), LIME, Enum.Material.Limestone)
+		piece("Gate_Band" .. side .. "1", V(2.6, 0.4, 1.8), CF(x, 3, 0), TRIM, Enum.Material.Metal)
+		piece("Gate_Band" .. side .. "2", V(2.6, 0.4, 1.8), CF(x, 8.5, 0), TRIM, Enum.Material.Metal)
+		piece("Gate_Cap" .. side, V(3, 0.6, 2.2), CF(x, 11.3, 0), TRIM, Enum.Material.Metal)
+		piece("Gate_Gable" .. side, V(7.4, 0.8, 2), CF(s * 3.3, 13.5, 0) * CFrame.Angles(0, 0, -s * math.rad(12)), LIME, Enum.Material.Limestone)
+	end
+	piece("Gate_Lintel", V(13.6, 1.4, 2.2), CF(0, 12.3, 0), LIME, Enum.Material.Limestone)
+	-- The keystone's flat face (+X of a Cylinder) looks out of the gate.
+	local key = piece("Gate_Keystone", V(0.6, 2.6, 2.6), CF(0, 12.3, -1.3) * CFrame.Angles(0, math.rad(90), 0), TRIM, Enum.Material.Metal)
+	key.Shape = Enum.PartType.Cylinder
+	local keyGui, keySpin = spinGui(key, Enum.NormalId.Right, 200)
+	keyGui.Name = "KeyGui"
+	local rim = circleGui(keyGui, "Rim", UDim2.fromScale(0.9, 0.9), UDim2.fromScale(0.5, 0.5), TRIM)
+	rim.BackgroundTransparency = 1
+	local stroke = Instance.new("UIStroke", rim)
+	stroke.Color = Color3.fromHex("FFD66B")
+	stroke.Thickness = 6
+	circleGui(keySpin, "Sun", UDim2.fromScale(0.34, 0.34), UDim2.fromScale(0.5, 0.28), Color3.fromHex("FFD36B"))
+	local moon = circleGui(keySpin, "Moon", UDim2.fromScale(0.3, 0.3), UDim2.fromScale(0.5, 0.72), STAR)
+	moon.BackgroundTransparency = 1
+	local moonStroke = Instance.new("UIStroke", moon)
+	moonStroke.Color = STAR
+	moonStroke.Thickness = 10
+	local fade = Instance.new("UIGradient", moonStroke) -- a crescent: the stroke's right side fades out
+	fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.8, 1), NumberSequenceKeypoint.new(1, 1) })
+	-- The dais: a disc, not solid, its flat top (+X of the Cylinder) facing up.
+	local dais = piece("Gate_Dais", V(0.3, 9, 9), CF(0, 0.15, 0) * CFrame.Angles(0, 0, math.rad(90)), LIME, Enum.Material.Limestone)
+	dais.Shape = Enum.PartType.Cylinder
+	dais.CanCollide = false
+	dais.CastShadow = false
+	local runeGui, runeSpin = spinGui(dais, Enum.NormalId.Right, 360)
+	runeGui.Name = "RuneGui"
+	for _, row in { { "Ring", 0.94, 5 }, { "Ring2", 0.72, 2 } } do
+		local ring = circleGui(runeSpin, row[1], UDim2.fromScale(row[2], row[2]), UDim2.fromScale(0.5, 0.5), GOLD)
+		ring.BackgroundTransparency = 1
+		local line = Instance.new("UIStroke", ring)
+		line.Color = GOLD
+		line.Thickness = row[3]
+		line.Transparency = 0.2
+	end
+	for i = 0, 11 do
+		local tick = Instance.new("Frame")
+		tick.Name = "Rune" .. i
+		tick.AnchorPoint = Vector2.new(0.5, 0.5)
+		tick.Size = UDim2.fromOffset(5, if i % 3 == 0 then 30 else 18)
+		tick.Position = UDim2.new(0.5, 148 * math.sin(i * math.pi / 6), 0.5, -148 * math.cos(i * math.pi / 6))
+		tick.Rotation = i * 30
+		tick.BackgroundColor3 = if i % 2 == 0 then GOLD else CYAN
+		tick.BorderSizePixel = 0
+		tick.Parent = runeSpin
+	end
+	local base = Instance.new("Attachment")
+	base.Name = "BeamBase"
+	base.Position = V(15, 0, 0) -- the dais's +X is up; the beam rises from above the gable, not through the doorway (it bloomed white there)
+	base.Parent = dais
+	local top = Instance.new("Attachment")
+	top.Name = "BeamTop"
+	top.Position = V(315, 0, 0)
+	top.Parent = dais
+	local beam = Instance.new("Beam")
+	beam.Name = "SkyBeam"
+	beam.Attachment0 = base
+	beam.Attachment1 = top
+	beam.Width0 = 2.5
+	beam.Width1 = 5
+	beam.FaceCamera = true
+	beam.LightEmission = 1
+	beam.LightInfluence = 0
+	beam.Brightness = 1.5
+	beam.Segments = 1
+	beam.Color = ColorSequence.new(Color3.fromHex("FFE7A8"), GOLD)
+	beam.Transparency = NumberSequence.new(0.15, 1)
+	beam.Parent = dais
+	local motes = Instance.new("ParticleEmitter")
+	motes.Name = "Motes"
+	motes.EmissionDirection = Enum.NormalId.Right -- up
+	motes.Rate = 5
+	motes.Lifetime = NumberRange.new(3, 5)
+	motes.Speed = NumberRange.new(0.8, 1.6)
+	motes.SpreadAngle = Vector2.new(25, 25)
+	motes.Size = NumberSequence.new(0.18, 0)
+	motes.LightEmission = 1
+	motes.Color = ColorSequence.new(GOLD, CYAN)
+	motes.Parent = dais
+	-- The curtain: the exit part itself.
+	exit.Color = Color3.fromHex("E9A23B") -- a deep gold: a pale Neon blooms to white
+	exit.Material = Enum.Material.Neon
+	exit.Transparency = 0.6
+	local streaks = Instance.new("ParticleEmitter")
+	streaks.Name = "Streaks"
+	streaks.EmissionDirection = Enum.NormalId.Top
+	streaks.Rate = 18
+	streaks.Lifetime = NumberRange.new(1.2, 2)
+	streaks.Speed = NumberRange.new(1.5, 3)
+	streaks.SpreadAngle = Vector2.new(0, 0)
+	streaks.Squash = NumberSequence.new(1.2)
+	streaks.Size = NumberSequence.new(0.25, 0)
+	streaks.Transparency = NumberSequence.new(0.2, 1)
+	streaks.LightEmission = 1
+	streaks.Color = ColorSequence.new(GOLD, Color3.fromHex("FFF6D6"))
+	streaks.Parent = exit
+	local light = Instance.new("PointLight")
+	light.Name = "GateLight"
+	light.Color = Color3.fromHex("FFD88A")
+	light.Range = 16
+	light.Brightness = 1.2
+	light.Parent = exit
+	gate.Parent = folder
+	return gate
+end
+for _, folder in { L1, L2, L3, L4, LW, LM, L5 } do
+	for _, child in folder:GetChildren() do
+		if CollectionService:HasTag(child, "Exit") then
+			dawnGate(folder, child)
+		end
+	end
 end
 
 -- The place's one ordinary spawn sits on Level 1's first checkpoint (PLAN.md 5.2). Every

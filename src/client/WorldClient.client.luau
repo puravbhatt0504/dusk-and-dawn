@@ -106,6 +106,277 @@ local function isEffect(inst: Instance): boolean
 		or inst:IsA("LayerCollector")
 		or inst:IsA("ProximityPrompt") -- a cube's prompt (M17)
 end
+-- M36 (PLAN.md): the guis, world colours and animation of the lens walls, portals and Dawn
+-- Gates. BuildLevels and the server make the parts; nothing here changes what they do.
+local hex = Color3.fromHex
+local LENS = {
+	glass = { Day = hex("2A1C0A"), Night = hex("06202C") },
+	trim = { Day = hex("C99A3E"), Night = hex("A7B4C0") },
+	ring = { Day = hex("FFD88A"), Night = hex("9FF3F6") },
+	lit = { Day = hex("FFE7A8"), Night = hex("DFF9FF") },
+	glyph = { Day = hex("FFD36B"), Night = hex("9FF3F6") },
+	rune = { Day = hex("F2B53A"), Night = hex("5CE1E6") },
+	carve = { Day = hex("1B1E23"), Night = hex("0D131D") },
+}
+local PORTAL_RIM = { Day = hex("FFF6DC"), Night = hex("EAFFFF") }
+local lensGuis: { SurfaceGui } = {} -- LensGui and LensGuiBack: swept, and lit by the aim
+local steleGuis: { SurfaceGui } = {}
+local portalGuis: { SurfaceGui } = {}
+local litWall: BasePart? = nil
+
+local function make(class: string, parent: Instance, props: { [string]: any }?): any
+	local inst = Instance.new(class)
+	for key, value in props or {} do
+		(inst :: any)[key] = value
+	end
+	inst.Parent = parent
+	return inst
+end
+-- A round Frame centred on (x, y). With a colour or a `paint` role it is filled.
+local function circle(parent: Instance, name: string, size: number, x: number, y: number, colour: Color3?, paint: string?): Frame
+	local frame = make("Frame", parent, {
+		Name = name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		Position = UDim2.fromOffset(x, y),
+		BorderSizePixel = 0,
+		BackgroundColor3 = colour or Color3.new(1, 1, 1),
+		BackgroundTransparency = if colour or paint then 0 else 1,
+	})
+	frame:SetAttribute("Paint", paint)
+	make("UICorner", frame, { CornerRadius = UDim.new(0.5, 0) })
+	return frame
+end
+local function stroke(parent: Instance, thickness: number, colour: Color3?, paint: string?, transparency: number?): UIStroke
+	local line = make("UIStroke", parent, { Thickness = thickness, Color = colour or Color3.new(1, 1, 1), Transparency = transparency or 0 })
+	line:SetAttribute("Paint", paint)
+	return line
+end
+local function fade(a: number, b: number): NumberSequence -- opaque to a, see-through from b
+	return NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(a, 0), NumberSequenceKeypoint.new(b, 1), NumberSequenceKeypoint.new(1, 1) })
+end
+local function sunGlyph(parent: Instance, x: number, y: number, r: number, paint: string)
+	local holder = make("Frame", parent, { Name = "Sun", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(r * 5, r * 5), Position = UDim2.fromOffset(x, y), BackgroundTransparency = 1 })
+	stroke(circle(holder, "Disc", r * 2, r * 2.5, r * 2.5), math.max(2, r * 0.22), nil, paint)
+	for i = 0, 7 do
+		local a = i * math.pi / 4
+		make("Frame", holder, {
+			Name = "Ray",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(math.max(2, r * 0.22), r * 0.6),
+			Position = UDim2.fromOffset(r * 2.5 + 1.8 * r * math.sin(a), r * 2.5 - 1.8 * r * math.cos(a)),
+			Rotation = math.deg(a),
+			BorderSizePixel = 0,
+		}):SetAttribute("Paint", paint)
+	end
+end
+local function moonGlyph(parent: Instance, x: number, y: number, r: number, paint: string)
+	-- a crescent: a thick ring whose right side fades out
+	make("UIGradient", stroke(circle(parent, "Moon", r * 2, x, y), r * 0.45, nil, paint), { Transparency = fade(0.45, 0.8) })
+end
+
+local function lensFace(panel: BasePart, face: Enum.NormalId, name: string)
+	local sg = make("SurfaceGui", panel, { Name = name, Face = face, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(400, 400), LightInfluence = 0, ClipsDescendants = true })
+	local glass = make("Frame", sg, { Name = "Glass", Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, BackgroundTransparency = 0.15, ZIndex = 0 })
+	glass:SetAttribute("Paint", "glass")
+	make("UIGradient", glass, {
+		Rotation = 90,
+		Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.new(0.6, 0.6, 0.6)), ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Color3.new(0.45, 0.45, 0.45)) }),
+	})
+	for i, scale in { 0.29, 0.52, 0.77, 1.02 } do
+		stroke(circle(sg, "Ring" .. i, 400 * scale, 200, 200), 3, nil, "ring", 0.65)
+	end
+	sunGlyph(sg, 200, 200, 25, "glyph")
+	moonGlyph(sg, 200, 200, 34, "glyph")
+	for i, at in { { 22, 22 }, { 378, 22 }, { 22, 378 }, { 378, 378 } } do
+		circle(sg, "Gem" .. i, 14, at[1], at[2], nil, "glyph")
+	end
+	make("Frame", sg, {
+		Name = "Sweep",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(90, 640),
+		Position = UDim2.fromScale(-0.3, 0.5),
+		Rotation = 18,
+		BackgroundTransparency = 0.88,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	})
+	table.insert(lensGuis, sg)
+end
+-- The slab above the frame: an engraved sun or moon and a band of glowing runes.
+local function dressStele(panel: BasePart, slab: BasePart)
+	local sg = make("SurfaceGui", panel, {
+		Name = "SteleGui",
+		Adornee = slab,
+		Face = Enum.NormalId.Front,
+		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+		CanvasSize = Vector2.new(240, slab.Size.Y * 20),
+		LightInfluence = 0,
+		ClipsDescendants = true,
+	})
+	local emblem = make("Frame", sg, { Name = "Emblem", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(80, 80), Position = UDim2.fromOffset(120, 64), BackgroundTransparency = 1 })
+	stroke(circle(emblem, "Ring", 56, 40, 40), 4, nil, "carve", 0.2)
+	sunGlyph(emblem, 40, 40, 8, "carve")
+	moonGlyph(emblem, 40, 40, 12, "carve")
+	local runes = make("Frame", sg, { Name = "Runes", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(190, 16), Position = UDim2.fromOffset(120, 116), BackgroundTransparency = 1 })
+	for i, angle in { 0, 25, 0, -30, 0, 40, 0, 0, -25, 0, 30, 0, -40, 0 } do
+		make("Frame", runes, {
+			Name = "Rune",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(3, if angle == 0 then 16 else 12),
+			Position = UDim2.fromOffset(7 + (i - 1) * 13.5, 8),
+			Rotation = angle,
+			BorderSizePixel = 0,
+		}):SetAttribute("Paint", "rune")
+	end
+	table.insert(steleGuis, sg)
+end
+local function dressLens(panel: Instance)
+	if not panel:IsA("BasePart") or panel:FindFirstChild("LensGui") then
+		return
+	end
+	lensFace(panel, Enum.NormalId.Front, "LensGui")
+	local slab = string.sub(panel.Name, 1, 6) == "Panel_" and panel.Parent and panel.Parent:FindFirstChild("Mono_" .. string.sub(panel.Name, 7))
+	if slab and slab:IsA("BasePart") then
+		dressStele(panel, slab)
+	else
+		lensFace(panel, Enum.NormalId.Back, "LensGuiBack") -- a free panel is shot from both sides
+	end
+end
+-- Colour one lens or stele gui for a world; `lit` while the crosshair is on its wall.
+local function paint(sg: SurfaceGui, w: string, lit: boolean)
+	for _, d in sg:GetDescendants() do
+		local role = d:GetAttribute("Paint")
+		if role then
+			local colour = if lit and role == "ring" then LENS.lit[w] else LENS[role][w]
+			if d:IsA("UIStroke") then
+				d.Color = colour
+				if role == "ring" then
+					d.Transparency = if lit then 0 else 0.65
+				end
+			else
+				(d :: Frame).BackgroundColor3 = colour
+			end
+		end
+		if d.Name == "Sun" or d.Name == "Moon" then
+			(d :: Frame).Visible = (d.Name == "Sun") == (w == "Day")
+		end
+	end
+	sg.Brightness = if lit then 2.5 else 1
+end
+local function styleLens(w: string)
+	for _, wall in CollectionService:GetTagged("PortalWall") do
+		if wall:IsA("BasePart") then
+			wall.Color = LENS.glass[w]
+		end
+	end
+	for _, trim in CollectionService:GetTagged("LensTrim") do
+		if trim:IsA("BasePart") then
+			trim.Color = LENS.trim[w]
+		end
+	end
+	for _, sg in lensGuis do
+		paint(sg, w, sg.Parent == litWall)
+	end
+	for _, sg in steleGuis do
+		paint(sg, w, false)
+	end
+end
+
+-- A portal (server part, 4 x 7): a lens-shaped opening, the overlap of two circles of radius
+-- 406.25 whose centres are 412.5 apart, with a burning rim and a view of the world you come out
+-- in. A SurfaceGui cannot mask a shape, so the view is 4-pixel rows cut to the lens, and the gui
+-- clips to the face (which leaves of each rim circle only its edge of the lens). The part itself
+-- is not drawn.
+local function lensHalf(y: number): number -- half the lens's width at canvas row y: 0 at 0 and 700, 200 at 350
+	return math.max(0, math.sqrt(math.max(0, 406.25 ^ 2 - (y - 350) ^ 2)) - 206.25)
+end
+local PORTAL_VIEW = { -- sky at the top, 0.62 down and the bottom; hills { centre x, centre y, radius, colour }
+	Night = { sky = { hex("081A30"), hex("1D4170"), hex("060C18") }, hills = { { 200, 1000, 470, hex("0B1426") } } },
+	Day = { sky = { hex("9FD3F1"), hex("E3EEDC"), hex("F6E3B9") }, hills = { { 110, 1040, 540, hex("9BBD86") }, { 330, 1080, 520, hex("7DA35A") } } },
+}
+local function dressPortal(part: BasePart)
+	if part:FindFirstChild("PortalGui") then
+		return
+	end
+	local own = if CollectionService:HasTag(part, "DayOnly") then "Day" else "Night"
+	local shows = Shared.other(own)
+	local colour = C.PortalColor[own]
+	part.LocalTransparencyModifier = 1
+	local sg = make("SurfaceGui", part, { Name = "PortalGui", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(400, 700), LightInfluence = 0, Brightness = 2, ClipsDescendants = true })
+	local root = make("Frame", sg, { Name = "Root", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(400, 700), BackgroundTransparency = 1 })
+	local open = make("UIScale", root, { Name = "Open", Scale = 0 })
+	local view = make("Frame", root, { Name = "View", Size = UDim2.fromOffset(400, 700), BackgroundTransparency = 1 })
+	view:SetAttribute("Shows", shows)
+	local look = PORTAL_VIEW[shows]
+	local function span(name: string, x0: number, x1: number, y: number, tint: Color3)
+		x0, x1 = math.ceil(x0), math.floor(x1) -- offsets are whole pixels: round inward
+		if x1 - x0 >= 1 then
+			make("Frame", view, { Name = name, Position = UDim2.fromOffset(x0, y), Size = UDim2.fromOffset(x1 - x0, 4), BackgroundColor3 = tint, BorderSizePixel = 0 })
+		end
+	end
+	for y = 0, 696, 4 do
+		local h = math.min(lensHalf(y), lensHalf(y + 4)) -- the narrower end, so no row pokes out of the lens
+		local t = (y + 2) / 700
+		span("Sky", 200 - h, 200 + h, y, if t < 0.62 then look.sky[1]:Lerp(look.sky[2], t / 0.62) else look.sky[2]:Lerp(look.sky[3], (t - 0.62) / 0.38))
+		for _, hill in look.hills do
+			local dy = y + 2 - hill[2]
+			if math.abs(dy) < hill[3] then
+				local w = math.sqrt(hill[3] ^ 2 - dy ^ 2)
+				span("Hill", math.max(200 - h, hill[1] - w), math.min(200 + h, hill[1] + w), y, hill[4])
+			end
+		end
+	end
+	-- The scenery stays inside the lens: nothing here is cut.
+	if shows == "Night" then
+		local rng = Random.new(7)
+		local stars = 0
+		while stars < 16 do
+			local x, y = rng:NextInteger(20, 380), rng:NextInteger(40, 470)
+			if math.abs(x - 200) < lensHalf(y) - 12 then
+				stars += 1
+				circle(view, "Star", rng:NextInteger(3, 6), x, y, hex("DFF4FF")).BackgroundTransparency = rng:NextNumber(0, 0.4)
+			end
+		end
+		circle(view, "MoonGlow", 140, 265, 175, hex("BFE9FF")).BackgroundTransparency = 0.75
+		circle(view, "MoonDisc", 80, 265, 175, hex("EAF7FF"))
+		for _, r in { { 160, 22, 100, 540 }, { 235, 22, 64, 540 }, { 190, 84, 14, 440 } } do -- two pillars and a broken lintel
+			make("Frame", view, { Name = "Ruin", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(r[1], r[4]), Size = UDim2.fromOffset(r[2], r[3]), BackgroundColor3 = look.hills[1][4], BorderSizePixel = 0 })
+		end
+	else
+		circle(view, "SunGlow", 150, 130, 180, hex("FFF3C4")).BackgroundTransparency = 0.55
+		circle(view, "SunDisc", 90, 130, 180, hex("FFF6D6"))
+	end
+	for i, row in { { 300, 30, 0.55 }, { 200, 20, 0.6 } } do
+		make("UIGradient", stroke(circle(view, "Swirl" .. i, row[1], 200, 350), row[2], colour, nil, row[3]), { Transparency = fade(0, 0.5) })
+	end
+	-- The rim: each circle's own edge, drawn inside it (a stroke grows outward, so inset it).
+	for _, row in { { "GlowA", -412.5, 26, colour, 0.25 }, { "GlowB", 0, 26, colour, 0.25 }, { "RimA", -412.5, 7, PORTAL_RIM[own], 0 }, { "RimB", 0, 7, PORTAL_RIM[own], 0 } } do
+		local t = row[3]
+		local ring = make("Frame", root, { Name = row[1], Position = UDim2.fromOffset(row[2] + t, -56.25 + t), Size = UDim2.fromOffset(812.5 - 2 * t, 812.5 - 2 * t), BackgroundTransparency = 1, ZIndex = 2 })
+		make("UICorner", ring, { CornerRadius = UDim.new(0.5, 0) })
+		stroke(ring, t, row[4], nil, row[5])
+	end
+	local burst = circle(root, "Flash", 10, 200, 350, Color3.new(1, 1, 1))
+	TweenService:Create(open, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(burst, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(380, 380), BackgroundTransparency = 1 }):Play()
+	make("PointLight", part, { Name = "PortalLight", Color = colour, Range = 12, Brightness = 2.5 })
+	make("ParticleEmitter", part, {
+		Name = "Motes",
+		Color = ColorSequence.new(colour, PORTAL_RIM[own]),
+		LightEmission = 1,
+		Size = NumberSequence.new(0.16, 0),
+		Transparency = NumberSequence.new(0.1, 1),
+		Lifetime = NumberRange.new(0.8, 1.6),
+		Rate = 12,
+		Speed = NumberRange.new(0.3, 1.2),
+		SpreadAngle = Vector2.new(60, 60),
+		EmissionDirection = Enum.NormalId.Front,
+		Acceleration = if own == "Day" then Vector3.new(0, 2.5, 0) else Vector3.new(0, -0.6, 0), -- embers rise, frost drifts
+	})
+	table.insert(portalGuis, sg)
+end
+
 local function track(inst: Instance)
 	if inst:IsA("BasePart") and not worldParts[inst] then
 		local partWorld = Shared.partWorld(inst)
@@ -113,6 +384,9 @@ local function track(inst: Instance)
 			worldParts[inst] = partWorld
 			built[inst] = { inst.Transparency, inst.CanTouch }
 			Shared.rememberPart(inst)
+			if CollectionService:HasTag(inst, "Portal") then
+				dressPortal(inst) -- before the effects are collected, so they hide with it
+			end
 			local model = inst:FindFirstAncestorWhichIsA("Model")
 			decor[inst] = model ~= nil and string.find(model.Name, "^Decor_") ~= nil
 			for _, child in inst:GetDescendants() do
@@ -126,6 +400,9 @@ local function track(inst: Instance)
 			end
 		end
 	end
+end
+for _, wall in CollectionService:GetTagged("PortalWall") do
+	dressLens(wall) -- before tracking, so a world wall's guis hide with it
 end
 for _, inst in levels:GetDescendants() do
 	track(inst)
@@ -267,6 +544,7 @@ local function applyWorld(newWorld: string, animate: boolean)
 	for part, partWorld in worldParts do
 		setVisible(part, partWorld == newWorld)
 	end
+	styleLens(newWorld) -- M36: brass and amber by Day, pewter and blue-black at Night
 	workspace.Gravity = if newWorld == "Day" then C.GravityDay else C.GravityNight
 
 	-- The clock and the sky change at once, under the flash; the rest is tweened.
@@ -552,9 +830,62 @@ local function playSunrise()
 	Lighting.ClockTime = 5.5
 	TweenService:Create(Lighting, TweenInfo.new(4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { ClockTime = 14.5 }):Play()
 end
+-- M36: the level clear at the Dawn Gate (PLAN.md playGateClear).
+local function playGateClear(level: number)
+	local folder = levels:FindFirstChild("Level" .. tostring(level))
+	local gate = folder and folder:FindFirstChild("DawnGate")
+	local dais = gate and gate:FindFirstChild("Gate_Dais")
+	if not (folder and dais and dais:IsA("BasePart")) then
+		return
+	end
+	local quick = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for _, child in folder:GetChildren() do
+		if child:IsA("BasePart") and CollectionService:HasTag(child, "Exit") then
+			local colour, see = child.Color, child.Transparency
+			child.Color, child.Transparency = hex("FFE7A8"), 0.2
+			TweenService:Create(child, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Color = colour, Transparency = see }):Play()
+			local streaks = child:FindFirstChild("Streaks")
+			if streaks and streaks:IsA("ParticleEmitter") then
+				streaks:Emit(40)
+			end
+		end
+	end
+	local ring = Instance.new("Part")
+	ring.Name = "GateRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Material = Enum.Material.Neon
+	ring.Color = hex("FFE7A8")
+	ring.Anchored, ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = true, false, false, false, false
+	ring.Size = Vector3.new(0.2, 2, 2)
+	ring.CFrame = dais.CFrame * CFrame.new(0.25, 0, 0) -- the dais's +X is up
+	ring.Parent = workspace.CurrentCamera
+	TweenService:Create(ring, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.2, 46, 46), Transparency = 1 }):Play()
+	task.delay(1, ring.Destroy, ring)
+	local motes = dais:FindFirstChild("Motes")
+	if motes and motes:IsA("ParticleEmitter") then
+		local speed, spread = motes.Speed, motes.SpreadAngle
+		motes.Speed, motes.SpreadAngle = NumberRange.new(6, 12), Vector2.new(70, 70)
+		motes:Emit(60)
+		motes.Speed, motes.SpreadAngle = speed, spread
+	end
+	local beam = dais:FindFirstChild("SkyBeam")
+	if beam and beam:IsA("Beam") then
+		local out = TweenService:Create(beam, quick, { Width0 = 9, Width1 = 16 })
+		out.Completed:Once(function()
+			TweenService:Create(beam, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Width0 = 2.5, Width1 = 5 }):Play()
+		end)
+		out:Play()
+	end
+	flash.BackgroundColor3 = Color3.new(1, 1, 1)
+	flash.BackgroundTransparency = 0.3
+	TweenService:Create(flash, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+end
+
 notifyRemote.OnClientEvent:Connect(function(kind, data)
 	if kind == "RunFinished" then
 		playSunrise()
+	elseif kind == "LevelComplete" and typeof(data) == "table" and typeof(data.level) == "number" then
+		playGateClear(data.level)
 	elseif kind == "Portal" and typeof(data) == "table" and typeof(data.speed) == "Vector3" then
 		-- Out of a portal (PLAN.md 2.14): this device owns the character, so it sets the speed.
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -572,7 +903,32 @@ local shootPortalRemote: RemoteEvent = need(remotes, "ShootPortal")
 local Debris = game:GetService("Debris")
 local GREY = Color3.fromHex("8A8A99")
 local GUN_VIEW = CFrame.new(1.6, -1.65, -3.2) * CFrame.Angles(0, math.rad(8), 0) -- turned in toward the crosshair
-local gun = { view = nil :: Model?, raise = 0, recoil = 0, swayX = 0, swayY = 0, lastLook = nil :: Vector3?, lastFire = -math.huge, muzzle = Vector3.zero, flash = 0 }
+local gun = { view = nil :: Model?, raise = 0, recoil = 0, swayX = 0, swayY = 0, lastLook = nil :: Vector3?, lastFire = -math.huge, muzzle = Vector3.zero, flash = 0, inspect = nil :: number? }
+-- M38: F (gamepad DPadRight) turns the held gun over to look at it, as in a tactical shooter: in
+-- to the middle showing its left side, a flip to its right side, then back. Firing or putting the
+-- gun away ends it. Keyframes { seconds, offset from GUN_VIEW }, eased between.
+local INSPECT = {
+	{ 0, CFrame.identity },
+	{ 0.45, CFrame.new(-0.9, 0.45, 0.4) * CFrame.Angles(math.rad(10), math.rad(65), math.rad(20)) },
+	{ 1.25, CFrame.new(-0.9, 0.5, 0.4) * CFrame.Angles(math.rad(5), math.rad(80), math.rad(28)) },
+	{ 1.65, CFrame.new(-1.4, 0.35, 0.3) * CFrame.Angles(math.rad(-10), math.rad(-85), math.rad(-20)) }, -- swung back through forward (165 degrees, not via the camera)
+	{ 2.35, CFrame.new(-1.35, 0.3, 0.3) * CFrame.Angles(math.rad(-5), math.rad(-92), math.rad(-25)) },
+	{ 2.8, CFrame.identity },
+}
+local function inspectPose(t: number): CFrame? -- nil once it is over
+	for i = 2, #INSPECT do
+		local a, b = INSPECT[i - 1], INSPECT[i]
+		if t < b[1] then
+			return a[2]:Lerp(b[2], TweenService:GetValue((t - a[1]) / (b[1] - a[1]), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut))
+		end
+	end
+	return nil
+end
+local function inspectGun()
+	if gun.view then -- first person with the gun out
+		gun.inspect = os.clock()
+	end
+end
 
 local function sfx(name: string)
 	local sound = SoundService:FindFirstChild(name) -- made only once the owner uploads it (M23)
@@ -633,6 +989,7 @@ local function fire()
 		return -- the server would refuse it too (Portals.shoot)
 	end
 	gun.lastFire = now
+	gun.inspect = nil
 	local aim, hit = aimRay()
 	shootPortalRemote:FireServer(aim)
 	-- Cosmetic guess of the server's answer (2.14): a lens wall face that is near vertical.
@@ -675,6 +1032,63 @@ player.CharacterAdded:Connect(watchLens)
 if player.Character then
 	watchLens(player.Character)
 end
+
+-- M36, each frame: light the lens wall under the crosshair while the gun is held, sweep the
+-- lenses, turn the portal swirls and the gates' keystones and rune rings.
+local spinners: { { any } } = {}
+for _, folder in levels:GetChildren() do
+	local gate = folder:FindFirstChild("DawnGate")
+	for _, row in { { "Gate_Keystone", "KeyGui", 40 }, { "Gate_Dais", "RuneGui", -8 } } do
+		local holder = gate and gate:FindFirstChild(row[1])
+		local sg = holder and holder:FindFirstChild(row[2])
+		local spin = sg and sg:FindFirstChild("Spin")
+		if spin then
+			table.insert(spinners, { spin, row[3] })
+		end
+	end
+end
+local function lightWall(wall: BasePart?)
+	if wall == litWall then
+		return
+	end
+	local old = litWall
+	litWall = wall
+	for _, sg in lensGuis do
+		if sg.Parent == old or sg.Parent == wall then
+			paint(sg, world :: string, sg.Parent == wall)
+		end
+	end
+end
+RunService.RenderStepped:Connect(function()
+	local held = player.Character and player.Character:FindFirstChild("Portal Gun")
+	local wall: BasePart? = nil
+	if held and held:IsA("Tool") then
+		local _, hit = aimRay()
+		if hit and CollectionService:HasTag(hit.Instance, "PortalWall") then
+			wall = hit.Instance :: BasePart
+		end
+	end
+	lightWall(wall)
+	local now = os.clock()
+	for i, sg in lensGuis do
+		local t = ((now + i * 0.7) % 5.5) / 5.5
+		local x = if t < 0.55 then -0.3 + 1.6 * TweenService:GetValue(t / 0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut) else 1.3
+		(sg :: any).Sweep.Position = UDim2.fromScale(x, 0.5)
+	end
+	for i = #portalGuis, 1, -1 do
+		local sg = portalGuis[i]
+		if sg:IsDescendantOf(workspace) then
+			local view = (sg :: any).Root.View
+			view.Swirl1.Rotation = now * 90 % 360
+			view.Swirl2.Rotation = -now * 140 % 360
+		else
+			table.remove(portalGuis, i) -- the portal was shot again or the level reset
+		end
+	end
+	for _, row in spinners do
+		row[1].Rotation = now * row[2] % 360
+	end
+end)
 
 -- Owner, 24 Nov 2026: "allow the user to switch between fpp and tpp modes". V (gamepad R3)
 -- toggles first person (M19, the default) and an over-the-shoulder third person. Third person
@@ -772,6 +1186,7 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 	-- third person shows the real gun in your hand (ThirdPerson, above)
 	-- M30b: the Inspect copy (HUDClient) takes the screen while the player attribute Inspecting is set
 	if view3.on or player:GetAttribute("Inspecting") or not (character and lens and lens:IsA("Tool") and lens:FindFirstChild("Handle")) then
+		gun.inspect = nil
 		if gun.view then
 			gun.view:Destroy()
 			gun.view = nil
@@ -839,7 +1254,11 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 	gun.raise = math.max(0, gun.raise - dt / 0.25)
 	gun.recoil = math.max(0, gun.recoil - dt / 0.2)
 	local offset = CFrame.new(0, bob - gun.raise, 0.3 * gun.recoil) * CFrame.Angles(math.rad(5) * gun.recoil + gun.swayY, gun.swayX, 0)
-	view:PivotTo(camera.CFrame * GUN_VIEW * offset)
+	local pose = gun.inspect and inspectPose(os.clock() - gun.inspect)
+	if not pose then
+		gun.inspect = nil
+	end
+	view:PivotTo(camera.CFrame * GUN_VIEW * (pose or CFrame.identity) * offset)
 	local flash = view:FindFirstChild("Flash") :: BasePart
 	gun.flash = math.max(0, gun.flash - dt)
 	flash.Color = colour
@@ -849,6 +1268,12 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 	light.Enabled = gun.flash > 0
 	flash.CFrame = (view.PrimaryPart :: BasePart).CFrame * CFrame.new(gun.muzzle)
 end)
+
+ContextActionService:BindAction("InspectGun", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		inspectGun()
+	end
+end, false, Enum.KeyCode.F, Enum.KeyCode.DPadRight)
 
 -- M30: a new gun skin rebuilds the view; GunPrism parts (any player's gun) cycle the rainbow.
 player:GetAttributeChangedSignal("EqGun"):Connect(function()
@@ -920,6 +1345,12 @@ if RunService:IsStudio() then
 	player:GetAttributeChangedSignal("TestSwitch"):Connect(function()
 		requestSwitch("Key")
 	end)
+	-- M36Check: plays a level's clear at its Dawn Gate.
+	player:GetAttributeChangedSignal("TestGateClear"):Connect(function()
+		playGateClear(player:GetAttribute("TestGateClear") or 0)
+	end)
+	-- M38Check: acts like pressing F.
+	player:GetAttributeChangedSignal("TestInspect"):Connect(inspectGun)
 
 	-- Jump meter: prints every jump, for the rulers in PLAN.md 3.1 and milestone M8.
 	local jump: { root: BasePart, from: Vector3, time: number, world: string, peakY: number }? = nil
