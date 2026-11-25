@@ -646,7 +646,8 @@ local function fire()
 	local real = player.Character and player.Character:FindFirstChild("Portal Gun")
 	local realHandle = real and real:FindFirstChild("Handle") :: BasePart?
 	local from = if handle then handle.CFrame * gun.muzzle elseif realHandle then realHandle.Position else workspace.CurrentCamera.CFrame.Position
-	Shared.drawBolt(from, aim, colour, player:GetAttribute("EqShot"), function() -- M31: the Shot effect
+	-- M31: the Shot effect; M32: a worn Mythic gun fires its own
+	Shared.drawBolt(from, aim, colour, Shared.firedShot(player:GetAttribute("EqGun"), player:GetAttribute("EqShot")), function()
 		if sticks then
 			impact(aim, colour, 20)
 			sfx("SfxPortalOpen")
@@ -791,9 +792,10 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 			end
 		end
 		copy.PrimaryPart = copy:FindFirstChild("Handle") :: BasePart
-		Shared.dressGun(copy, player:GetAttribute("EqGun")) -- M30: the clones lost the skin's particles
+		local skinMuzzle = Shared.dressGun(copy, player:GetAttribute("EqGun")) -- M30: the clones lost the skin's particles
 		local muzzle = (lens :: any).Handle:FindFirstChild("Muzzle")
-		gun.muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle.Position else Vector3.new(0, 0.85, -2)
+		-- M32: a Mythic model has its own muzzle
+		gun.muzzle = skinMuzzle or if muzzle and muzzle:IsA("Attachment") then muzzle.Position else Vector3.new(0, 0.85, -2)
 		local flash = Instance.new("Part")
 		flash.Name = "Flash"
 		flash.Shape = Enum.PartType.Ball
@@ -808,7 +810,7 @@ RunService:BindToRenderStep("LensView", Enum.RenderPriority.Camera.Value + 1, fu
 		copy.Parent = camera
 		gun.view = copy
 	end
-	for _, p in lens:GetChildren() do
+	for _, p in lens:GetDescendants() do -- M32: the SkinModel too
 		if p:IsA("BasePart") then
 			p.LocalTransparencyModifier = 1
 		end
@@ -871,6 +873,20 @@ RunService.RenderStepped:Connect(function()
 			local at = now % count
 			local from = math.floor(at)
 			part.Color = item.cycle[from + 1]:Lerp(item.cycle[(from + 1) % count + 1], at - from)
+		end
+	end
+	-- M32: Mythic model parts that float and turn, on any gun or copy (Shared.skinPose): a tool's
+	-- part by its SkinWeld, an anchored copy's by its CFrame.
+	for _, part in CollectionService:GetTagged("SkinAnim") do
+		local handle = part.Parent and part.Parent.Parent and part.Parent.Parent:FindFirstChild("Handle")
+		if part:IsA("BasePart") and handle and handle:IsA("BasePart") then
+			local pose = Shared.skinPose(part:GetAttribute("Rest"), part:GetAttribute("SpinPivot"), part:GetAttribute("Spin"), part:GetAttribute("Bob"), part:GetAttribute("Phase") or 0, now)
+			local weld = part:FindFirstChild("SkinWeld")
+			if weld and weld:IsA("Weld") then
+				weld.C0 = pose
+			else
+				part.CFrame = handle.CFrame * pose
+			end
 		end
 	end
 end)

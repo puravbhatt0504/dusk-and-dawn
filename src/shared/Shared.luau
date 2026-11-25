@@ -376,6 +376,337 @@ Shared.Cosmetics = {
 	},
 }
 
+-- M31b (owner, 24 Nov 2026: "be more creative for legendary and mythic finishes and gun firing
+-- effects"): what each Legendary and Mythic item adds on top of its colours. Guns: `aura` (particles
+-- off the whole body) and `glow` (a light on the barrel). Shots: `helix`, `wave`, `rings`, `arcs`
+-- and `burst` (Shared.drawBolt). Merged into the items above. M32: a Mythic gun's `shot` is its own
+-- signature shot (Shared.Signature), fired while it is worn.
+local hex = Color3.fromHex
+local EXTRAS: { [string]: { [string]: any } } = {
+	-- Legendary guns
+	GunGalaxy = { glow = { color = hex("5CE1E6") }, -- stars twinkle round the whole gun
+		aura = { colors = { hex("FFFFFF"), hex("5CE1E6") }, rate = 8, speed = 0.05, up = 0, size = 0.09, life = 2, spin = 90 } },
+	GunMolten = { glow = { color = hex("FFB020") }, -- molten drips fall off the body
+		aura = { colors = { hex("FFE066"), hex("FF7A1A") }, rate = 6, speed = 0, up = -6, size = 0.07, life = 0.7 } },
+	GunWyrmfire = { glow = { color = hex("FF5A1F"), brightness = 2.5 }, -- flames lick up the whole gun
+		aura = { colors = { hex("FFD24A"), hex("FF2A0A") }, rate = 22, speed = 0.4, up = 5, size = 0.16, life = 0.45 } },
+	GunSunfade = { glow = { color = hex("FF9F43") }, -- warm motes drift off like a sunset haze
+		aura = { colors = { hex("FF7AC8"), hex("FFD166") }, rate = 7, speed = 0.15, up = 0.8, size = 0.12, life = 1.6, fade = 0.4 } },
+	GunRonin = { glow = { color = hex("C1121F"), brightness = 1 }, -- red and white petals blow back
+		aura = { colors = { hex("FF4D5E"), hex("FFFFFF") }, rate = 5, speed = 0.8, up = -1.5, size = 0.14, life = 1.8, spin = 200, emission = 0.2 } },
+	GunAurora = { glow = { color = hex("3EFFB0") }, -- a slow curtain of green and pink light
+		aura = { colors = { hex("3EFFB0"), hex("FF7AC8") }, rate = 9, speed = 0.1, up = 1.2, size = 0.15, life = 1.8, fade = 0.35 } },
+	GunObsidian = { glow = { color = hex("FF7A1A"), brightness = 2 }, -- cracks spit embers
+		aura = { colors = { hex("FFB04A"), hex("FF3A0A") }, rate = 10, speed = 2, up = -3, size = 0.05, life = 0.5, spread = 60 } },
+	GunDawnbreaker = { glow = { color = hex("F2B53A"), brightness = 2 }, -- sunrise light, gold to sky
+		aura = { colors = { hex("FFF4D6"), hex("5CE1E6") }, rate = 8, speed = 0.3, up = 2, size = 0.1, life = 1.2 } },
+	-- Mythic guns
+	GunPrism = { shot = "SigRefraction", glow = { color = hex("FFFFFF"), brightness = 2 }, -- rainbow glints, spinning
+		aura = { colors = { hex("FF6B6B"), hex("6BC1FF") }, rate = 14, speed = 0.3, up = 0, size = 0.1, life = 1, spin = 360 } },
+	GunVoid = { shot = "SigEventHorizon", glow = { color = hex("FF2E4D"), brightness = 2 }, -- black smoke pours off it
+		aura = { colors = { hex("0A0A0F"), hex("330008") }, rate = 14, speed = 0.2, up = 0.6, size = 0.3, life = 1.4, emission = 0, fade = 0.3, spin = 40 } },
+	GunCrown = { shot = "SigRoyalDecree", glow = { color = hex("FFC21A"), brightness = 2.5 }, -- a halo of gold flecks
+		aura = { colors = { hex("FFF6C2"), hex("FFC21A") }, rate = 16, speed = 0.6, up = 0.3, size = 0.08, life = 1.2, spin = 180 } },
+	GunStarforged = { shot = "SigStarfall", glow = { color = hex("FFD24A"), brightness = 2.5 }, -- forge sparks and star dust
+		aura = { colors = { hex("FFFFFF"), hex("FFD24A") }, rate = 18, speed = 1.2, up = -2, size = 0.06, life = 0.8, spin = 300 } },
+	GunSolarFlare = { shot = "SigCoronalMass", glow = { color = hex("FF5A1F"), brightness = 3, range = 8 }, -- flares burst off the shell
+		aura = { colors = { hex("FFF2B0"), hex("FF5A1F") }, rate = 20, speed = 3, up = 2, size = 0.18, life = 0.35, spread = 90 } },
+	GunEclipse = { shot = "SigTotality", glow = { color = hex("FFC21A"), brightness = 3, range = 8 }, -- a corona round a black gun
+		aura = { colors = { hex("FFE9A8"), hex("FF2E4D") }, rate = 20, speed = 1.5, up = 0, size = 0.12, life = 0.6, spin = 120 } },
+	-- Legendary shots
+	ShotDragon = { helix = { colors = { hex("FFD24A"), hex("FF3A0A") }, radius = 0.7, twist = 0.9 }, -- twin fire strands
+		burst = { color = hex("FF7A1A"), size = 3 } },
+	ShotAurora = { wave = 1.6, helix = { colors = { hex("3EFFB0"), hex("FF7AC8") }, radius = 0.45, twist = 0.5 } }, -- a weaving ribbon of light
+	-- Mythic shots
+	ShotSupernova = { rings = { color = hex("FFE066"), size = 2.6, every = 7 }, burst = { color = hex("FFFFFF"), size = 5 } }, -- shock rings, then a nova
+	ShotEclipse = { arcs = { colors = { hex("FFC21A"), hex("FF2E4D"), hex("FFFFFF") }, flickers = 4 }, -- lightning to the target
+		helix = { colors = { hex("FFC21A"), hex("050505") }, radius = 0.6, twist = 1.2 }, burst = { color = hex("FFC21A"), size = 4 } },
+}
+for _, slot in { "Gun", "Shot" } do
+	for _, item in Shared.Cosmetics[slot] do
+		for key, value in EXTRAS[item.id] or {} do
+			item[key] = value
+		end
+	end
+end
+
+-- M32: the Mythic guns' own models, built from parts (no uploads), drawn side-on in the mockup's
+-- units (design/cosmetics/mockup-src/skins.py): 80 to a stud, x forward, y down. `grip` is where
+-- the hand holds it (the Handle), `muzzle` where shots start. A row: shape ("Block", "Cylinder"
+-- along the gun, "Disc" across it, "Ball", "Wedge"), centre x, y, length, height, thickness,
+-- colour, material, opts { rot (degrees; X tilts the nose up), off (sideways), transparency,
+-- reflect, anim = { pivot = { x, y }, spin (degrees a second), bob (studs), phase } }.
+local V = Vector3.new
+local GOLD, GOLD_HI, WHITE, RED = hex("FFC21A"), hex("FFD24A"), hex("FFFFFF"), hex("FF2E4D")
+local METAL, NEON, SMOOTH, GLASS = Enum.Material.Metal, Enum.Material.Neon, Enum.Material.SmoothPlastic, Enum.Material.Glass
+-- `n` segments round (cx, cy): "side" is a circle seen side-on, "front" one facing forward.
+local function ring(rows: { any }, cx: number, cy: number, r: number, n: number, colour: Color3, material: Enum.Material, plane: string, anim: { [string]: any }?)
+	for k = 1, n do
+		local a = (k - 1) * 2 * math.pi / n
+		local len = 2 * math.pi * r / n
+		if plane == "side" then
+			table.insert(rows, { "Block", cx + r * math.cos(a), cy - r * math.sin(a), len, 3, 3, colour, material, { rot = V(math.deg(a) + 90, 0, 0), anim = anim } })
+		else
+			table.insert(rows, { "Block", cx, cy - r * math.sin(a), 3, len, 3, colour, material, { off = r * math.cos(a), rot = V(0, 0, math.deg(a)), anim = anim } })
+		end
+	end
+	return rows
+end
+local function crownRows(): { any }
+	local float = { pivot = { 85, -6 }, spin = V(0, 60, 0), bob = V(0, 0.06, 0) }
+	local rows = {
+		{ "Block", 185, 57, 298, 46, 22, hex("0B0A08"), SMOOTH, }, -- slide
+		{ "Block", 189, 31, 258, 6, 16, GOLD, METAL }, -- top rail
+		{ "Block", 205, 51, 170, 12, 23, hex("C9973A"), Enum.Material.Foil }, -- gold inlay
+		{ "Block", 189, 79, 290, 2, 23, GOLD_HI, NEON }, -- glowing seam
+		{ "Block", 201, 90, 230, 20, 20, GOLD, METAL }, -- frame
+		{ "Block", 312, 23, 12, 10, 6, GOLD, METAL }, -- front sight
+		{ "Block", 57, 23, 16, 10, 12, GOLD, METAL }, -- rear sight
+		{ "Block", 36, 47, 14, 20, 10, hex("0B0A08"), SMOOTH, { rot = V(-15, 0, 0) } }, -- hammer
+		{ "Block", 101, 150, 64, 100, 26, hex("16120D"), SMOOTH, { rot = V(-11, 0, 0) } }, -- grip
+		{ "Block", 103, 150, 44, 74, 27, hex("2A1F12"), Enum.Material.Foil, { rot = V(-11, 0, 0) } }, -- grip panel
+		{ "Disc", 106, 148, 0, 30, 28.5, GOLD, METAL }, -- medallion
+		{ "Disc", 106, 148, 0, 12, 29.5, RED, NEON }, -- its ruby
+		{ "Block", 176, 134, 52, 7, 12, GOLD, METAL }, -- trigger guard
+		{ "Block", 201, 116, 8, 36, 12, GOLD, METAL, { rot = V(10, 0, 0) } },
+		{ "Block", 174, 115, 6, 22, 6, hex("0B0A08"), SMOOTH, { rot = V(15, 0, 0) } }, -- trigger
+		{ "Cylinder", 335, 62, 4, 16, 0, hex("050403"), SMOOTH }, -- bore
+		{ "Ball", 342, 62, 0, 10, 0, GOLD_HI, NEON, { transparency = 0.35 } }, -- muzzle glow
+		{ "Disc", 85, 2, 0, 46, 9, GOLD_HI, METAL, { rot = V(0, 0, 90), anim = float } }, -- the floating crown's band
+	}
+	for k = 0, 4 do -- its five points
+		local a = k * 2 * math.pi / 5
+		table.insert(rows, { "Block", 85 + 20 * math.cos(a), -8, 9, 9, 4, GOLD_HI, METAL, { off = 20 * math.sin(a), rot = V(45, math.deg(a), 0), anim = float } })
+	end
+	for k, gem in { RED, hex("5CE1E6"), RED } do
+		local a = k * 2 * math.pi / 3
+		table.insert(rows, { "Ball", 85 + 23 * math.cos(a), 2, 0, 6, 0, gem, NEON, { off = 23 * math.sin(a), anim = float } })
+	end
+	return rows
+end
+local function starRows(): { any }
+	local navy = hex("1D3A7A")
+	local rows = {
+		{ "Ball", 22, 100, 0, 30, 0, hex("4B8BFF"), NEON }, -- star-sapphire pommel
+		{ "Cylinder", 41, 100, 10, 20, 0, GOLD, METAL },
+		{ "Cylinder", 87, 100, 82, 28, 0, hex("0F2248"), SMOOTH, { reflect = 0.15 } }, -- handle
+		{ "Cylinder", 64, 100, 5, 31, 0, GOLD, METAL },
+		{ "Cylinder", 97, 100, 3, 31, 0, GOLD, METAL },
+		{ "Cylinder", 124, 100, 7, 31, 0, GOLD, METAL },
+		{ "Ball", 82, 100, 0, 7, 0, hex("8FD0FF"), NEON, { off = 13 } },
+		{ "Ball", 82, 100, 0, 7, 0, hex("8FD0FF"), NEON, { off = -13 } },
+		{ "Cylinder", 180, 100, 104, 17, 0, navy, SMOOTH, { reflect = 0.1 } }, -- shaft
+		{ "Cylinder", 280, 100, 96, 12, 0, navy, SMOOTH, { reflect = 0.1 } },
+	}
+	for x = 140, 308, 24 do -- the gold spiral, as bands
+		table.insert(rows, { "Cylinder", x, 100, 2.5, if x < 232 then 19 else 14, 0, GOLD_HI, METAL })
+	end
+	for _, prong in { { 93, 0, 20, 0 }, { 107, 0, -20, 0 }, { 100, 7, 0, -20 }, { 100, -7, 0, 20 } } do -- the claws
+		table.insert(rows, { "Block", 327, prong[1], 18, 4, 4, GOLD, METAL, { off = prong[2], rot = V(prong[3], prong[4], 0) } })
+	end
+	local star = { pivot = { 358, 100 }, spin = V(0, 120, 0) }
+	for _, size in { { 34, 5, 5 }, { 5, 34, 5 }, { 5, 5, 34 } } do -- a turning star ahead of the tip
+		table.insert(rows, { "Block", 358, 100, size[1], size[2], size[3], WHITE, NEON, { anim = star } })
+	end
+	table.insert(rows, { "Block", 358, 100, 18, 4, 4, GOLD_HI, NEON, { rot = V(45, 0, 0), anim = star } })
+	table.insert(rows, { "Block", 358, 100, 18, 4, 4, GOLD_HI, NEON, { rot = V(-45, 0, 0), anim = star } })
+	local orbit = { pivot = { 358, 100 }, spin = V(0, -240, 0) }
+	for k, colour in { GOLD_HI, WHITE, hex("8FD0FF"), WHITE } do -- tiny stars round it
+		local a = k * math.pi / 2
+		table.insert(rows, { "Ball", 358 + 28 * math.cos(a), 100, 0, 5, 0, colour, NEON, { off = 28 * math.sin(a), anim = orbit } })
+	end
+	return rows
+end
+local function prismRows(): { any }
+	local crystal = hex("E8F6FF")
+	local float = { pivot = { 168, 82 }, spin = V(0, 90, 0), bob = V(0, 0.05, 0) }
+	local rows = {
+		{ "Block", 175, 46, 270, 8, 10, hex("C9D3E0"), METAL }, -- silver spine
+		{ "Block", 92, 80, 128, 46, 46, crystal, GLASS, { rot = V(0, 0, 45), transparency = 0.35 } }, -- rear crystal
+		{ "Block", 92, 80, 100, 10, 10, hex("FF9AB5"), NEON, { rot = V(0, 0, 45), transparency = 0.4 } },
+		{ "Block", 260, 79, 156, 30, 30, crystal, GLASS, { rot = V(0, 0, 45), transparency = 0.35 } }, -- front crystal
+		{ "Block", 338, 79, 14, 14, 14, hex("F3FBFF"), GLASS, { rot = V(45, 45, 0), transparency = 0.2 } }, -- tip
+		{ "Block", 88, 152, 50, 84, 30, crystal, GLASS, { rot = V(-8, 0, 0), transparency = 0.3 } }, -- grip
+		{ "Block", 88, 150, 34, 64, 12, hex("9DFFCF"), NEON, { rot = V(-8, 0, 0), transparency = 0.55 } },
+		{ "Block", 150, 79, 20, 2.4, 2.4, WHITE, NEON }, -- the white beam into the prism
+		{ "Wedge", 178, 82, 20, 40, 14, WHITE, GLASS, { transparency = 0.1, anim = float } }, -- the floating prism
+		{ "Wedge", 158, 82, 20, 40, 14, WHITE, GLASS, { rot = V(0, 180, 0), transparency = 0.1, anim = float } },
+		{ "Ball", 168, 88, 0, 10, 0, hex("FFE08A"), NEON, { transparency = 0.3, anim = float } },
+		{ "Ball", 340, 79, 0, 10, 0, WHITE, NEON, { transparency = 0.3 } }, -- muzzle glow
+	}
+	for k, colour in { hex("FF4D4D"), hex("FF9A2A"), hex("FFE066"), hex("3EFFB0"), hex("5CE1E6"), hex("4B9BFF") } do -- spectrum in the barrel
+		table.insert(rows, { "Block", 262, 72 + (k - 1) * 2.8, 140, 2.4, 6, colour, NEON })
+	end
+	return rows
+end
+local function voidRows(): { any }
+	local plate = hex("17121A")
+	local back, front, up, down = { bob = V(0, 0, 0.04) }, { bob = V(0, 0, -0.04) }, { bob = V(0, 0.04, 0) }, { bob = V(0, -0.04, 0) } -- the plates breathe
+	local rows = {
+		{ "Block", 85, 78, 110, 64, 30, plate, SMOOTH, { reflect = 0.15, anim = back } }, -- rear plate
+		{ "Block", 141, 80, 3, 50, 31, RED, NEON, { anim = back } },
+		{ "Block", 86, 62, 76, 2, 31, RED, NEON, { anim = back } },
+		{ "Block", 86, 98, 76, 2, 31, RED, NEON, { anim = back } },
+		{ "Block", 82, 154, 54, 84, 26, plate, SMOOTH, { rot = V(-11, 0, 0), reflect = 0.1 } }, -- grip
+		{ "Block", 70, 150, 2, 60, 27, RED, NEON, { rot = V(-11, 0, 0) } },
+		{ "Block", 267, 77, 126, 54, 28, plate, SMOOTH, { reflect = 0.15, anim = front } }, -- front plate
+		{ "Block", 203, 77, 3, 44, 29, RED, NEON, { anim = front } },
+		{ "Block", 262, 63, 70, 2, 29, RED, NEON, { anim = front } },
+		{ "Block", 262, 91, 70, 2, 29, RED, NEON, { anim = front } },
+		{ "Block", 327, 60, 60, 9, 18, plate, SMOOTH, { rot = V(-4, 0, 0), anim = front } }, -- prongs
+		{ "Block", 327, 96, 60, 9, 18, plate, SMOOTH, { rot = V(4, 0, 0), anim = front } },
+		{ "Block", 140, 37, 38, 7, 22, plate, SMOOTH, { rot = V(28, 0, 0), anim = up } }, -- upper arc
+		{ "Block", 170, 26, 34, 7, 22, plate, SMOOTH, { anim = up } },
+		{ "Block", 200, 37, 38, 7, 22, plate, SMOOTH, { rot = V(-28, 0, 0), anim = up } },
+		{ "Block", 142, 125, 34, 7, 22, plate, SMOOTH, { rot = V(-22, 0, 0), anim = down } }, -- lower arc
+		{ "Block", 170, 134, 32, 7, 22, plate, SMOOTH, { anim = down } },
+		{ "Block", 198, 125, 34, 7, 22, plate, SMOOTH, { rot = V(22, 0, 0), anim = down } },
+		{ "Ball", 170, 80, 0, 40, 0, hex("000000"), NEON }, -- the black hole
+		{ "Disc", 170, 80, 0, 100, 2, RED, NEON, { rot = V(12, 0, 90), transparency = 0.3 } }, -- accretion disc
+		{ "Disc", 170, 80, 0, 124, 1, hex("FFB020"), NEON, { rot = V(12, 0, 90), transparency = 0.65 } },
+		{ "Ball", 352, 78, 0, 11, 0, RED, NEON, { transparency = 0.3 } }, -- muzzle glow
+	}
+	local swirl = { pivot = { 170, 80 }, spin = V(0, 200, 0) }
+	for k, colour in { hex("FFB020"), RED, WHITE, hex("FFB020") } do -- sparks falling in
+		local a = k * math.pi / 2
+		table.insert(rows, { "Ball", 170 + 40 * math.cos(a), 80, 0, 4, 0, colour, NEON, { off = 40 * math.sin(a), anim = swirl } })
+	end
+	return rows
+end
+local function solarRows(): { any }
+	local ceramic, enamel = hex("F3EEE6"), hex("FF7A1A")
+	local rows = {
+		{ "Block", 115, 76, 170, 64, 34, ceramic, SMOOTH, { reflect = 0.1 } }, -- body
+		{ "Cylinder", 268, 76, 136, 44, 0, ceramic, SMOOTH, { reflect = 0.1 } }, -- barrel
+		{ "Cylinder", 216, 76, 32, 54, 0, ceramic, SMOOTH, { reflect = 0.1 } },
+		{ "Block", 183, 99, 306, 16, 35, enamel, SMOOTH }, -- orange enamel
+		{ "Block", 183, 90, 306, 2, 36, GOLD, METAL },
+		{ "Block", 180, 37, 84, 14, 14, GOLD, METAL }, -- top fin
+		{ "Disc", 112, 74, 0, 56, 36, GOLD, METAL }, -- the sun's bezel
+		{ "Ball", 112, 74, 0, 44, 0, hex("FFB020"), NEON }, -- the sun
+		{ "Block", 344, 62, 16, 4, 6, GOLD, METAL, { rot = V(20, 0, 0) } }, -- muzzle claws
+		{ "Block", 346, 76, 18, 4, 6, GOLD, METAL },
+		{ "Block", 344, 90, 16, 4, 6, GOLD, METAL, { rot = V(-20, 0, 0) } },
+		{ "Ball", 352, 76, 0, 12, 0, hex("FFB020"), NEON, { transparency = 0.3 } },
+		{ "Block", 88, 150, 56, 90, 28, ceramic, SMOOTH, { rot = V(-11, 0, 0) } }, -- grip
+		{ "Block", 86, 150, 38, 70, 29, enamel, SMOOTH, { rot = V(-11, 0, 0) } },
+	}
+	for x = 247.5, 307.5, 12 do -- heat fins
+		table.insert(rows, { "Block", x, 76, 7, 52, 50, hex("2A1A10"), SMOOTH })
+		table.insert(rows, { "Block", x, 76, 2.5, 44, 51, hex("FF8A1F"), NEON })
+	end
+	ring(rows, 112, 74, 34, 10, GOLD_HI, METAL, "side", { pivot = { 112, 74 }, spin = V(0, 90, 0) }) -- gyro rings
+	ring(rows, 112, 74, 38, 10, hex("FFE9A8"), NEON, "front", { pivot = { 112, 74 }, spin = V(0, -60, 0) })
+	return rows
+end
+local function eclipseRows(): { any }
+	local black = hex("0A0A0A")
+	local corona = { pivot = { 346, 77 }, spin = V(0, 0, 40) }
+	local rows = {
+		{ "Block", 170, 77, 220, 42, 14, black, SMOOTH, { reflect = 0.3 } }, -- blade
+		{ "Block", 296, 77, 30, 30, 14, black, SMOOTH, { rot = V(45, 0, 0), reflect = 0.3 } }, -- its point
+		{ "Block", 58, 77, 26, 26, 14, black, SMOOTH, { rot = V(45, 0, 0), reflect = 0.3 } },
+		{ "Block", 182, 77, 244, 2, 15, GOLD_HI, NEON }, -- glowing centre line
+		{ "Block", 170, 66, 200, 1.5, 14.6, GOLD, METAL }, -- filigree
+		{ "Block", 170, 88, 200, 1.5, 14.6, GOLD, METAL },
+		{ "Block", 168, 47, 116, 20, 10, black, SMOOTH, { reflect = 0.3 } }, -- spine
+		{ "Block", 166, 36, 76, 2, 11, GOLD, METAL },
+		{ "Block", 96, 100, 84, 12, 44, GOLD, METAL }, -- crossguard
+		{ "Block", 97, 140, 34, 68, 18, black, SMOOTH, { rot = V(-4, 0, 0) } }, -- grip
+		{ "Block", 97, 120, 35, 3, 19, GOLD, METAL, { rot = V(-4, 0, 0) } },
+		{ "Block", 97, 140, 35, 3, 19, GOLD, METAL, { rot = V(-4, 0, 0) } },
+		{ "Block", 97, 160, 35, 3, 19, GOLD, METAL, { rot = V(-4, 0, 0) } },
+		{ "Block", 97, 178, 22, 8, 18, GOLD, METAL },
+		{ "Ball", 97, 189, 0, 16, 0, GOLD, METAL }, -- pommel
+		{ "Cylinder", 346, 77, 4, 54, 0, hex("000000"), NEON }, -- the black moon at the muzzle
+		{ "Cylinder", 343, 77, 2, 80, 0, GOLD, NEON, { transparency = 0.75 } },
+		{ "Ball", 346, 53, 0, 9, 0, WHITE, NEON, { off = 24, anim = corona } }, -- the diamond-ring flash
+	}
+	ring(rows, 346, 77, 34, 12, GOLD, NEON, "front", corona) -- the corona
+	for k = 0, 7 do -- its rays
+		local a = k * math.pi / 4 + math.pi / 8
+		table.insert(rows, { "Block", 346, 77 - 46 * math.sin(a), 3, 10, 3, GOLD_HI, NEON, { off = 46 * math.cos(a), rot = V(0, 0, math.deg(a) - 90), anim = corona } })
+	end
+	for k, x in { 130, 162, 194 } do -- floating gold shards
+		table.insert(rows, { "Block", x, 20, 10, 10, 4, GOLD_HI, NEON, { rot = V(45, 0, 0), anim = { spin = V(0, 60, 0), bob = V(0, 0.05, 0), phase = k * 2 } } })
+	end
+	return rows
+end
+Shared.SkinModels = {
+	GunCrown = { grip = { 101, 150 }, muzzle = { 340, 62 }, parts = crownRows() },
+	GunStarforged = { grip = { 87, 100 }, muzzle = { 358, 100 }, parts = starRows() },
+	GunPrism = { grip = { 88, 152 }, muzzle = { 338, 79 }, parts = prismRows() },
+	GunVoid = { grip = { 82, 154 }, muzzle = { 352, 78 }, parts = voidRows() },
+	GunSolarFlare = { grip = { 88, 150 }, muzzle = { 350, 76 }, parts = solarRows() },
+	GunEclipse = { grip = { 97, 140 }, muzzle = { 346, 77 }, parts = eclipseRows() },
+}
+
+-- M32: the Mythic guns' signature shots (Shared.drawBolt). Not Shot items: never in a crate or
+-- the Wardrobe; a Mythic gun fires its own while it is worn (Shared.firedShot).
+local function cross(size: number, width: number, colour: Color3, turn: number): { any }
+	local cf = CFrame.Angles(0, 0, turn)
+	return { { size = V(size, width, 0.05), color = colour, cf = cf }, { size = V(width, size, 0.05), color = colour, cf = cf } }
+end
+local starBits = cross(0.9, 0.1, WHITE, 0)
+for _, bit in cross(0.5, 0.08, GOLD_HI, math.pi / 4) do
+	table.insert(starBits, bit)
+end
+local disc = Enum.PartType.Cylinder
+local tilted = CFrame.Angles(math.rad(50), 0, math.rad(90)) -- a ring round the bolt, tipped toward the shooter
+local behind = CFrame.new(0, 0, -0.12) * CFrame.Angles(0, math.pi / 2, 0) -- a disc facing the shooter, past the bolt
+Shared.Signature = {
+	SigRoyalDecree = { id = "SigRoyalDecree", name = "Royal Decree", core = GOLD_HI, size = 0.45,
+		trail = { hex("FFF1B8"), GOLD }, life = 0.25, width = 0.3,
+		helix = { colors = { GOLD_HI, RED }, radius = 0.55, twist = 0.7 },
+		sparkle = { colors = { hex("FFF1B8"), GOLD }, rate = 80, size = 0.12 },
+		crown = { color = GOLD_HI }, spray = { colors = { GOLD_HI, hex("FFF1B8") }, count = 24 }, burst = { color = GOLD, size = 2.5 } },
+	SigStarfall = { id = "SigStarfall", name = "Starfall", core = WHITE, size = 0.3,
+		trail = { WHITE, hex("8FD0FF") }, life = 0.3, width = 0.2, wave = 0.8, bits = starBits, spin = 360,
+		drops = { color = WHITE, every = 6, size = 0.4, link = GOLD_HI },
+		burst = { color = hex("FFE9A8"), size = 3 }, spray = { colors = { WHITE, GOLD_HI }, count = 30 } },
+	SigRefraction = { id = "SigRefraction", name = "Refraction", core = WHITE, size = 0.3,
+		trail = { WHITE, hex("BFF6FF") }, life = 0.2, width = 0.2,
+		spectrum = { colors = { hex("FF4D4D"), hex("FF9A2A"), hex("FFE066"), hex("3EFFB0"), hex("5CE1E6"), hex("4B9BFF") }, split = 0.33 },
+		spray = { colors = { hex("FF4D4D"), hex("4B9BFF") }, count = 30 }, burst = { color = WHITE, size = 2.5 } },
+	SigEventHorizon = { id = "SigEventHorizon", name = "Event Horizon", core = hex("000000"), size = 0.7,
+		trail = { RED, hex("330008") }, life = 0.3, width = 0.4, spin = 60,
+		bits = { { shape = disc, size = V(0.04, 1.8, 1.8), color = RED, transparency = 0.25, cf = tilted },
+			{ shape = disc, size = V(0.03, 2.3, 2.3), color = hex("FFB020"), transparency = 0.6, cf = tilted } },
+		rings = { color = RED, size = 2.2, every = 6 }, sparkle = { colors = { hex("FFB020"), RED }, rate = 60, size = 0.12 },
+		implode = { color = RED, size = 4 }, shock = { color = RED, size = 7 } },
+	SigCoronalMass = { id = "SigCoronalMass", name = "Coronal Mass", core = hex("FFD04A"), size = 0.6,
+		trail = { hex("FFB020"), hex("FF5A1F") }, life = 0.45, width = 1.1,
+		sparkle = { colors = { hex("FFF2B0"), hex("FF5A1F") }, rate = 100, size = 0.2 },
+		shock = { color = hex("FF8A1A"), size = 6 }, burst = { color = hex("FFF2B0"), size = 3 }, spray = { colors = { hex("FFD86A"), hex("FF5A1F") }, count = 30 } },
+	SigTotality = { id = "SigTotality", name = "Totality", core = hex("000000"), size = 0.45,
+		trail = { GOLD, hex("050505") }, life = 0.35, width = 0.3,
+		bits = { { shape = disc, size = V(0.04, 1.1, 1.1), color = GOLD, cf = behind },
+			{ shape = disc, size = V(0.03, 1.7, 1.7), color = hex("FFE9A8"), transparency = 0.65, cf = CFrame.new(0, 0, -0.04) * behind } },
+		rings = { color = GOLD, size = 1.6, every = 5 },
+		burst = { color = hex("000000"), size = 2.4 }, shock = { color = GOLD, size = 6 }, spray = { colors = { WHITE, GOLD }, count = 26 } },
+}
+
+-- M32: a model point (x, y and sideways `off`, in the mockup's units) in the Handle's space.
+-- Crown (grip 101, 150): (340, 62, 0) -> (0, 1.1, -2.9875).
+function Shared.skinPoint(model: { [string]: any }, x: number, y: number, off: number): Vector3
+	return Vector3.new(off / 80, (model.grip[2] - y) / 80, (model.grip[1] - x) / 80)
+end
+
+-- M32: where an animated model part sits at time t, from the Handle: bobbing, then turned round
+-- `pivot` by `spin` degrees a second. (rest (0,0,-1), pivot 0, spin (0,90,0), t 1) -> (-1, 0, 0).
+function Shared.skinPose(rest: CFrame, pivot: Vector3, spin: Vector3, bob: Vector3, phase: number, t: number): CFrame
+	local turn = spin * t
+	local around = CFrame.new(pivot)
+	return CFrame.new(bob * math.sin(math.pi * t + phase)) * around * CFrame.Angles(math.rad(turn.X), math.rad(turn.Y), math.rad(turn.Z)) * around:Inverse() * rest
+end
+
+-- M32: the shot a player fires: the worn Mythic gun's own, else their Shot effect.
+-- ("GunCrown", "ShotEmber") -> "SigRoyalDecree"; ("GunJade", "ShotEmber") -> "ShotEmber".
+function Shared.firedShot(gunId: string?, shotId: string?): string?
+	local gun = gunId and Shared.cosmetic("Gun", gunId)
+	return if gun and gun.shot then gun.shot else shotId
+end
+
 -- M30: crate tiers, most common first. `weight` is the chance in percent of the tier; `dust`
 -- what a duplicate gives; `craft` the Dust a skin of the tier costs; `price` its pass in Robux.
 Shared.Rarities = {
@@ -436,11 +767,41 @@ function Shared.crateOdds(crate: string?): { { id: string, rarity: string, chanc
 	return out
 end
 
--- Recolours a gun (the Lens tool or a copy of its parts) for a Gun cosmetic (M30).
+-- A skin particle: `spec` = { colors, rate, speed, up, size, life, emission?, spin?, spread? }.
+local function skinEmitter(name: string, spec: { [string]: any }, parent: Instance)
+	local fx = Instance.new("ParticleEmitter")
+	fx.Name = name
+	fx.Color = ColorSequence.new(spec.colors[1], spec.colors[2])
+	fx.LightEmission = spec.emission or 0.8
+	fx.Rate = spec.rate
+	fx.Speed = NumberRange.new(spec.speed)
+	fx.SpreadAngle = Vector2.new(spec.spread or 180, spec.spread or 180)
+	fx.Acceleration = Vector3.new(0, spec.up, 0)
+	fx.Lifetime = NumberRange.new(spec.life * 0.6, spec.life)
+	fx.Size = NumberSequence.new(spec.size, 0)
+	fx.Transparency = NumberSequence.new(spec.fade or 0.1, 1)
+	fx.RotSpeed = NumberRange.new(-(spec.spin or 0), spec.spin or 0)
+	fx.Rotation = NumberRange.new(0, 360)
+	fx.LockedToPart = true
+	fx.Parent = parent
+end
+
+-- Recolours a gun (the Portal Gun tool or a copy of its parts) for a Gun cosmetic (M30).
+-- M31b: Legendary and Mythic finishes also get `aura` (particles off the whole body) and
+-- `glow` (a PointLight on the barrel). A ViewportFrame draws neither; Inspect and play do.
+-- M32: a Mythic gun with a model (Shared.SkinModels) hides the gun's own parts and builds the
+-- Folder `SkinModel` from the Handle: welded (`SkinWeld`) on a tool, anchored on an anchored
+-- copy. Returns the model's muzzle in the Handle's space, or nil.
 local GUN_BODY = { Body = true, Shroud = true, Barrel = true, Grip = true, Handle = true }
 local GUN_ACCENT = { Prongs = true, Rings = true, RingBack = true, RingFront = true, Sight = true }
-function Shared.dressGun(gun: Instance, id: string?)
+function Shared.dressGun(gun: Instance, id: string?): Vector3?
 	local item = Shared.cosmetic("Gun", id or "Default") or Shared.Cosmetics.Gun[1]
+	local model = Shared.SkinModels[item.id]
+	local oldModel = gun:FindFirstChild("SkinModel")
+	if oldModel then
+		oldModel:Destroy()
+	end
+	local biggest: BasePart? = nil
 	for _, p in gun:GetChildren() do
 		if not p:IsA("BasePart") then
 			continue
@@ -449,9 +810,18 @@ function Shared.dressGun(gun: Instance, id: string?)
 			p:SetAttribute("BaseColor", p.Color)
 			p:SetAttribute("BaseMaterial", p.Material.Name)
 		end
-		local old = p:FindFirstChild("SkinFx")
-		if old then
-			old:Destroy()
+		if p:GetAttribute("BaseTransparency") == nil then
+			p:SetAttribute("BaseTransparency", p.Transparency)
+		end
+		p.Transparency = if model then 1 else p:GetAttribute("BaseTransparency")
+		for _, name in { "SkinFx", "SkinAura", "SkinGlow" } do
+			local old = p:FindFirstChild(name)
+			if old then
+				old:Destroy()
+			end
+		end
+		if GUN_BODY[p.Name] and (not biggest or p.Size.Magnitude > biggest.Size.Magnitude) then
+			biggest = p
 		end
 		p:RemoveTag("GunPrism")
 		p:RemoveTag("GunCycle")
@@ -472,21 +842,72 @@ function Shared.dressGun(gun: Instance, id: string?)
 			p:AddTag("GunCycle")
 		end
 		if p.Name == "Barrel" and item.fx then
-			local fx = Instance.new("ParticleEmitter")
-			fx.Name = "SkinFx"
-			fx.Color = ColorSequence.new(item.fx.colors[1], item.fx.colors[2])
-			fx.LightEmission = 0.8
-			fx.Rate = item.fx.rate
-			fx.Speed = NumberRange.new(item.fx.speed)
-			fx.SpreadAngle = Vector2.new(180, 180)
-			fx.Acceleration = Vector3.new(0, item.fx.up, 0)
-			fx.Lifetime = NumberRange.new(item.fx.life * 0.6, item.fx.life)
-			fx.Size = NumberSequence.new(item.fx.size, 0)
-			fx.Transparency = NumberSequence.new(0.1, 1)
-			fx.LockedToPart = true
-			fx.Parent = p
+			skinEmitter("SkinFx", item.fx, p)
+		end
+		if p.Name == "Barrel" and item.glow then
+			local light = Instance.new("PointLight")
+			light.Name = "SkinGlow"
+			light.Color = item.glow.color
+			light.Brightness = item.glow.brightness or 1.5
+			light.Range = item.glow.range or 6
+			light.Shadows = false
+			light.Parent = p
 		end
 	end
+	if biggest and item.aura then
+		skinEmitter("SkinAura", item.aura, biggest)
+	end
+	local handle = gun:FindFirstChild("Handle")
+	if not (model and handle and handle:IsA("BasePart")) then
+		return nil
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "SkinModel"
+	for index, row in model.parts do
+		local shape, x, y, length, height, thick, colour, material = table.unpack(row, 1, 8)
+		local opts = row[9] or {}
+		local part: BasePart = if shape == "Wedge" then Instance.new("WedgePart") else Instance.new("Part")
+		local turn = opts.rot or Vector3.zero
+		local rest = CFrame.new(Shared.skinPoint(model, x, y, opts.off or 0)) * CFrame.Angles(math.rad(turn.X), math.rad(turn.Y), math.rad(turn.Z))
+		if shape == "Cylinder" then -- along the gun
+			(part :: Part).Shape = Enum.PartType.Cylinder
+			part.Size = Vector3.new(length, height, height) / 80
+			rest *= CFrame.Angles(0, math.pi / 2, 0)
+		elseif shape == "Disc" then -- across it
+			(part :: Part).Shape = Enum.PartType.Cylinder
+			part.Size = Vector3.new(thick, height, height) / 80
+		elseif shape == "Ball" then
+			(part :: Part).Shape = Enum.PartType.Ball
+			part.Size = Vector3.one * height / 80
+		else
+			part.Size = Vector3.new(thick, height, length) / 80
+		end
+		part.Name = "Skin" .. index
+		part.Color, part.Material = colour, material
+		part.Transparency = opts.transparency or 0
+		part.Reflectance = opts.reflect or 0
+		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow, part.Massless = false, false, false, false, true
+		part.Anchored = handle.Anchored
+		part.CFrame = handle.CFrame * rest
+		if not handle.Anchored then
+			local weld = Instance.new("Weld")
+			weld.Name = "SkinWeld"
+			weld.Part0, weld.Part1, weld.C0 = handle, part, rest
+			weld.Parent = part
+		end
+		local anim = opts.anim
+		if anim then -- posed every frame by WorldClient (Shared.skinPose)
+			part:SetAttribute("Rest", rest)
+			part:SetAttribute("SpinPivot", if anim.pivot then Shared.skinPoint(model, anim.pivot[1], anim.pivot[2], 0) else rest.Position)
+			part:SetAttribute("Spin", anim.spin or Vector3.zero)
+			part:SetAttribute("Bob", anim.bob or Vector3.zero)
+			part:SetAttribute("Phase", anim.phase or 0)
+			part:AddTag("SkinAnim")
+		end
+		part.Parent = folder
+	end
+	folder.Parent = gun
+	return Shared.skinPoint(model, model.muzzle[1], model.muzzle[2], 0)
 end
 
 -- The item with this id in this slot, or nil.
@@ -550,17 +971,107 @@ function Shared.sparksCapped(earnedToday: number, amount: number, cap: number): 
 	return math.max(0, math.min(amount, cap - earnedToday))
 end
 
+-- M31b: a glowing part that grows and fades out, for rings and impact bursts.
+local function flare(shape: Enum.PartType, cframe: CFrame, from: Vector3, to: Vector3, colour: Color3, seconds: number)
+	local part = Instance.new("Part")
+	part.Name = "BoltFlare"
+	part.Shape = shape
+	part.Material = Enum.Material.Neon
+	part.Color = colour
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+	part.Size = from
+	part.CFrame = cframe
+	part.Transparency = 0.15
+	part.Parent = workspace.CurrentCamera
+	game:GetService("TweenService"):Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = to, Transparency = 1 }):Play()
+	game:GetService("Debris"):AddItem(part, seconds)
+end
+
+-- M31b: a forked lightning line from `from` to `to`, redrawn `flickers` times, then gone.
+local function lightning(from: Vector3, to: Vector3, colours: { Color3 }, flickers: number)
+	local distance = (to - from).Magnitude
+	local steps = math.clamp(math.floor(distance / 4), 6, 24)
+	local frame = CFrame.lookAt(from, to)
+	task.spawn(function()
+		for flick = 1, flickers do
+			local parts = {}
+			local last = from
+			for n = 1, steps do
+				local t = n / steps
+				local jitter = if n == steps then Vector3.zero else (frame.RightVector * (math.random() - 0.5) + frame.UpVector * (math.random() - 0.5)) * math.min(2.2, distance * 0.06)
+				local point = from:Lerp(to, t) + jitter
+				local segment = Instance.new("Part")
+				segment.Name = "BoltArc"
+				segment.Material = Enum.Material.Neon
+				segment.Color = colours[(n + flick) % #colours + 1]
+				segment.Anchored, segment.CanCollide, segment.CanQuery, segment.CanTouch, segment.CastShadow = true, false, false, false, false
+				segment.Size = Vector3.new(0.12, 0.12, (point - last).Magnitude)
+				segment.CFrame = CFrame.lookAt((last + point) / 2, point)
+				segment.Parent = workspace.CurrentCamera
+				table.insert(parts, segment)
+				last = point
+			end
+			task.wait(0.06)
+			for _, segment in parts do
+				segment:Destroy()
+			end
+		end
+	end)
+end
+
+-- M32: a glowing line from a to b that fades out over `seconds`.
+local function line(a: Vector3, b: Vector3, colour: Color3, width: number, seconds: number)
+	if (b - a).Magnitude < 0.01 then
+		return
+	end
+	local segment = Instance.new("Part")
+	segment.Name = "BoltLine"
+	segment.Material = Enum.Material.Neon
+	segment.Color = colour
+	segment.Anchored, segment.CanCollide, segment.CanQuery, segment.CanTouch, segment.CastShadow = true, false, false, false, false
+	segment.Size = Vector3.new(width, width, (b - a).Magnitude)
+	segment.CFrame = CFrame.lookAt((a + b) / 2, b)
+	segment.Parent = workspace.CurrentCamera
+	game:GetService("TweenService"):Create(segment, TweenInfo.new(seconds), { Transparency = 1 }):Play()
+	game:GetService("Debris"):AddItem(segment, seconds)
+end
+
+-- M32: a Neon crown of five points on `at` (facing the shooter), gone in 0.5 s.
+local function crownStamp(at: CFrame, colour: Color3)
+	local pieces = { { Vector3.new(1.6, 0.28, 0.06), Vector3.new(0, -0.35, 0), 0 } }
+	for n = -2, 2 do
+		table.insert(pieces, { Vector3.new(0.26, 0.26, 0.06), Vector3.new(n * 0.38, 0.05 + (if n == 0 then 0.25 elseif math.abs(n) == 1 then 0.1 else 0), 0), 45 })
+	end
+	for _, piece in pieces do
+		local part = Instance.new("Part")
+		part.Name = "BoltCrown"
+		part.Material = Enum.Material.Neon
+		part.Color = colour
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+		part.Size = piece[1]
+		part.CFrame = at * CFrame.new(piece[2]) * CFrame.Angles(0, 0, math.rad(piece[3]))
+		part.Parent = workspace.CurrentCamera
+		game:GetService("TweenService"):Create(part, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+		game:GetService("Debris"):AddItem(part, 0.5)
+	end
+end
+
 -- M31: a bolt from `from` to `to` at 400 studs a second (client only). Its core is `colour`
 -- (the world's); the Shot effect `shotId` restyles the trail, size and sparkles.
+-- M31b extras: `helix` (two strands spiralling round the bolt), `wave` (the bolt weaves),
+-- `rings` (shock rings left along the path), `arcs` (lightning to the target) and `burst`
+-- (a glowing sphere where it lands).
+-- M32: `shotId` may be a Mythic signature (Shared.Signature), which adds `core` (the bolt's own
+-- colour), `bits`, `drops`, `spectrum`, and on landing `implode`, `shock`, `spray` and `crown`.
 function Shared.drawBolt(from: Vector3, to: Vector3, colour: Color3, shotId: string?, landed: () -> ())
 	local RunService = game:GetService("RunService")
-	local item = Shared.cosmetic("Shot", shotId or "Default") or Shared.Cosmetics.Shot[1]
+	local item = Shared.Signature[shotId or ""] or Shared.cosmetic("Shot", shotId or "Default") or Shared.Cosmetics.Shot[1]
 	local part = Instance.new("Part")
 	part.Name = "Bolt"
 	part.Shape = Enum.PartType.Ball
 	part.Size = Vector3.one * (item.size or 0.35)
 	part.Material = Enum.Material.Neon
-	part.Color = colour
+	part.Color = item.core or colour
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
 	part.Position = from
 	local half = (item.width or 0.24) / 2
@@ -587,12 +1098,94 @@ function Shared.drawBolt(from: Vector3, to: Vector3, colour: Color3, shotId: str
 		fx.Parent = part
 		linger = math.max(linger, 0.45)
 	end
-	part.Parent = workspace.CurrentCamera
+	local strands = {}
+	if item.helix then -- each strand is a ribbon: two attachments on one radius, turned every frame
+		for index, strandColour in item.helix.colors do
+			local inner, outer = Instance.new("Attachment"), Instance.new("Attachment")
+			inner.Parent, outer.Parent = part, part
+			local strand = Instance.new("Trail")
+			strand.Attachment0, strand.Attachment1 = inner, outer
+			strand.Color = ColorSequence.new(strandColour)
+			strand.LightEmission = 1
+			strand.Lifetime = item.life or 0.3
+			strand.Transparency = NumberSequence.new(0, 1)
+			strand.Parent = part
+			strands[index] = { inner, outer }
+		end
+	end
 	local distance = (to - from).Magnitude
+	local frame = if distance > 0.01 then CFrame.lookAt(from, to) else CFrame.new(from)
+	part.CFrame = frame
+	local bits = {}
+	local function placeBits() -- they ride the bolt, turning round its flight line
+		local turn = CFrame.Angles(0, 0, math.rad((item.spin or 0) * os.clock()))
+		for index, bit in item.bits or {} do
+			bits[index].CFrame = part.CFrame * turn * (bit.cf or CFrame.identity)
+		end
+	end
+	for index, bit in item.bits or {} do
+		local piece = Instance.new("Part")
+		piece.Name = "BoltBit"
+		piece.Shape = bit.shape or Enum.PartType.Block
+		piece.Size = bit.size
+		piece.Material = Enum.Material.Neon
+		piece.Color = bit.color
+		piece.Transparency = bit.transparency or 0
+		piece.Anchored, piece.CanCollide, piece.CanQuery, piece.CanTouch, piece.CastShadow = true, false, false, false, false
+		piece.Parent = part
+		bits[index] = piece
+	end
+	placeBits()
+	part.Parent = workspace.CurrentCamera
+	if item.spectrum and distance > 1 then -- white to the split, then one curve per colour round the line
+		local split = from:Lerp(to, item.spectrum.split)
+		line(from, split, Color3.new(1, 1, 1), 0.12, 0.5)
+		local bulge = math.min(2.5, distance * 0.08)
+		for k, c in item.spectrum.colors do
+			local angle = (k - 1) * 2 * math.pi / #item.spectrum.colors
+			local mid = (split + to) / 2 + (frame.RightVector * math.cos(angle) + frame.UpVector * math.sin(angle)) * bulge * 2
+			local last = split
+			for n = 1, 10 do
+				local t = n / 10
+				local point = split:Lerp(mid, t):Lerp(mid:Lerp(to, t), t)
+				line(last, point, c, 0.07, 0.5)
+				last = point
+			end
+		end
+	end
+	local dropEvery = if item.drops then item.drops.every else math.huge
+	local nextDrop, lastDrop = dropEvery, nil :: Vector3?
+	local ringEvery = if item.rings then math.max(item.rings.every, distance / 20) else math.huge
+	local nextRing = ringEvery
+	if item.arcs and distance > 1 then
+		lightning(from, to, item.arcs.colors, item.arcs.flickers or 3)
+	end
 	local travelled = 0
 	local conn: RBXScriptConnection
 	conn = RunService.RenderStepped:Connect(function(dt)
 		travelled += 400 * dt
+		if item.helix then
+			local turn = travelled * item.helix.twist
+			for index, pair in strands do
+				local angle = turn + (index - 1) * 2 * math.pi / #strands
+				local out = Vector3.new(math.cos(angle), math.sin(angle), 0)
+				pair[1].Position, pair[2].Position = out * item.helix.radius * 0.55, out * item.helix.radius
+			end
+		end
+		while travelled >= nextRing and nextRing < distance do
+			flare(Enum.PartType.Cylinder, CFrame.lookAt(from:Lerp(to, nextRing / distance), to) * CFrame.Angles(0, math.pi / 2, 0),
+				Vector3.new(0.06, 0.4, 0.4), Vector3.new(0.06, item.rings.size, item.rings.size), item.rings.color, 0.35)
+			nextRing += ringEvery
+		end
+		while travelled >= nextDrop and nextDrop < distance do -- a star left behind, joined to the last
+			local at = from:Lerp(to, nextDrop / distance) + (frame.RightVector * (math.random() - 0.5) + frame.UpVector * (math.random() - 0.5)) * 1.2
+			flare(Enum.PartType.Ball, CFrame.new(at), Vector3.one * item.drops.size, Vector3.one * item.drops.size * 0.3, item.drops.color, 0.7)
+			if item.drops.link and lastDrop then
+				line(lastDrop, at, item.drops.link, 0.05, 0.7)
+			end
+			lastDrop = at
+			nextDrop += dropEvery
+		end
 		if item.cycle then
 			local n = #item.cycle
 			local t = os.clock() * 2 % n
@@ -601,15 +1194,54 @@ function Shared.drawBolt(from: Vector3, to: Vector3, colour: Color3, shotId: str
 		end
 		if travelled >= distance then
 			conn:Disconnect()
-			part.Position = to
+			part.CFrame = CFrame.lookAt(to, to + frame.LookVector)
 			local fx = part:FindFirstChildOfClass("ParticleEmitter")
 			if fx then
 				fx.Enabled = false
 			end
+			if item.burst then
+				flare(Enum.PartType.Ball, CFrame.new(to), Vector3.one * 0.4, Vector3.one * item.burst.size, item.burst.color, 0.4)
+			end
+			for _, bit in bits do
+				bit:Destroy()
+			end
+			local facing = CFrame.new(to) * frame.Rotation -- its front faces the shooter
+			local function shock()
+				flare(Enum.PartType.Cylinder, facing * CFrame.Angles(0, math.pi / 2, 0), Vector3.new(0.06, 0.5, 0.5), Vector3.new(0.06, item.shock.size, item.shock.size), item.shock.color, 0.45)
+			end
+			if item.implode then -- shrinks to nothing, then the shock
+				flare(Enum.PartType.Ball, CFrame.new(to), Vector3.one * item.implode.size, Vector3.one * 0.1, item.implode.color, 0.25)
+				if item.shock then
+					task.delay(0.25, shock)
+				end
+			elseif item.shock then
+				shock()
+			end
+			if item.crown then
+				crownStamp(facing * CFrame.new(0, 0, 0.15), item.crown.color)
+			end
+			if item.spray then
+				local spray = Instance.new("ParticleEmitter")
+				spray.Name = "BoltSpray"
+				spray.Color = ColorSequence.new(item.spray.colors[1], item.spray.colors[2])
+				spray.LightEmission = 1
+				spray.Size = NumberSequence.new(0.18, 0)
+				spray.Lifetime = NumberRange.new(0.4, 0.8)
+				spray.Speed = NumberRange.new(6, 12)
+				spray.SpreadAngle = Vector2.new(180, 180)
+				spray.Acceleration = Vector3.new(0, -25, 0)
+				spray.Rate = 0
+				spray.Parent = part
+				spray:Emit(item.spray.count)
+				linger = math.max(linger, 0.8)
+			end
 			game:GetService("Debris"):AddItem(part, linger)
 			landed()
 		else
-			part.Position = from:Lerp(to, travelled / distance)
+			local t = travelled / distance
+			local weave = if item.wave then frame.RightVector * math.sin(travelled * 0.6) * item.wave * math.min(1, (1 - t) * 4) else Vector3.zero
+			part.CFrame = CFrame.lookAt(from:Lerp(to, t) + weave, to + weave) -- faces along the flight, for the helix
+			placeBits()
 		end
 	end)
 end
@@ -795,6 +1427,30 @@ end
 
 -- Runs the examples from PLAN.md 5.3 for the pure functions. Errors on the first failure.
 function Shared.selfTest()
+	-- M31b: every Legendary and Mythic finish has an aura and a glow; every such shot an extra.
+	for _, slot in { "Gun", "Shot" } do
+		for _, item in Shared.Cosmetics[slot] do
+			if item.rarity == "Legendary" or item.rarity == "Mythic" then
+				local extra = if slot == "Gun" then item.aura and item.glow else item.helix or item.wave or item.rings or item.arcs or item.burst
+				assert(extra ~= nil, "no Legendary/Mythic extra on " .. item.id)
+			end
+		end
+	end
+	-- M32
+	assert((Shared.skinPoint(Shared.SkinModels.GunCrown, 340, 62, 0) - Vector3.new(0, 1.1, -2.9875)).Magnitude < 1e-6, "skinPoint Crown muzzle")
+	local pose = Shared.skinPose(CFrame.new(0, 0, -1), Vector3.zero, Vector3.new(0, 90, 0), Vector3.zero, 0, 1)
+	assert((pose.Position - Vector3.new(-1, 0, 0)).Magnitude < 0.001, "skinPose spin")
+	assert(Shared.firedShot("GunCrown", "ShotEmber") == "SigRoyalDecree" and Shared.firedShot("GunJade", "ShotEmber") == "ShotEmber" and Shared.firedShot(nil, nil) == nil, "firedShot")
+	for _, item in Shared.Cosmetics.Gun do
+		if item.rarity == "Mythic" then
+			local model = Shared.SkinModels[item.id]
+			assert(model and #model.parts >= 12, "no model for " .. item.id)
+			assert(item.shot and Shared.Signature[item.shot], "no signature shot for " .. item.id)
+			for _, row in model.parts do
+				assert(Shared.skinPoint(model, row[2], row[3], (row[9] or {}).off or 0).Magnitude <= 4.5, item.id .. " has a part too far out")
+			end
+		end
+	end
 	assert(Shared.hintText(1, 0, "Solo") == "Press E. Night jumps go higher. Climb the big stone step.", "hintText(1,0)")
 	assert(Shared.hintText(4, 1, "Duo") == "Pick different lanes. Jump, then press E at take-off.", "hintText(4,1,Duo)")
 	assert(Shared.hintText(4, 1, "Solo") == "Jump toward the lamp whose colour is NOT the stone you stand on.", "hintText(4,1,Solo)")

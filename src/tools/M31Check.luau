@@ -134,6 +134,27 @@ for _, child in camera:GetChildren() do
 end
 report("ShotEmber worn and drawn", equipped and trailOk, string.format("EqShot %s, Ember trail %s", tostring(player:GetAttribute("EqShot")), tostring(trailOk)))
 
+-- M31b: a Mythic finish has an aura and a glow; Eclipse shots throw lightning, Supernova rings.
+local gunCopy = ReplicatedStorage.GunPreview:Clone()
+Shared.dressGun(gunCopy, "GunEclipse")
+local aura, glow = 0, 0
+for _, child in gunCopy:GetDescendants() do
+	aura += if child.Name == "SkinAura" then 1 else 0
+	glow += if child.Name == "SkinGlow" and child:IsA("PointLight") then 1 else 0
+end
+gunCopy:Destroy()
+report("Eclipse finish: aura and glow", aura == 1 and glow == 1, string.format("SkinAura %d, SkinGlow %d", aura, glow))
+local seen = {}
+local watch = camera.ChildAdded:Connect(function(child)
+	seen[child.Name] = (seen[child.Name] or 0) + 1
+end)
+Shared.drawBolt(from, from + camera.CFrame.LookVector * 60, Color3.new(1, 1, 1), "ShotEclipse", function() end)
+Shared.drawBolt(from, from + camera.CFrame.LookVector * 60, Color3.new(1, 1, 1), "ShotSupernova", function() end)
+task.wait(0.4)
+watch:Disconnect()
+report("Eclipse arcs, Supernova rings and bursts", (seen.BoltArc or 0) >= 6 and (seen.BoltFlare or 0) >= 4,
+	string.format("BoltArc %d, BoltFlare %d", seen.BoltArc or 0, seen.BoltFlare or 0))
+
 -- The Rewards page.
 task.wait(5) -- the last spin's wheel and reel finish
 menu.Reel.Visible = false

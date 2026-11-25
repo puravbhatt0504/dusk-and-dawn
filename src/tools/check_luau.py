@@ -48,6 +48,7 @@ FILES = [
     "src/tools/M29DuoCheck.luau",
     "src/tools/M30Check.luau",
     "src/tools/M31Check.luau",
+    "src/tools/M32Check.luau",
 ]
 INSTALL = [  # file, service expression, class, name
     ("src/shared/Shared.luau", 'game:GetService("ReplicatedStorage")', "ModuleScript", "Shared"),

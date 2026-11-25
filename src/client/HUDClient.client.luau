@@ -431,8 +431,8 @@ local function inspect(id: string)
 	menu.Visible = false
 	local model = gunTemplate:Clone()
 	model.Name = "Inspect"
-	inspectShot = if slot == "Shot" then id else nil
-	Shared.dressGun(model, if inspectShot then player:GetAttribute("EqGun") or "Default" else id)
+	inspectShot = if slot == "Shot" then id else item.shot -- M32: a Mythic gun fires its own shot
+	Shared.dressGun(model, if slot == "Shot" then player:GetAttribute("EqGun") or "Default" else id)
 	for _, part in model:GetChildren() do
 		if part:IsA("BasePart") then
 			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
