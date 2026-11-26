@@ -827,16 +827,32 @@ local function setMover(mover: Mover, on: boolean)
 	mover.target = if on then 1 else 0
 end
 
+-- M40: the latched seals of the level being played, in site order. litSeals("L5_Seal") = "" to "ABC".
+local function litSeals(prefix: string): string
+	local lit = ""
+	for _, site in { "A", "B", "C" } do
+		local signal = signals[prefix .. site]
+		if signal and signal.latched then
+			lit ..= site
+		end
+	end
+	return lit
+end
+
 local function tickPlates()
 	for name, signal in signals do
+		local prefix, site = string.match(name, "^(L%d+_Seal)(%u)$") -- M40: an island seal
+		local pressedNow = false
 		for _, plate in signal.plates do
 			local pressed = platePressed(plate)
 			if plate:GetAttribute("Pressed") ~= pressed then
 				plate:SetAttribute("Pressed", pressed)
 				plate.Material = if pressed then Enum.Material.Neon else plateMaterial[plate]
+				pressedNow = pressedNow or pressed
 			end
 		end
 		local on = signalOn(name)
+		local wasLatched = signal.latched
 		if on ~= signal.on then
 			signal.on = on
 			for _, mover in signal.movers do
@@ -845,6 +861,15 @@ local function tickPlates()
 				end
 				setMover(mover, on)
 			end
+		end
+		if prefix and site and signal.latched and not wasLatched then
+			notify:FireAllClients("Toast", { text = Shared.sealText(litSeals(prefix), site) })
+		elseif site and pressedNow and not on and #signal.plates > 1 then
+			local beam = false
+			for _, plate in signal.plates do
+				beam = beam or (not plate:GetAttribute("Pressed") and CollectionService:HasTag(plate, "LaserReceiver"))
+			end
+			notify:FireAllClients("Toast", { text = Shared.sealHalfText(site, beam) })
 		end
 	end
 end
@@ -1317,6 +1342,13 @@ local function goToLevel(n: number, reason: string): boolean
 		task.spawn(placeAtCheckpoint, player)
 		syncLens(player)
 	end
+	if signals["L" .. n .. "_SealA"] then -- M40: an island says what it wants, after the arrival
+		task.delay(2, function()
+			if level == data.folder then
+				notify:FireAllClients("Toast", { text = Shared.sealText("", nil) })
+			end
+		end)
+	end
 	print(string.format("[Level] now playing level %d (%s)", n, reason))
 	return true
 end
@@ -1539,11 +1571,17 @@ end
 local hintUntil: { [Player]: number } = {}
 local function grantHint(player: Player)
 	hintUntil[player] = os.clock() + C.HintSeconds
-	local text = Shared.hintText(
-		ReplicatedStorage:GetAttribute("Level") or 0,
-		player:GetAttribute("CheckpointOrder") or 0,
-		ReplicatedStorage:GetAttribute("Mode") or "Solo"
-	)
+	local n = ReplicatedStorage:GetAttribute("Level") or 0
+	local order = player:GetAttribute("CheckpointOrder") or 0
+	local text = Shared.hintText(n, order, ReplicatedStorage:GetAttribute("Mode") or "Solo")
+	-- M40: on an island, a lit site's hint (any hint once all three are lit) says what is left.
+	if signals["L" .. n .. "_SealA"] then
+		local lit = litSeals("L" .. n .. "_Seal")
+		local site = string.sub("ABC", order, order) -- site pads A, B, C are Orders 1, 2, 3 (BuildLevels `island`)
+		if lit == "ABC" or (site ~= "" and string.find(lit, site, 1, true)) then
+			text = Shared.sealText(lit, nil)
+		end
+	end
 	notify:FireClient(player, "Hint", { seconds = C.HintSeconds, text = text })
 end
 

@@ -1393,27 +1393,27 @@ Shared.Hints = {
 			Duo = "The Night player jumps first. Then press E for the other.",
 		},
 	},
-	-- Levels 5 and 6 (M18): section 9 of level-5-lens-workshop.md and level-6-mirror-works.md.
+	-- Levels 5 and 6: PLAN.md M40 (these win over section 9 of the level documents).
 	[5] = {
-		[0] = "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal.",
+		[0] = "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal. Then light the 3 tower seals.",
 		-- M24 island: Orders 1 to 3 are sites A to C, done in any order.
-		[1] = "Portal onto the night stack. Jump under the sun deck and press E at the top.",
-		[2] = "Walk into the sun pen at night, press E inside. Day portal on its wall, then the cube.",
-		[3] = "Beam pair first. Then hop the night stones east and stand on the moon plate.",
+		[1] = "Gold tower: Night portal on the far wall (on the rock), Day portal on the near wall, walk in. Then jump under the sun deck and press E mid-air.",
+		[2] = "Teal tower: Night portal on the mesa wall. At night walk into the sun pen, press E, Day portal on its wall. Carry the cube (F) through onto the moon plate.",
+		[3] = "Violet tower: Night portal where the lamp's beam hits, Day portal on the wall facing the receiver. Then hop the night stones east onto the moon plate.",
 	},
 	[6] = {
-		[0] = "Far brass wall first, press E, then the near one, and walk in.",
+		[0] = "Far brass wall first, press E, then the near one, and walk in. Then light the 3 tower seals.",
 		[1] = {
-			Solo = "Stand on the sun plate and press E: your echo holds the gate. Cross the night bridge.",
-			Duo = "One of you holds the sun plate while the other walks through.",
+			Solo = "Gold tower: portal over to the plateau. Stand on the sun plate and press E: your echo holds the gate. Cross the night bridge to the seal plate.",
+			Duo = "Gold tower: portal over to the plateau. One of you holds the sun plate while the other crosses the night bridge to the seal plate.",
 		},
 		[2] = {
-			Solo = "Night portal below, Day portal up top. Bring the sun cube down to the moon plate, go back up.",
-			Duo = "One stays on the moon plate. The other portals over to the sun plate.",
+			Solo = "Teal tower: Night portal on the low wall, Day portal on the mesa wall. Bring the cube (F) down onto the moon plate, then go back up onto the sun plate.",
+			Duo = "Teal tower: one of you stands on the moon plate below while the other portals up onto the sun plate on the mesa.",
 		},
 		[3] = {
-			Solo = "Send the beam through your pair. Then let your echo hold the moon plate.",
-			Duo = "Make the beam pair. One holds the moon plate, the other walks out.",
+			Solo = "Violet tower: Night portal where the beam hits, Day portal facing the receiver. Then stand on the moon plate, or let your echo hold it.",
+			Duo = "Violet tower: Night portal where the beam hits, Day portal facing the receiver. One of you holds the moon plate.",
 		},
 	},
 	-- Level 7, the Eclipse Tower (Level 5 until M18; its document is level-5-eclipse-tower.md).
@@ -1476,6 +1476,31 @@ function Shared.hintText(level: number, order: number, mode: string): string
 	return entry or "Look closely at the other world."
 end
 
+-- M40: the island seal toasts. `lit` is the lit sites in order ("" to "ABC"), `just` the
+-- one that has just lit (nil for a hint).
+local SEAL = { A = "Gold", B = "Teal", C = "Violet" }
+function Shared.sealText(lit: string, just: string?): string
+	if lit == "" then
+		return "Light the gold, teal and violet tower seals, in any order. Each opens a gate on the exit bridge."
+	end
+	local dark = {}
+	for _, site in { "A", "B", "C" } do
+		if not string.find(lit, site, 1, true) then
+			table.insert(dark, string.lower(SEAL[site]))
+		end
+	end
+	local count = (3 - #dark) .. " of 3"
+	local head = if just then SEAL[just] .. " seal lit! " .. count .. "." else count .. " seals lit."
+	if #dark == 0 then
+		return head .. " The exit bridge is open."
+	end
+	return head .. " Still dark: the " .. table.concat(dark, " and ") .. (if #dark == 1 then " tower." else " towers.")
+end
+
+function Shared.sealHalfText(site: string, beam: boolean): string
+	return "Half the " .. string.lower(SEAL[site]) .. " seal! " .. (if beam then "Its beam" else "Its other plate") .. " must be on at the same time."
+end
+
 -- Runs the examples from PLAN.md 5.3 for the pure functions. Errors on the first failure.
 function Shared.selfTest()
 	-- M31b: every Legendary and Mythic finish has an aura and a glow; every such shot an extra.
@@ -1517,8 +1542,17 @@ function Shared.selfTest()
 	assert(Shared.hintText(1, 2, "Solo") == "Jump from the last petal and press E in the air.", "hintText(1,2)")
 	assert(Shared.hintText(7, 3, "Duo") == Shared.hintText(7, 3, "Solo"), "one text for both modes")
 	assert(Shared.hintText(7, 8, "Duo") == "Wait for the right half of the clock, then cross together.", "hintText(7,8)")
-	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal.", "hintText(5,0)")
-	assert(Shared.hintText(6, 2, "Duo") == "One stays on the moon plate. The other portals over to the sun plate.", "hintText(6,2,Duo)")
+	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal. Then light the 3 tower seals.", "hintText(5,0)")
+	assert(Shared.hintText(6, 2, "Duo") == "Teal tower: one of you stands on the moon plate below while the other portals up onto the sun plate on the mesa.", "hintText(6,2,Duo)")
+	-- M40
+	assert(Shared.sealText("", nil) == "Light the gold, teal and violet tower seals, in any order. Each opens a gate on the exit bridge.", "sealText goal")
+	assert(Shared.sealText("B", "B") == "Teal seal lit! 1 of 3. Still dark: the gold and violet towers.", "sealText B")
+	assert(Shared.sealText("AB", "A") == "Gold seal lit! 2 of 3. Still dark: the violet tower.", "sealText AB")
+	assert(Shared.sealText("ABC", "C") == "Violet seal lit! 3 of 3. The exit bridge is open.", "sealText ABC")
+	assert(Shared.sealText("AC", nil) == "2 of 3 seals lit. Still dark: the teal tower.", "sealText AC hint")
+	assert(Shared.sealText("ABC", nil) == "3 of 3 seals lit. The exit bridge is open.", "sealText ABC hint")
+	assert(Shared.sealHalfText("B", false) == "Half the teal seal! Its other plate must be on at the same time.", "sealHalfText B")
+	assert(Shared.sealHalfText("C", true) == "Half the violet seal! Its beam must be on at the same time.", "sealHalfText C")
 	for _, row in { { 0, "" }, { 1, "" }, { 2, "OutlineRose" }, { 3, "OutlineRose" }, { 4, "OutlineRose,FlashStarburst" }, { 5, "OutlineRose,FlashStarburst,LanternMoonglass" } } do
 		assert(table.concat(Shared.shardCosmetics(row[1]), ",") == row[2], "shardCosmetics(" .. row[1] .. ")")
 	end
