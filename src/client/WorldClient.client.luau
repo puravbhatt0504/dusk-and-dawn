@@ -1096,8 +1096,9 @@ end)
 -- right stick turns the view, the body turns with it, and the camera stops short of walls.
 -- ponytail: touch screens stay in first person (no drag-to-look here); the choice is not saved.
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local SHOULDER = Vector3.new(2, 1.5, 11) -- right, up and back from the head, in view space
-local view3 = { on = false, yaw = 0, pitch = 0, stick = Vector2.zero }
+local view3 = { on = false, yaw = 0, pitch = 0, stick = Vector2.zero, look = Vector2.zero, relock = false }
 -- Roblox's first-person transparency leaves the body hidden (1) and only re-applies on a change,
 -- so this client shows the body in third person and hides it again on the way back.
 local function bodyHidden(hidden: boolean)
@@ -1123,6 +1124,7 @@ local function setThirdPerson(on: boolean)
 	if humanoid then
 		humanoid.AutoRotate = not on
 	end
+	view3.relock = true
 end
 ContextActionService:BindAction("ToggleView", function(_, state)
 	if state == Enum.UserInputState.Begin then
@@ -1132,7 +1134,21 @@ end, false, Enum.KeyCode.V, Enum.KeyCode.ButtonR3)
 UserInputService.InputChanged:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.Thumbstick2 then
 		view3.stick = Vector2.new(input.Position.X, input.Position.Y)
+	elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+		view3.look += Vector2.new(input.Delta.X, input.Delta.Y)
 	end
+end)
+-- M43 (owner, 26 Nov 2026: "sometimes the camera gets locked in tpp and i gotta switch back out
+-- in fpp and hold right click to unlock camera"): the engine lets go of the mouse when the window
+-- loses focus or the Roblox menu opens, and a MouseBehavior written with the same value every
+-- frame never asks for it back. So after either one, and on every V, the mouse is let go for one
+-- frame (`relock`) and the lock is taken again; in both views. Third person also turns by the
+-- InputChanged movement when GetMouseDelta reads nothing (it is zero while the mouse is not held).
+UserInputService.WindowFocused:Connect(function()
+	view3.relock = true
+end)
+GuiService.MenuClosed:Connect(function()
+	view3.relock = true
 end)
 player.CharacterAdded:Connect(function(character)
 	if view3.on then
@@ -1140,6 +1156,15 @@ player.CharacterAdded:Connect(function(character)
 	end
 end)
 RunService:BindToRenderStep("ThirdPerson", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local look = view3.look
+	view3.look = Vector2.zero
+	if view3.relock then
+		view3.relock = false
+		if not UserInputService.MouseIconEnabled then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default -- this frame only (M43)
+			return
+		end
+	end
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head") :: BasePart?
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -1153,6 +1178,9 @@ RunService:BindToRenderStep("ThirdPerson", Enum.RenderPriority.Camera.Value + 1,
 	UserInputService.MouseBehavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
 	if not free then
 		local delta = UserInputService:GetMouseDelta()
+		if delta.Magnitude == 0 then
+			delta = look -- M43: the mouse is not held, so read its movement instead
+		end
 		view3.yaw -= delta.X * 0.004
 		view3.pitch -= delta.Y * 0.004
 	end
