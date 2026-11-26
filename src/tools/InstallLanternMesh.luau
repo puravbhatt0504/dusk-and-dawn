@@ -1,9 +1,10 @@
 -- InstallLanternMesh (PLAN.md M39), written by src/tools/make_lantern.py: do not edit by hand.
--- After File > Import 3D of assets/models/lantern_keeper.obj (units studs, one Model, left in
--- Workspace), paste into the Command Bar (Edit mode). The Model becomes
--- ReplicatedStorage.SkinMeshes.Lantern: its MeshParts anchored, coloured, with attribute Rest
--- (the CFrame from the lantern's Body centre, found from the Origin and Muzzle markers, which are
--- then removed). Prints one [Install] line.
+-- After File > Import 3D of assets/models/lantern_keeper.obj or lantern_extras.obj (M41) (units
+-- studs, one Model, left in Workspace), paste into the Command Bar (Edit mode). The Model becomes
+-- ReplicatedStorage.SkinMeshes.Lantern or .LanternExtras: its MeshParts anchored, coloured, with
+-- attribute Rest (the CFrame from the lantern's Body centre, found from the Origin and Muzzle
+-- markers, which are then removed). Then the four looks are built from those (M41). Prints one
+-- [Install] line per model and per look.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SPEC = {
 	Lantern = { model = "lantern_keeper", muzzle = Vector3.new(0.0000, 0.0000, -0.5000), parts = {
@@ -11,6 +12,10 @@ local SPEC = {
 			Copper = { colour = "E07A2E", material = "Metal", transparency = 0.0, anim = nil },
 			Glass = { colour = "FFE2A0", material = "Glass", transparency = 0.35, anim = nil },
 			Flame = { colour = "FFC94A", material = "Neon", transparency = 0.0, anim = nil },
+		} },
+	LanternExtras = { model = "lantern_extras", muzzle = Vector3.new(0.0000, 0.0000, -0.5000), parts = {
+			Petals = { colour = "F2B53A", material = "SmoothPlastic", transparency = 0.0, anim = nil },
+			Gears = { colour = "E07A2E", material = "Metal", transparency = 0.0, anim = nil },
 		} },
 }
 local store = ReplicatedStorage:FindFirstChild("SkinMeshes") or Instance.new("Folder")
@@ -58,4 +63,38 @@ for gunId, spec in SPEC do
 	out.Parent = store
 	model:Destroy()
 	print(string.format("[Install] SkinMeshes %s: %d MeshParts%s", gunId, count, if fix == CFrame.new() then "" else ", turned round"))
+end
+
+-- M41: the four Lantern looks, copies of SkinMeshes.Lantern's MeshParts recoloured (a part not
+-- named keeps the Keeper's look) plus one MeshPart of SkinMeshes.LanternExtras. Copies, so no upload.
+local LOOKS = {
+	LanternMoonglass = { extra = nil, parts = { Brass = { colour = "E8F0FF", material = "Metal", transparency = 0 }, Copper = { colour = "4DA3FF", material = "Metal", transparency = 0 }, Glass = { colour = "E8F0FF", material = "Glass", transparency = 0.3 }, Flame = { colour = "5CE1E6", material = "Neon", transparency = 0 } } },
+	LanternPaper = { extra = nil, parts = { Brass = { colour = "E07A2E", material = "Wood", transparency = 0 }, Copper = { colour = "E07A2E", material = "Wood", transparency = 0 }, Glass = { colour = "FFF4D6", material = "Fabric", transparency = 0.2 } } },
+	LanternSunflower = { extra = "Petals", parts = { Copper = { colour = "E07A2E", material = "SmoothPlastic", transparency = 0 } } },
+	LanternClockwork = { extra = "Gears", parts = { Copper = { colour = "F2B53A", material = "Metal", transparency = 0 } } },
+}
+local base, extras = store:FindFirstChild("Lantern"), store:FindFirstChild("LanternExtras")
+assert(base, "no SkinMeshes.Lantern: import lantern_keeper.obj first")
+for id, look in LOOKS do
+	local out = Instance.new("Model")
+	out.Name = id
+	for _, mesh in base:GetChildren() do
+		local part = mesh:Clone()
+		local p = look.parts[part.Name]
+		if p then
+			part.Color, part.Material, part.Transparency = Color3.fromHex(p.colour), (Enum.Material :: any)[p.material], p.transparency
+		end
+		part.Parent = out
+	end
+	if look.extra then
+		local extra = extras and extras:FindFirstChild(look.extra)
+		assert(extra, id .. ": no SkinMeshes.LanternExtras." .. look.extra .. ": import lantern_extras.obj first")
+		extra:Clone().Parent = out
+	end
+	local old = store:FindFirstChild(id)
+	if old then
+		old:Destroy()
+	end
+	out.Parent = store
+	print(string.format("[Install] SkinMeshes %s: %d MeshParts", id, #out:GetChildren()))
 end

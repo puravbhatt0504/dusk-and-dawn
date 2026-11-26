@@ -754,9 +754,10 @@ INSTALL_HEADER = """-- InstallSkinMeshes (PLAN.md M33), written by src/tools/mak
 """
 
 
-def write_installer(data, script="InstallSkinMeshes", prefix="mythic_", header=INSTALL_HEADER):
+def write_installer(data, script="InstallSkinMeshes", prefix="mythic_", header=INSTALL_HEADER, footer=""):
     """src/tools/<script>.luau: after File > Import 3D of each <prefix><key>.obj (studs, one
-    Model each, left in Workspace), it files them as ReplicatedStorage.SkinMeshes.<id>."""
+    Model each, left in Workspace), it files them as ReplicatedStorage.SkinMeshes.<id>.
+    `footer` is Luau run after that (M41's lantern looks)."""
     rows = []
     for gid, d in data.items():
         objs = []
@@ -816,7 +817,7 @@ for gunId, spec in SPEC do
 	model:Destroy()
 	print(string.format("[Install] SkinMeshes %%s: %%d MeshParts%%s", gunId, count, if fix == CFrame.new() then "" else ", turned round"))
 end
-""" % "\n".join(rows)
+""" % "\n".join(rows) + footer
     open(os.path.join(ROOT, "src", "tools", f"{script}.luau"), "w", newline="\n").write(src)
 
 

@@ -57,6 +57,8 @@ FILES = [
     "src/tools/M38Check.luau",
     "src/tools/M39Check.luau",
     "src/tools/M40Check.luau",
+    "src/tools/M41Check.luau",
+    "src/tools/InstallLanternMesh.luau",
 ]
 INSTALL = [  # file, service expression, class, name
     ("src/shared/Shared.luau", 'game:GetService("ReplicatedStorage")', "ModuleScript", "Shared"),

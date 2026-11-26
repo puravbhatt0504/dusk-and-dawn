@@ -941,18 +941,31 @@ end
 -- its MeshParts are cloned into the Folder `LanternMesh`, each at the PrimaryPart's CFrame * its
 -- Rest, and the part-built Body is hidden (its PointLight stays). Without it nothing changes (the
 -- fallback). Returns the MeshParts added: 4 the first time, 0 when already dressed or no mesh.
-function Shared.dressLantern(lantern: Model): number
+-- M41: `id` is a Lantern cosmetic; nil or "Default" is the Keeper's lantern, and a look with no
+-- SkinMeshes model of its own falls back to it. A lantern in another look is undressed first. The
+-- MeshParts are welded to the Body and anchored like it, so this works on a pedestal or in a hand.
+-- The folder's attribute Look names the SkinMeshes model; wearing it already returns 0.
+function Shared.dressLantern(lantern: Model, id: string?): number
 	local body = lantern.PrimaryPart
 	local meshes = game:GetService("ReplicatedStorage"):FindFirstChild("SkinMeshes")
-	local built = meshes and meshes:FindFirstChild("Lantern")
-	if not (body and built) or lantern:FindFirstChild("LanternMesh") then
+	local built = meshes and (id and id ~= "Default" and meshes:FindFirstChild(id) or meshes:FindFirstChild("Lantern"))
+	local old = lantern:FindFirstChild("LanternMesh")
+	if not (body and built) or (old and old:GetAttribute("Look") == built.Name) then
 		return 0
+	end
+	if old then
+		old:Destroy()
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "LanternMesh"
+	folder:SetAttribute("Look", built.Name)
 	for _, mesh in built:GetChildren() do
 		local part = mesh:Clone() :: BasePart
 		part.CFrame = body.CFrame * part:GetAttribute("Rest")
+		part.Anchored = body.Anchored
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1 = body, part
+		weld.Parent = part
 		part.Parent = folder
 	end
 	body.Transparency = 1

@@ -1,0 +1,15 @@
+newmtl Petals
+Kd 0.949 0.710 0.227
+d 1.00
+
+newmtl Gears
+Kd 0.878 0.478 0.180
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

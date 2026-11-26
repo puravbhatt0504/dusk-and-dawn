@@ -188,7 +188,6 @@ local function readLevel(folder: Instance): Level
 				warn("[GameServer] builder error: Lantern " .. model:GetFullName() .. " but no pedestal in its level")
 			else
 				-- The lantern never blocks, trips or weighs on anyone, and holds together.
-				Shared.dressLantern(model) -- M39: the mesh, welded below like every other part
 				for _, inst in model:GetDescendants() do
 					if inst:IsA("BasePart") then
 						inst.Anchored = true
@@ -204,6 +203,7 @@ local function readLevel(folder: Instance): Level
 						end
 					end
 				end
+				Shared.dressLantern(model) -- M39: the mesh (M41: dressLantern welds it itself)
 				local boxCFrame, boxSize = model:GetBoundingBox()
 				data.lantern = model
 				data.lanternHalf = model:GetPivot().Position.Y - (boxCFrame.Position.Y - boxSize.Y / 2)
@@ -884,8 +884,10 @@ local holder: Player? = nil -- who carries the lantern, if anyone
 local handWeld: WeldConstraint? = nil -- joins the lantern to the holder's hand
 
 -- Stands a level's lantern on a pedestal, anchored. LastPedestal is not touched here.
+-- M41: on a pedestal it is the Keeper's lantern, whoever carried it.
 local function seatLantern(data: Level, pedestal: BasePart)
 	local lantern = data.lantern :: Model
+	Shared.dressLantern(lantern)
 	for _, inst in lantern:GetDescendants() do
 		if inst:IsA("BasePart") then
 			inst.Anchored = true
@@ -1188,6 +1190,7 @@ local function takeLantern(player: Player, pedestal: BasePart): boolean
 		return false
 	end
 	local lantern = data.lantern
+	Shared.dressLantern(lantern, player:GetAttribute("EqLantern")) -- M41: the carrier's look
 	lantern:PivotTo((hand :: BasePart).CFrame * C.LanternHandOffset)
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = hand :: BasePart
@@ -1652,8 +1655,8 @@ end
 
 -- Equip: the player attribute Eq<Slot> and the saved `equipped` follow a valid choice.
 -- Outline tints are drawn by every client's WorldClient from EqOutline.
--- ponytail: flash and lantern looks are stored but not drawn yet; they need the templates
--- in ReplicatedStorage.Cosmetics (art, M12).
+-- ponytail: flash looks are stored but not drawn yet; they need the templates in
+-- ReplicatedStorage.Cosmetics (art, M12). Lantern looks show on the carried lantern (M41).
 function equipItem(player: Player, slot: string, id: string)
 	player:SetAttribute("Eq" .. slot, id)
 	local data = Data.get(player)
@@ -1664,6 +1667,8 @@ function equipItem(player: Player, slot: string, id: string)
 		applyTrail(player)
 	elseif slot == "Gun" then
 		dressLens(player)
+	elseif slot == "Lantern" and holder == player and current and current.lantern then
+		Shared.dressLantern(current.lantern, id)
 	end
 end
 local equip = remotes:WaitForChild("Equip") :: RemoteEvent
@@ -1790,6 +1795,15 @@ if RunService:IsStudio() then
 		end
 		return Shop.openCrate(player, r)
 	end
+	-- M41: wear any cosmetic without owning it (src/tools/M41Check.luau; passes cannot be bought in Studio).
+	local testEquip = Instance.new("RemoteEvent")
+	testEquip.Name = "TestEquip"
+	testEquip.Parent = remotes
+	testEquip.OnServerEvent:Connect(function(player, slot, id)
+		if typeof(slot) == "string" and typeof(id) == "string" and Shared.cosmetic(slot, id) then
+			equipItem(player, slot, id)
+		end
+	end)
 end
 
 ----------------------------------------------------------------------------------------

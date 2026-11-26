@@ -36,5 +36,96 @@
     "anim": null
    }
   ]
+ },
+ "LanternExtras": {
+  "key": "extras",
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.5
+  ],
+  "objects": [
+   {
+    "name": "Petals",
+    "colour": "F2B53A",
+    "material": "SmoothPlastic",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Gears",
+    "colour": "E07A2E",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   }
+  ]
+ },
+ "Looks": {
+  "LanternMoonglass": {
+   "extra": null,
+   "parts": {
+    "Brass": {
+     "colour": "E8F0FF",
+     "material": "Metal",
+     "transparency": 0
+    },
+    "Copper": {
+     "colour": "4DA3FF",
+     "material": "Metal",
+     "transparency": 0
+    },
+    "Glass": {
+     "colour": "E8F0FF",
+     "material": "Glass",
+     "transparency": 0.3
+    },
+    "Flame": {
+     "colour": "5CE1E6",
+     "material": "Neon",
+     "transparency": 0
+    }
+   }
+  },
+  "LanternPaper": {
+   "extra": null,
+   "parts": {
+    "Brass": {
+     "colour": "E07A2E",
+     "material": "Wood",
+     "transparency": 0
+    },
+    "Copper": {
+     "colour": "E07A2E",
+     "material": "Wood",
+     "transparency": 0
+    },
+    "Glass": {
+     "colour": "FFF4D6",
+     "material": "Fabric",
+     "transparency": 0.2
+    }
+   }
+  },
+  "LanternSunflower": {
+   "extra": "Petals",
+   "parts": {
+    "Copper": {
+     "colour": "E07A2E",
+     "material": "SmoothPlastic",
+     "transparency": 0
+    }
+   }
+  },
+  "LanternClockwork": {
+   "extra": "Gears",
+   "parts": {
+    "Copper": {
+     "colour": "F2B53A",
+     "material": "Metal",
+     "transparency": 0
+    }
+   }
+  }
  }
 }
