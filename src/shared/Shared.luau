@@ -937,6 +937,29 @@ function Shared.dressGun(gun: Instance, id: string?): Vector3?
 	return Shared.skinPoint(model, model.muzzle[1], model.muzzle[2], 0)
 end
 
+-- M39: the carried lantern's look. With ReplicatedStorage.SkinMeshes.Lantern (InstallLanternMesh)
+-- its MeshParts are cloned into the Folder `LanternMesh`, each at the PrimaryPart's CFrame * its
+-- Rest, and the part-built Body is hidden (its PointLight stays). Without it nothing changes (the
+-- fallback). Returns the MeshParts added: 4 the first time, 0 when already dressed or no mesh.
+function Shared.dressLantern(lantern: Model): number
+	local body = lantern.PrimaryPart
+	local meshes = game:GetService("ReplicatedStorage"):FindFirstChild("SkinMeshes")
+	local built = meshes and meshes:FindFirstChild("Lantern")
+	if not (body and built) or lantern:FindFirstChild("LanternMesh") then
+		return 0
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "LanternMesh"
+	for _, mesh in built:GetChildren() do
+		local part = mesh:Clone() :: BasePart
+		part.CFrame = body.CFrame * part:GetAttribute("Rest")
+		part.Parent = folder
+	end
+	body.Transparency = 1
+	folder.Parent = lantern
+	return #folder:GetChildren()
+end
+
 -- The item with this id in this slot, or nil.
 function Shared.cosmetic(slot: string, id: string): { [string]: any }?
 	for _, item in Shared.Cosmetics[slot] or {} do

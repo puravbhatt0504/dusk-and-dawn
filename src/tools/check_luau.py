@@ -55,6 +55,7 @@ FILES = [
     "src/tools/BuildLobbyDecor.luau",
     "src/tools/M37Check.luau",
     "src/tools/M38Check.luau",
+    "src/tools/M39Check.luau",
     "src/tools/M40Check.luau",
 ]
 INSTALL = [  # file, service expression, class, name

@@ -668,9 +668,10 @@ def check_closed(gid, name, sh):
     assert not bad, (gid, name, len(bad), "edges not walked once each way")
 
 
-def write(g):
-    lines = [f"# Dusk & Dawn Mythic {g.id} (PLAN.md M33), made by src/tools/make_mythics.py. Studs, -Z forward, origin at the grip.",
-             f"mtllib mythic_{g.key}.mtl"]
+def write(g, stem=None, header=None):
+    stem = stem or f"mythic_{g.key}"
+    lines = [header or f"# Dusk & Dawn Mythic {g.id} (PLAN.md M33), made by src/tools/make_mythics.py. Studs, -Z forward, origin at the grip.",
+             f"mtllib {stem}.mtl"]
     vb = tb = nb = 1
     total, reach = 0, 0.0
     for name, o in g.objects.items():
@@ -717,12 +718,12 @@ def write(g):
         total += len(sh.tris)
         reach = max(reach, max(math.sqrt(dot(sh.v[i], sh.v[i])) for i in used))
     assert reach <= MAX_REACH, (g.id, reach)
-    open(os.path.join(OUT, f"mythic_{g.key}.obj"), "w", newline="\n").write("\n".join(lines) + "\n")
+    open(os.path.join(OUT, f"{stem}.obj"), "w", newline="\n").write("\n".join(lines) + "\n")
     mtl = []
     for name, o in g.objects.items():
         r, gg, b = (int(o["colour"][k:k + 2], 16) / 255 for k in (0, 2, 4))
         mtl += [f"newmtl {name}", f"Kd {r:.3f} {gg:.3f} {b:.3f}", f"d {1 - o['transparency']:.2f}", ""]
-    open(os.path.join(OUT, f"mythic_{g.key}.mtl"), "w", newline="\n").write("\n".join(mtl))
+    open(os.path.join(OUT, f"{stem}.mtl"), "w", newline="\n").write("\n".join(mtl))
     print(f"[Mythics] {g.id}: {len(g.objects)} objects, {total} triangles, reach {reach:.2f} studs")
     return total
 
@@ -744,9 +745,18 @@ def lua_vec(v):
     return "Vector3.new(%s)" % ", ".join("%.4f" % c for c in v)
 
 
-def write_installer(data):
-    """src/tools/InstallSkinMeshes.luau: after File > Import 3D of each mythic_<key>.obj (studs, one
-    Model each, left in Workspace), it files them as ReplicatedStorage.SkinMeshes.<GunId>."""
+INSTALL_HEADER = """-- InstallSkinMeshes (PLAN.md M33), written by src/tools/make_mythics.py: do not edit by hand.
+-- After File > Import 3D of assets/models/mythic_<key>.obj (units studs, one Model each, left in
+-- Workspace), paste into the Command Bar (Edit mode). Each Model becomes
+-- ReplicatedStorage.SkinMeshes.<GunId>: its MeshParts anchored, coloured, with attribute Rest
+-- (the CFrame from the Handle, found from the Origin and Muzzle markers, which are then removed)
+-- and, for moving pieces, Spin, Bob, Phase and SpinPivot. Prints one [Install] line per gun.
+"""
+
+
+def write_installer(data, script="InstallSkinMeshes", prefix="mythic_", header=INSTALL_HEADER):
+    """src/tools/<script>.luau: after File > Import 3D of each <prefix><key>.obj (studs, one
+    Model each, left in Workspace), it files them as ReplicatedStorage.SkinMeshes.<id>."""
     rows = []
     for gid, d in data.items():
         objs = []
@@ -755,14 +765,8 @@ def write_installer(data):
             anim = "nil" if not a else "{ spin = %s, bob = %s, phase = %s, pivot = %s }" % (
                 lua_vec(a["spin"]), lua_vec(a["bob"]), a["phase"], lua_vec(a["pivot"]) if a["pivot"] else "nil")
             objs.append('\t\t\t%s = { colour = "%s", material = "%s", transparency = %s, anim = %s },' % (o["name"], o["colour"], o["material"], o["transparency"], anim))
-        rows.append('\t%s = { model = "mythic_%s", muzzle = %s, parts = {\n%s\n\t\t} },' % (gid, d["key"], lua_vec(d["muzzle"]), "\n".join(objs)))
-    src = """-- InstallSkinMeshes (PLAN.md M33), written by src/tools/make_mythics.py: do not edit by hand.
--- After File > Import 3D of assets/models/mythic_<key>.obj (units studs, one Model each, left in
--- Workspace), paste into the Command Bar (Edit mode). Each Model becomes
--- ReplicatedStorage.SkinMeshes.<GunId>: its MeshParts anchored, coloured, with attribute Rest
--- (the CFrame from the Handle, found from the Origin and Muzzle markers, which are then removed)
--- and, for moving pieces, Spin, Bob, Phase and SpinPivot. Prints one [Install] line per gun.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        rows.append('\t%s = { model = "%s%s", muzzle = %s, parts = {\n%s\n\t\t} },' % (gid, prefix, d["key"], lua_vec(d["muzzle"]), "\n".join(objs)))
+    src = header + """local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SPEC = {
 %s
 }
@@ -813,7 +817,7 @@ for gunId, spec in SPEC do
 	print(string.format("[Install] SkinMeshes %%s: %%d MeshParts%%s", gunId, count, if fix == CFrame.new() then "" else ", turned round"))
 end
 """ % "\n".join(rows)
-    open(os.path.join(ROOT, "src", "tools", "InstallSkinMeshes.luau"), "w", newline="\n").write(src)
+    open(os.path.join(ROOT, "src", "tools", f"{script}.luau"), "w", newline="\n").write(src)
 
 
 def main():

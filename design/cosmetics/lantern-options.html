@@ -1,0 +1,230 @@
+<title>Lantern Options</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: the same turntable board as Prism Glass Options; the carried lantern on its 4 x 4 x 4 pedestal, four looks side by side, under the cave or the tower sky. */
+:root {
+  --ink: #121419; --panel: #1b1e25; --line: #2b303a; --text: #eceff4; --muted: #9aa2b1;
+  --gold: #f2b53a; --cyan: #5ce1e6;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Inter, system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--ink); color: var(--text); font-family: var(--body); margin: 0; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+header { display: grid; gap: 8px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 4vw, 40px); letter-spacing: .02em; margin: 0; text-transform: uppercase; text-wrap: balance; }
+h1 span { color: var(--gold); }
+.sub { color: var(--muted); margin: 0; max-width: 72ch; line-height: 1.5; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bar span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-right: 4px; }
+.bar button { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 7px 14px; cursor: pointer; }
+.bar button:hover { color: var(--text); border-color: #444b58; }
+.bar button[aria-pressed="true"] { color: var(--text); border-color: var(--gold); box-shadow: inset 0 -3px 0 var(--gold); }
+.bar button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.card.now { border-style: dashed; }
+.view { position: relative; aspect-ratio: 16 / 10; max-width: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.info { padding: 12px 14px 14px; display: grid; gap: 6px; }
+.info .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.info h2 { font-family: var(--display); font-size: 24px; margin: 0; letter-spacing: .03em; text-transform: uppercase; }
+.tag { font-family: var(--display); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; color: var(--gold); }
+.card.now .tag { color: var(--muted); }
+.spec { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spec i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, .25); vertical-align: -1px; margin-right: 5px; }
+.spec b { color: var(--text); font-weight: 500; }
+.note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.foot { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; max-width: 90ch; }
+.status { position: absolute; right: 10px; top: 8px; color: #5b6676; font-size: 12px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Lantern <span>options</span></h1>
+    <p class="sub">The lantern you carry in Level 3 (The Relay) and Level 7 (Eclipse Tower) is a plain glowing box today. These are three mesh lanterns to replace it, each shown on its 4 &times; 4 &times; 4 pedestal. All three stand exactly where the box stood, keep its gold light, and have a bail on top that meets the hand. Drag any lantern to turn it.</p>
+  </header>
+  <div class="bar" role="group" aria-label="Background">
+    <span>Seen in</span>
+    <button type="button" id="bg-cave" aria-pressed="true">The Relay cave</button>
+    <button type="button" id="bg-sky" aria-pressed="false">Eclipse Tower sky</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="foot">Materials stand in for Roblox's Metal, Glass and Neon, so Studio will look a little flatter. Only the chosen lantern gets imported (one mesh upload, which you approve). The box stays in the place as the hit box and the light, and it shows again if the mesh is ever missing. Sizes: 1.7 studs wide, 3.5 tall with the bail, the box is 2 &times; 3 &times; 2.</p>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const OPTIONS = [
+  { id: "now", tag: "In game now", name: "Glowing box",
+    note: "One Neon part, 2 by 3 by 2 studs, with a gold light inside. Reads as a block, not a lantern." },
+  { id: "keeper", tag: "Option A", name: "Keeper's lantern",
+    note: "A six-sided brass frame with warm glass, a copper roof and a chimney, and a flame on a wick cup inside. The classic storm lantern." },
+  { id: "dawn", tag: "Option B", name: "Dusk & Dawn lantern",
+    note: "The same frame with three gold panes and three cyan panes, so it carries the Day half and the Night half of the sky. A cream-white flame." },
+  { id: "globe", tag: "Option C", name: "Storm globe",
+    note: "A round glass globe in a wire guard on a brass fuel tank, with a copper cap and a tall bail. Softer and rounder from every side." },
+];
+const SKIES = {
+  cave: { stops: ["#07090e", "#10151f", "#1a2230"], key: 0.35, hemi: 0.12, env: 0.25 },
+  sky: { stops: ["#5fb6ee", "#cfeaff", "#f7fcff"], key: 2.2, hemi: 0.5, env: 1 },
+};
+
+function skyTexture([top, mid, low]) {
+  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+  const g = c.getContext("2d"), grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, top); grad.addColorStop(0.55, mid); grad.addColorStop(1, low);
+  g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const skies = { cave: skyTexture(SKIES.cave.stops), sky: skyTexture(SKIES.sky.stops) };
+
+function parseOBJ(text) {
+  const V = [], N = [], objs = {};
+  let cur = null;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("v ")) { const p = line.split(" "); V.push(+p[1], +p[2], +p[3]); }
+    else if (line.startsWith("vn ")) { const p = line.split(" "); N.push(+p[1], +p[2], +p[3]); }
+    else if (line.startsWith("o ")) { cur = { pos: [], nrm: [] }; objs[line.slice(2).trim()] = cur; }
+    else if (line.startsWith("f ")) {
+      for (const q of line.trim().split(" ").slice(1)) {
+        const [vi, , ni] = q.split("/"); const a = (vi - 1) * 3, b = (ni - 1) * 3;
+        cur.pos.push(V[a], V[a + 1], V[a + 2]); cur.nrm.push(N[b], N[b + 1], N[b + 2]);
+      }
+    }
+  }
+  return objs;
+}
+
+// The same stand-ins as the M33 preview and Prism Glass Options.
+function material(o) {
+  const c = new THREE.Color("#" + o.colour);
+  const op = 1 - o.transparency, transparent = o.transparency > 0;
+  if (o.material === "Neon") return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(2.4), transparent, opacity: op, toneMapped: true, depthWrite: !transparent });
+  if (o.material === "Metal") return new THREE.MeshStandardMaterial({ color: c, metalness: 0.9, roughness: 0.3 });
+  if (o.material === "Glass") return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0, roughness: 0.04, transparent: true, opacity: op * 0.55, envMapIntensity: 1.6, clearcoat: 1, depthWrite: false });
+  return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.38, transparent, opacity: op });
+}
+
+const grid = document.getElementById("grid");
+const views = [];
+
+function makeCard(opt) {
+  const card = document.createElement("article");
+  card.className = "card" + (opt.id === "now" ? " now" : "");
+  card.innerHTML = `<div class="view"><canvas aria-label="${opt.name}: the lantern turning on its pedestal"></canvas><div class="status">Loading&hellip;</div></div>
+    <div class="info"><div class="row"><h2>${opt.name}</h2><span class="tag">${opt.tag}</span></div>
+    <div class="spec" data-spec></div>
+    <p class="note">${opt.note}</p></div>`;
+  grid.append(card);
+  return card;
+}
+
+function fillSpec(card, objects, tris) {
+  const sw = (o) => `<span><i style="background:#${o.colour}"></i><b>${o.name}</b> ${o.material}${o.transparency ? ` &middot; ${Math.round(o.transparency * 100)}% see-through` : ""}</span>`;
+  card.querySelector("[data-spec]").innerHTML = objects.map(sw).join("") + (tris ? `<span>${objects.length} meshes &middot; ${tris.toLocaleString("en")} triangles</span>` : "");
+}
+
+function makeView(opt, card, objs, spec) {
+  const canvas = card.querySelector("canvas");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  const key = new THREE.DirectionalLight(0xfff1dc, 2.2); key.position.set(4, 6, 3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x9fc3ff, 1.2); rim.position.set(-5, 2, -4); scene.add(rim);
+  const hemi = new THREE.HemisphereLight(0xb9c4d6, 0x1a1c22, 0.5); scene.add(hemi);
+  const glow = new THREE.PointLight(0xf2b53a, 6, 20, 1); scene.add(glow); // the Body's PointLight: Range 20, Brightness 2
+  const camera = new THREE.PerspectiveCamera(30, 16 / 10, 0.05, 100);
+  camera.position.set(7.6, 2.4, 7.1);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enableZoom = false; controls.enablePan = false;
+  controls.autoRotate = !matchMedia("(prefers-reduced-motion: reduce)").matches; controls.autoRotateSpeed = 1.4;
+  controls.target.set(0, 0.15, 0); controls.update();
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 160), 0.45, 0.4, 1.7));
+  composer.addPass(new OutputPass());
+
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshStandardMaterial({ color: 0xfff4d6, roughness: 0.8 }));
+  pedestal.position.y = -3.5; scene.add(pedestal);
+
+  let objects, tris = 0;
+  if (!spec) {
+    objects = [{ name: "Body", colour: "F2B53A", material: "Neon", transparency: 0 }];
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 3, 2), material(objects[0])));
+  } else {
+    objects = spec.objects;
+    for (const o of objects) {
+      const d = objs[o.name]; if (!d) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(d.pos, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(d.nrm, 3));
+      const mesh = new THREE.Mesh(geo, material(o));
+      if (o.transparency > 0) mesh.renderOrder = 2;
+      scene.add(mesh);
+      tris += d.pos.length / 9;
+    }
+  }
+  fillSpec(card, objects, tris);
+  card.querySelector(".status").remove();
+
+  const resize = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); composer.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  return { scene, controls, composer, key, rim, hemi };
+}
+
+function setSky(which) {
+  const s = SKIES[which];
+  for (const v of views) {
+    v.scene.background = skies[which];
+    v.key.intensity = s.key; v.rim.intensity = s.key * 0.55; v.hemi.intensity = s.hemi;
+    v.scene.traverse((m) => { if (m.material && "envMapIntensity" in m.material) m.material.envMapIntensity = (m.material.isMeshPhysicalMaterial ? 1.6 : 1) * s.env; });
+  }
+  document.getElementById("bg-cave").setAttribute("aria-pressed", String(which === "cave"));
+  document.getElementById("bg-sky").setAttribute("aria-pressed", String(which === "sky"));
+}
+document.getElementById("bg-cave").onclick = () => setSky("cave");
+document.getElementById("bg-sky").onclick = () => setSky("sky");
+
+const cards = OPTIONS.map(makeCard);
+function frame() {
+  for (const v of views) { v.controls.update(); v.composer.render(); }
+  requestAnimationFrame(frame);
+}
+
+try {
+  const props = await fetch("lantern_props.json").then(r => r.json());
+  const texts = await Promise.all(OPTIONS.slice(1).map(o => fetch(`lantern_${o.id}.obj`).then(r => r.text())));
+  views.push(makeView(OPTIONS[0], cards[0], null, null));
+  OPTIONS.slice(1).forEach((opt, i) => views.push(makeView(opt, cards[i + 1], parseOBJ(texts[i]), props[opt.id])));
+  setSky("cave");
+  frame();
+} catch (err) {
+  for (const s of document.querySelectorAll(".status")) s.textContent = "Could not load the lantern meshes: " + err.message;
+}
+</script>

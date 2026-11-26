@@ -1,0 +1,40 @@
+{
+ "Lantern": {
+  "key": "keeper",
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.5
+  ],
+  "objects": [
+   {
+    "name": "Brass",
+    "colour": "F2B53A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Copper",
+    "colour": "E07A2E",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Glass",
+    "colour": "FFE2A0",
+    "material": "Glass",
+    "transparency": 0.35,
+    "anim": null
+   },
+   {
+    "name": "Flame",
+    "colour": "FFC94A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   }
+  ]
+ }
+}

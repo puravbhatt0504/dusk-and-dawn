@@ -1,0 +1,23 @@
+newmtl Brass
+Kd 0.949 0.710 0.227
+d 1.00
+
+newmtl Copper
+Kd 0.878 0.478 0.180
+d 1.00
+
+newmtl Glass
+Kd 1.000 0.886 0.627
+d 0.65
+
+newmtl Flame
+Kd 1.000 0.788 0.290
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

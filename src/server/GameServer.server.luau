@@ -188,6 +188,7 @@ local function readLevel(folder: Instance): Level
 				warn("[GameServer] builder error: Lantern " .. model:GetFullName() .. " but no pedestal in its level")
 			else
 				-- The lantern never blocks, trips or weighs on anyone, and holds together.
+				Shared.dressLantern(model) -- M39: the mesh, welded below like every other part
 				for _, inst in model:GetDescendants() do
 					if inst:IsA("BasePart") then
 						inst.Anchored = true
