@@ -26,7 +26,7 @@ local SPEC = {
 		} },
 	GunPrism = { model = "mythic_prism", muzzle = Vector3.new(0.0000, 0.9125, -3.1250), parts = {
 			Spine = { colour = "D8E0EA", material = "Metal", transparency = 0.0, anim = nil },
-			Crystal = { colour = "D6F0FF", material = "Glass", transparency = 0.55, anim = nil },
+			Crystal = { colour = "8ED4FF", material = "Glass", transparency = 0.3, anim = nil },
 			CoreRear = { colour = "FFB89A", material = "Neon", transparency = 0.2, anim = nil },
 			Spec1 = { colour = "FF4D4D", material = "Neon", transparency = 0.0, anim = nil },
 			Spec2 = { colour = "FF9A2A", material = "Neon", transparency = 0.0, anim = nil },
@@ -34,7 +34,7 @@ local SPEC = {
 			Spec4 = { colour = "3EFFB0", material = "Neon", transparency = 0.0, anim = nil },
 			Spec5 = { colour = "5CE1E6", material = "Neon", transparency = 0.0, anim = nil },
 			Spec6 = { colour = "4B9BFF", material = "Neon", transparency = 0.0, anim = nil },
-			Prism = { colour = "FFFFFF", material = "Glass", transparency = 0.1, anim = { spin = Vector3.new(0.0000, 90.0000, 0.0000), bob = Vector3.new(0.0000, 0.0500, 0.0000), phase = 0, pivot = Vector3.new(0.0000, 0.8750, -1.0000) } },
+			Prism = { colour = "CDEBFF", material = "Glass", transparency = 0.1, anim = { spin = Vector3.new(0.0000, 90.0000, 0.0000), bob = Vector3.new(0.0000, 0.0500, 0.0000), phase = 0, pivot = Vector3.new(0.0000, 0.8750, -1.0000) } },
 			PrismCore = { colour = "FFE08A", material = "Neon", transparency = 0.0, anim = { spin = Vector3.new(0.0000, 90.0000, 0.0000), bob = Vector3.new(0.0000, 0.0500, 0.0000), phase = 0, pivot = Vector3.new(0.0000, 0.8750, -1.0000) } },
 			Beam = { colour = "FFFFFF", material = "Neon", transparency = 0.0, anim = nil },
 		} },

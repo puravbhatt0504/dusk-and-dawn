@@ -423,13 +423,13 @@ PZ_GRIP = dict(N=(70, 112), O=(122, 110), T=(104, 196), U=(56, 192))
 def prism():
     g = Gun("GunPrism", "prism", (88, 152), (338, 79))
     g.mat("Spine", "D8E0EA", "Metal")
-    g.mat("Crystal", "D6F0FF", "Glass", transparency=0.55, smooth=1)
+    g.mat("Crystal", "8ED4FF", "Glass", transparency=0.3, smooth=1)  # Ice blue (owner, 26 Nov 2026)
     g.mat("CoreRear", "FFB89A", "Neon", transparency=0.2, smooth=1)
     spectrum = ["FF4D4D", "FF9A2A", "FFE066", "3EFFB0", "5CE1E6", "4B9BFF"]
     for k, c in enumerate(spectrum):
         g.mat(f"Spec{k + 1}", c, "Neon")
     float_ = dict(pivot=(168, 82), spin=(0, 90, 0), bob=(0, 0.05, 0))
-    g.mat("Prism", "FFFFFF", "Glass", transparency=0.1, anim=float_, smooth=1)
+    g.mat("Prism", "CDEBFF", "Glass", transparency=0.1, anim=float_, smooth=1)
     g.mat("PrismCore", "FFE08A", "Neon", anim=float_, smooth=1)
     g.mat("Beam", "FFFFFF", "Neon")
 

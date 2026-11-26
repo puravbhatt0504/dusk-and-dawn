@@ -1,0 +1,235 @@
+<title>Prism Glass Options</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: the Mythic Armory inspect look from the M33 preview; four turntables of the Prism side by side under the lobby's own bright sky. */
+:root {
+  --ink: #121419; --panel: #1b1e25; --line: #2b303a; --text: #eceff4; --muted: #9aa2b1;
+  --mythic: #ff4f7a; --gold: #ffc23a;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Inter, system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--ink); color: var(--text); font-family: var(--body); margin: 0; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+header { display: grid; gap: 8px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 4vw, 40px); letter-spacing: .02em; margin: 0; text-transform: uppercase; text-wrap: balance; }
+h1 span { color: var(--mythic); }
+.sub { color: var(--muted); margin: 0; max-width: 70ch; line-height: 1.5; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bar span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-right: 4px; }
+.bar button { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 7px 14px; cursor: pointer; }
+.bar button:hover { color: var(--text); border-color: #444b58; }
+.bar button[aria-pressed="true"] { color: var(--text); border-color: var(--mythic); box-shadow: inset 0 -3px 0 var(--mythic); }
+.bar button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; min-width: 0; }
+.card.now { border-style: dashed; }
+.view { position: relative; aspect-ratio: 16 / 10; max-width: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.info { padding: 12px 14px 14px; display: grid; gap: 6px; }
+.info .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.info h2 { font-family: var(--display); font-size: 24px; margin: 0; letter-spacing: .03em; text-transform: uppercase; }
+.tag { font-family: var(--display); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; color: var(--mythic); }
+.card.now .tag { color: var(--muted); }
+.spec { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spec i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, .25); vertical-align: -1px; margin-right: 5px; }
+.spec b { color: var(--text); font-weight: 500; }
+.note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.foot { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; max-width: 90ch; }
+.status { position: absolute; right: 10px; top: 8px; color: #33414f; font-size: 12px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Prism <span>glass options</span></h1>
+    <p class="sub">In Studio the Prism's crystal body nearly vanishes against the lobby's bright sky. These are four looks for the two see-through pieces (the crystal body and the floating prism). The silver spine, the spectrum down the barrel and the glowing core don't change. Drag any gun to turn it.</p>
+  </header>
+  <div class="bar" role="group" aria-label="Background">
+    <span>Seen against</span>
+    <button type="button" id="bg-day" aria-pressed="true">Lobby day sky</button>
+    <button type="button" id="bg-night" aria-pressed="false">Night side</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="foot">Materials stand in for Roblox's Glass and Neon, and Studio will look slightly flatter. Picking one changes the colour, material and see-through amount of the existing meshes. Nothing new is uploaded and nothing is imported again.</p>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+// Each option overrides only Crystal (the body) and Prism (the floating piece).
+const OPTIONS = [
+  { id: "now", tag: "In game now", name: "Clear glass",
+    Crystal: { colour: "D6F0FF", material: "Glass", transparency: 0.55 }, Prism: { colour: "FFFFFF", material: "Glass", transparency: 0.1 },
+    note: "Pale and very see-through. On a bright sky only the spine and spectrum read." },
+  { id: "ice", tag: "Option A", name: "Ice blue",
+    Crystal: { colour: "8ED4FF", material: "Glass", transparency: 0.3 }, Prism: { colour: "CDEBFF", material: "Glass", transparency: 0.1 },
+    note: "Same clear crystal, with a stronger blue and less see-through. Stays closest to the approved design." },
+  { id: "smoke", tag: "Option B", name: "Smoke quartz",
+    Crystal: { colour: "5D7790", material: "Glass", transparency: 0.25 }, Prism: { colour: "A9BED2", material: "Glass", transparency: 0.1 },
+    note: "Dark crystal, so the shape stands out on any sky, and the core and spectrum glow through it." },
+  { id: "lit", tag: "Option C", name: "Lit crystal",
+    Crystal: { colour: "9FE8FF", material: "Neon", transparency: 0.45 }, Prism: { colour: "FFF4D6", material: "Neon", transparency: 0.3 },
+    note: "The crystal glows by itself. Strongest on the night side, softer on a bright sky." },
+];
+const SKIES = { day: ["#5fb6ee", "#cfeaff", "#f7fcff"], night: ["#060d1c", "#132544", "#2a3d63"] };
+
+function skyTexture([top, mid, low]) {
+  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+  const g = c.getContext("2d"), grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, top); grad.addColorStop(0.55, mid); grad.addColorStop(1, low);
+  g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const skies = { day: skyTexture(SKIES.day), night: skyTexture(SKIES.night) };
+
+function parseOBJ(text) {
+  const V = [], N = [], objs = {};
+  let cur = null;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("v ")) { const p = line.split(" "); V.push(+p[1], +p[2], +p[3]); }
+    else if (line.startsWith("vn ")) { const p = line.split(" "); N.push(+p[1], +p[2], +p[3]); }
+    else if (line.startsWith("o ")) { cur = { pos: [], nrm: [] }; objs[line.slice(2).trim()] = cur; }
+    else if (line.startsWith("f ")) {
+      for (const q of line.trim().split(" ").slice(1)) {
+        const [vi, , ni] = q.split("/"); const a = (vi - 1) * 3, b = (ni - 1) * 3;
+        cur.pos.push(V[a], V[a + 1], V[a + 2]); cur.nrm.push(N[b], N[b + 1], N[b + 2]);
+      }
+    }
+  }
+  return objs;
+}
+
+// Same stand-ins as the M33 preview, so options compare fairly with what was approved.
+function material(o) {
+  const c = new THREE.Color("#" + o.colour);
+  const op = 1 - o.transparency, transparent = o.transparency > 0;
+  if (o.material === "Neon") return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(2.4), transparent, opacity: op, toneMapped: true, depthWrite: !transparent });
+  if (o.material === "Metal") return new THREE.MeshStandardMaterial({ color: c, metalness: 0.9, roughness: 0.3 });
+  if (o.material === "Glass") return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0, roughness: 0.04, transparent: true, opacity: op * 0.55, envMapIntensity: 1.6, clearcoat: 1, depthWrite: false });
+  return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.38, transparent, opacity: op });
+}
+
+const grid = document.getElementById("grid");
+const views = [];
+const centre = new THREE.Vector3(0, 0.55, -1.25);
+
+function makeCard(opt) {
+  const card = document.createElement("article");
+  card.className = "card" + (opt.id === "now" ? " now" : "");
+  const sw = (p) => `<span><i style="background:#${p.colour}"></i><b>${p.material}</b> #${p.colour} · ${Math.round(p.transparency * 100)}% see-through</span>`;
+  card.innerHTML = `<div class="view"><canvas aria-label="${opt.name}: the Prism gun turning"></canvas><div class="status">Loading…</div></div>
+    <div class="info"><div class="row"><h2>${opt.name}</h2><span class="tag">${opt.tag}</span></div>
+    <div class="spec"><span>Body</span>${sw(opt.Crystal)}</div>
+    <div class="spec"><span>Floating prism</span>${sw(opt.Prism)}</div>
+    <p class="note">${opt.note}</p></div>`;
+  grid.append(card);
+  return card;
+}
+
+function makeView(opt, card, objs, spec) {
+  const canvas = card.querySelector("canvas");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  const scene = new THREE.Scene();
+  scene.background = skies.day;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  const key = new THREE.DirectionalLight(0xfff1dc, 2.2); key.position.set(4, 6, 3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x9fc3ff, 1.2); rim.position.set(-5, 2, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xb9c4d6, 0x1a1c22, 0.5));
+  const camera = new THREE.PerspectiveCamera(30, 16 / 10, 0.05, 100);
+  camera.position.set(6.4, 1.8, 2.2);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enableZoom = false; controls.enablePan = false;
+  controls.autoRotate = !matchMedia("(prefers-reduced-motion: reduce)").matches; controls.autoRotateSpeed = 1.4;
+  controls.target.copy(centre); controls.update();
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 160), 0.45, 0.4, 1.7));
+  composer.addPass(new OutputPass());
+
+  const gun = new THREE.Group(), movers = [];
+  for (const base of spec.objects) {
+    const d = objs[base.name]; if (!d) continue;
+    const o = { ...base, ...(opt[base.name] || {}) };
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(d.pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(d.nrm, 3));
+    const mesh = new THREE.Mesh(geo, material(o));
+    if (o.transparency > 0) mesh.renderOrder = 2;
+    gun.add(mesh);
+    if (o.anim) {
+      mesh.matrixAutoUpdate = false;
+      movers.push({ mesh, pivot: new THREE.Vector3(...o.anim.pivot), spin: o.anim.spin, bob: new THREE.Vector3(...o.anim.bob), phase: o.anim.phase });
+    }
+  }
+  scene.add(gun);
+  card.querySelector(".status").remove();
+
+  const resize = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); composer.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  return { scene, controls, composer, movers };
+}
+
+function setSky(which) {
+  for (const v of views) v.scene.background = skies[which];
+  document.getElementById("bg-day").setAttribute("aria-pressed", String(which === "day"));
+  document.getElementById("bg-night").setAttribute("aria-pressed", String(which === "night"));
+}
+document.getElementById("bg-day").onclick = () => setSky("day");
+document.getElementById("bg-night").onclick = () => setSky("night");
+
+const cards = OPTIONS.map(makeCard);
+const m4 = new THREE.Matrix4(), rot = new THREE.Matrix4(), back = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
+const clock = new THREE.Clock();
+function frame() {
+  const t = clock.getElapsedTime();
+  for (const v of views) {
+    for (const m of v.movers) {
+      const bob = m.bob.clone().multiplyScalar(Math.sin(Math.PI * t + m.phase));
+      e.set(THREE.MathUtils.degToRad(m.spin[0] * t), THREE.MathUtils.degToRad(m.spin[1] * t), THREE.MathUtils.degToRad(m.spin[2] * t), "XYZ");
+      rot.makeRotationFromQuaternion(q.setFromEuler(e));
+      back.makeTranslation(-m.pivot.x, -m.pivot.y, -m.pivot.z);
+      m4.makeTranslation(bob.x + m.pivot.x, bob.y + m.pivot.y, bob.z + m.pivot.z).multiply(rot).multiply(back);
+      m.mesh.matrix.copy(m4);
+    }
+    v.controls.update();
+    v.composer.render();
+  }
+  requestAnimationFrame(frame);
+}
+
+try {
+  const [props, text] = await Promise.all([
+    fetch("mythic_props.json").then(r => r.json()),
+    fetch("mythic_prism.obj").then(r => r.text()),
+  ]);
+  const objs = parseOBJ(text);
+  OPTIONS.forEach((opt, i) => views.push(makeView(opt, cards[i], objs, props.GunPrism)));
+  frame();
+} catch (err) {
+  for (const s of document.querySelectorAll(".status")) s.textContent = "Could not load the Prism mesh: " + err.message;
+}
+</script>

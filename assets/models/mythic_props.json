@@ -219,9 +219,9 @@
    },
    {
     "name": "Crystal",
-    "colour": "D6F0FF",
+    "colour": "8ED4FF",
     "material": "Glass",
-    "transparency": 0.55,
+    "transparency": 0.3,
     "anim": null
    },
    {
@@ -275,7 +275,7 @@
    },
    {
     "name": "Prism",
-    "colour": "FFFFFF",
+    "colour": "CDEBFF",
     "material": "Glass",
     "transparency": 0.1,
     "anim": {

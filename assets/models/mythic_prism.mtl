@@ -3,8 +3,8 @@ Kd 0.847 0.878 0.918
 d 1.00
 
 newmtl Crystal
-Kd 0.839 0.941 1.000
-d 0.45
+Kd 0.557 0.831 1.000
+d 0.70
 
 newmtl CoreRear
 Kd 1.000 0.722 0.604
@@ -35,7 +35,7 @@ Kd 0.294 0.608 1.000
 d 1.00
 
 newmtl Prism
-Kd 1.000 1.000 1.000
+Kd 0.804 0.922 1.000
 d 0.90
 
 newmtl PrismCore

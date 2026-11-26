@@ -49,6 +49,12 @@ for _, part in if model then model:GetChildren() else {} do
 end
 report("GunCrown SkinModel is MeshParts", model ~= nil and meshParts == 7 and #model:GetChildren() == 7,
 	string.format("%d MeshParts of %d parts (want 7)", meshParts, if model then #model:GetChildren() else 0))
+local prism = meshes and meshes:FindFirstChild("GunPrism")
+local crystal, floating = prism and prism:FindFirstChild("Crystal"), prism and prism:FindFirstChild("Prism")
+report("GunPrism is Ice blue", crystal ~= nil and floating ~= nil and crystal.Color:ToHex():lower() == "8ed4ff"
+	and math.abs(crystal.Transparency - 0.3) < 0.01 and floating.Color:ToHex():lower() == "cdebff",
+	string.format("Crystal %s %.2f, Prism %s", if crystal then crystal.Color:ToHex() else "none",
+		crystal and crystal.Transparency or -1, if floating then floating.Color:ToHex() else "none"))
 Shared.dressGun(copy, "GunJade")
 report("a plain colour takes it off again", copy:FindFirstChild("SkinModel") == nil and copy.Body.Transparency == copy.Body:GetAttribute("BaseTransparency"),
 	string.format("SkinModel %s, Body %.2f", tostring(copy:FindFirstChild("SkinModel")), copy.Body.Transparency))
