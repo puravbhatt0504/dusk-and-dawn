@@ -1,0 +1,782 @@
+{
+ "GunCrown": {
+  "key": "crown",
+  "muzzle": [
+   0.0,
+   1.1,
+   -2.9875
+  ],
+  "objects": [
+   {
+    "name": "Lacquer",
+    "colour": "1B1712",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Grip",
+    "colour": "221B14",
+    "material": "SmoothPlastic",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Gold",
+    "colour": "FFC21A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Seam",
+    "colour": "FFD24A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Ruby",
+    "colour": "FF2E4D",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Crown",
+    "colour": "FFD24A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      60,
+      0
+     ],
+     "bob": [
+      0,
+      0.06,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      1.95,
+      0.2
+     ]
+    }
+   },
+   {
+    "name": "CrownGems",
+    "colour": "FF2E4D",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      60,
+      0
+     ],
+     "bob": [
+      0,
+      0.06,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      1.95,
+      0.2
+     ]
+    }
+   }
+  ]
+ },
+ "GunStarforged": {
+  "key": "starforged",
+  "muzzle": [
+   0.0,
+   0.0,
+   -3.3875
+  ],
+  "objects": [
+   {
+    "name": "Navy",
+    "colour": "1C3A7E",
+    "material": "SmoothPlastic",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Gold",
+    "colour": "FFC21A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Orb",
+    "colour": "4B8BFF",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Glow",
+    "colour": "8FD0FF",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Star",
+    "colour": "FFFFFF",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      120,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.0,
+      -3.3875
+     ]
+    }
+   },
+   {
+    "name": "StarGold",
+    "colour": "FFD24A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      120,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.0,
+      -3.3875
+     ]
+    }
+   },
+   {
+    "name": "Orbit",
+    "colour": "FFE9A8",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      -240,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.0,
+      -3.3875
+     ]
+    }
+   }
+  ]
+ },
+ "GunPrism": {
+  "key": "prism",
+  "muzzle": [
+   0.0,
+   0.9125,
+   -3.125
+  ],
+  "objects": [
+   {
+    "name": "Spine",
+    "colour": "D8E0EA",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Crystal",
+    "colour": "D6F0FF",
+    "material": "Glass",
+    "transparency": 0.55,
+    "anim": null
+   },
+   {
+    "name": "CoreRear",
+    "colour": "FFB89A",
+    "material": "Neon",
+    "transparency": 0.2,
+    "anim": null
+   },
+   {
+    "name": "Spec1",
+    "colour": "FF4D4D",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Spec2",
+    "colour": "FF9A2A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Spec3",
+    "colour": "FFE066",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Spec4",
+    "colour": "3EFFB0",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Spec5",
+    "colour": "5CE1E6",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Spec6",
+    "colour": "4B9BFF",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Prism",
+    "colour": "FFFFFF",
+    "material": "Glass",
+    "transparency": 0.1,
+    "anim": {
+     "spin": [
+      0,
+      90,
+      0
+     ],
+     "bob": [
+      0,
+      0.05,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.875,
+      -1.0
+     ]
+    }
+   },
+   {
+    "name": "PrismCore",
+    "colour": "FFE08A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      90,
+      0
+     ],
+     "bob": [
+      0,
+      0.05,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.875,
+      -1.0
+     ]
+    }
+   },
+   {
+    "name": "Beam",
+    "colour": "FFFFFF",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   }
+  ]
+ },
+ "GunVoid": {
+  "key": "void",
+  "muzzle": [
+   0.0,
+   0.95,
+   -3.375
+  ],
+  "objects": [
+   {
+    "name": "PlateRear",
+    "colour": "1A1418",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0.04
+     ],
+     "phase": 0,
+     "pivot": null
+    }
+   },
+   {
+    "name": "LightRear",
+    "colour": "FF2E4D",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0.04
+     ],
+     "phase": 0,
+     "pivot": null
+    }
+   },
+   {
+    "name": "PlateFront",
+    "colour": "1A1418",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      -0.04
+     ],
+     "phase": 0,
+     "pivot": null
+    }
+   },
+   {
+    "name": "LightFront",
+    "colour": "FF2E4D",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      -0.04
+     ],
+     "phase": 0,
+     "pivot": null
+    }
+   },
+   {
+    "name": "Grip",
+    "colour": "1A1418",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "LightGrip",
+    "colour": "FF2E4D",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "ArcUp",
+    "colour": "1A1418",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      0
+     ],
+     "bob": [
+      0,
+      0.04,
+      0
+     ],
+     "phase": 0,
+     "pivot": null
+    }
+   },
+   {
+    "name": "ArcDown",
+    "colour": "1A1418",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      0
+     ],
+     "bob": [
+      0,
+      -0.04,
+      0
+     ],
+     "phase": 0,
+     "pivot": null
+    }
+   },
+   {
+    "name": "Hole",
+    "colour": "000000",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Disc",
+    "colour": "FF2E4D",
+    "material": "Neon",
+    "transparency": 0.15,
+    "anim": null
+   },
+   {
+    "name": "DiscHot",
+    "colour": "FFB020",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Sparks",
+    "colour": "FFB020",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      200,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.925,
+      -1.1
+     ]
+    }
+   }
+  ]
+ },
+ "GunSolarFlare": {
+  "key": "solar",
+  "muzzle": [
+   0.0,
+   0.925,
+   -3.275
+  ],
+  "objects": [
+   {
+    "name": "Ceramic",
+    "colour": "F3EEE6",
+    "material": "SmoothPlastic",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Enamel",
+    "colour": "FF7A1A",
+    "material": "SmoothPlastic",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Gold",
+    "colour": "FFC21A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Fins",
+    "colour": "2A1A10",
+    "material": "SmoothPlastic",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "FinGlow",
+    "colour": "FF8A1F",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Sun",
+    "colour": "FFB020",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Flare",
+    "colour": "FFF2B0",
+    "material": "Neon",
+    "transparency": 0.1,
+    "anim": null
+   },
+   {
+    "name": "Gyro",
+    "colour": "FFD24A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      90,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.95,
+      -0.3
+     ]
+    }
+   },
+   {
+    "name": "GyroGlow",
+    "colour": "FFE9A8",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      -60,
+      0
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.95,
+      -0.3
+     ]
+    }
+   }
+  ]
+ },
+ "GunEclipse": {
+  "key": "eclipse",
+  "muzzle": [
+   0.0,
+   0.7875,
+   -3.1125
+  ],
+  "objects": [
+   {
+    "name": "Blade",
+    "colour": "141414",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Gold",
+    "colour": "FFC21A",
+    "material": "Metal",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Edge",
+    "colour": "FFD24A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Moon",
+    "colour": "000000",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": null
+   },
+   {
+    "name": "Corona",
+    "colour": "FFC21A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      40
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.7875,
+      -3.1125
+     ]
+    }
+   },
+   {
+    "name": "Flash",
+    "colour": "FFFFFF",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      0,
+      40
+     ],
+     "bob": [
+      0,
+      0,
+      0
+     ],
+     "phase": 0,
+     "pivot": [
+      0.0,
+      0.7875,
+      -3.1125
+     ]
+    }
+   },
+   {
+    "name": "Halo",
+    "colour": "FFC21A",
+    "material": "Neon",
+    "transparency": 0.8,
+    "anim": null
+   },
+   {
+    "name": "Shard1",
+    "colour": "FFD24A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      60,
+      0
+     ],
+     "bob": [
+      0,
+      0.05,
+      0
+     ],
+     "phase": 2,
+     "pivot": null
+    }
+   },
+   {
+    "name": "Shard2",
+    "colour": "FFD24A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      60,
+      0
+     ],
+     "bob": [
+      0,
+      0.05,
+      0
+     ],
+     "phase": 4,
+     "pivot": null
+    }
+   },
+   {
+    "name": "Shard3",
+    "colour": "FFD24A",
+    "material": "Neon",
+    "transparency": 0.0,
+    "anim": {
+     "spin": [
+      0,
+      60,
+      0
+     ],
+     "bob": [
+      0,
+      0.05,
+      0
+     ],
+     "phase": 6,
+     "pivot": null
+    }
+   }
+  ]
+ }
+}

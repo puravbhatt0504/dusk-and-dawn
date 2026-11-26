@@ -1,0 +1,35 @@
+newmtl Lacquer
+Kd 0.106 0.090 0.071
+d 1.00
+
+newmtl Grip
+Kd 0.133 0.106 0.078
+d 1.00
+
+newmtl Gold
+Kd 1.000 0.761 0.102
+d 1.00
+
+newmtl Seam
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl Ruby
+Kd 1.000 0.180 0.302
+d 1.00
+
+newmtl Crown
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl CrownGems
+Kd 1.000 0.180 0.302
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

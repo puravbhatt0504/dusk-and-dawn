@@ -1,0 +1,55 @@
+newmtl PlateRear
+Kd 0.102 0.078 0.094
+d 1.00
+
+newmtl LightRear
+Kd 1.000 0.180 0.302
+d 1.00
+
+newmtl PlateFront
+Kd 0.102 0.078 0.094
+d 1.00
+
+newmtl LightFront
+Kd 1.000 0.180 0.302
+d 1.00
+
+newmtl Grip
+Kd 0.102 0.078 0.094
+d 1.00
+
+newmtl LightGrip
+Kd 1.000 0.180 0.302
+d 1.00
+
+newmtl ArcUp
+Kd 0.102 0.078 0.094
+d 1.00
+
+newmtl ArcDown
+Kd 0.102 0.078 0.094
+d 1.00
+
+newmtl Hole
+Kd 0.000 0.000 0.000
+d 1.00
+
+newmtl Disc
+Kd 1.000 0.180 0.302
+d 0.85
+
+newmtl DiscHot
+Kd 1.000 0.690 0.125
+d 1.00
+
+newmtl Sparks
+Kd 1.000 0.690 0.125
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

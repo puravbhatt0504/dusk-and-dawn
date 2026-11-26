@@ -86,20 +86,14 @@ local c = test:InvokeServer("spin", 0)
 report("VIP: two free spins, then refused", a ~= nil and b ~= nil and c == nil and freeAfterOne == true and player:GetAttribute("FreeSpin") == false,
 	string.format("%s, %s, %s; FreeSpin after one %s, after two %s", tostring(a), tostring(b), tostring(c), tostring(freeAfterOne), tostring(player:GetAttribute("FreeSpin"))))
 
--- The Shop's VIP card and the Menu badge, on Level 2: the Shop stays closed in Level 1 before
--- the first checkpoint, and the lobby counts as Level 1.
-remotes.TestGoToLevel:FireServer(2)
-waitFor(function()
-	return ReplicatedStorage:GetAttribute("Level") == 2
-end, 8)
-task.wait(1)
+-- The Shop's VIP card and the Menu badge, in the lobby (the lobby's Shop is open).
 player:SetAttribute("TestMenu", "Shop")
 local shop = menu:WaitForChild("Shop")
 local card = shop:FindFirstChild("VipCard")
 waitFor(function()
 	return card ~= nil and string.find(card.VipStatus.Text, "days left") ~= nil
 end, 2)
-report("Shop: VIP card while VIP", card ~= nil and card.Visible and string.find(card.VipStatus.Text, "days left") ~= nil and card.VipBuy.Text == "+30 days R$199"
+report("Shop in the lobby: VIP card while VIP", ReplicatedStorage:GetAttribute("Phase") == "Lobby" and card ~= nil and card.Visible and string.find(card.VipStatus.Text, "days left") ~= nil and card.VipBuy.Text == "+30 days R$199"
 	and menu.VipBadge.Visible, if card then card.VipStatus.Text .. " / " .. card.VipBuy.Text .. " / badge " .. tostring(menu.VipBadge.Visible) else "no VipCard")
 test:InvokeServer("vip", -1)
 settle()
@@ -113,6 +107,19 @@ local link = shop:FindFirstChild("SkinsLink")
 local page = shop.AbsoluteSize.Y / menu.UIScale.Scale
 local bottom = if link then link.Position.Y.Offset + link.Size.Y.Offset else -1
 report("the Shop fits its page", passTop ~= nil and link ~= nil and bottom <= page + 1, string.format("link ends at %d, page %d", bottom, math.floor(page)))
+player:SetAttribute("TestMenu", "Close")
+
+-- Level 1 before the first checkpoint: the Shop stays closed.
+remotes.TestGoToLevel:FireServer(1)
+waitFor(function()
+	return ReplicatedStorage:GetAttribute("Phase") == "Run"
+end, 8)
+task.wait(1)
+player:SetAttribute("TestMenu", "Shop")
+task.wait(0.5)
+local note = shop:FindFirstChild("ShopNote")
+report("Level 1 before the first checkpoint: Shop closed", note ~= nil and note.Visible and card ~= nil and not card.Visible,
+	string.format("Phase %s, Level %s, CheckpointOrder %s", tostring(ReplicatedStorage:GetAttribute("Phase")), tostring(ReplicatedStorage:GetAttribute("Level")), tostring(player:GetAttribute("CheckpointOrder"))))
 player:SetAttribute("TestMenu", "Close")
 
 print(string.format("[M34Check] done: %d failed", failed))

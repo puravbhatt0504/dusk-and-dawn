@@ -1,0 +1,43 @@
+newmtl Ceramic
+Kd 0.953 0.933 0.902
+d 1.00
+
+newmtl Enamel
+Kd 1.000 0.478 0.102
+d 1.00
+
+newmtl Gold
+Kd 1.000 0.761 0.102
+d 1.00
+
+newmtl Fins
+Kd 0.165 0.102 0.063
+d 1.00
+
+newmtl FinGlow
+Kd 1.000 0.541 0.122
+d 1.00
+
+newmtl Sun
+Kd 1.000 0.690 0.125
+d 1.00
+
+newmtl Flare
+Kd 1.000 0.949 0.690
+d 0.90
+
+newmtl Gyro
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl GyroGlow
+Kd 1.000 0.914 0.659
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

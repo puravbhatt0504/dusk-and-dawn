@@ -799,6 +799,8 @@ end
 -- M32: a Mythic gun with a model (Shared.SkinModels) hides the gun's own parts and builds the
 -- Folder `SkinModel` from the Handle: welded (`SkinWeld`) on a tool, anchored on an anchored
 -- copy. Returns the model's muzzle in the Handle's space, or nil.
+-- M33: when ReplicatedStorage.SkinMeshes has the id (InstallSkinMeshes), its MeshParts are
+-- cloned in instead of the rows, which stay as the fallback.
 local GUN_BODY = { Body = true, Shroud = true, Barrel = true, Grip = true, Handle = true }
 local GUN_ACCENT = { Prongs = true, Rings = true, RingBack = true, RingFront = true, Sight = true }
 function Shared.dressGun(gun: Instance, id: string?): Vector3?
@@ -870,7 +872,25 @@ function Shared.dressGun(gun: Instance, id: string?): Vector3?
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "SkinModel"
-	for index, row in model.parts do
+	local meshes = game:GetService("ReplicatedStorage"):FindFirstChild("SkinMeshes")
+	local built = meshes and meshes:FindFirstChild(item.id)
+	for _, mesh in if built then built:GetChildren() else {} do
+		local part = mesh:Clone() :: BasePart
+		local rest = part:GetAttribute("Rest")
+		part.Anchored = handle.Anchored
+		part.CFrame = handle.CFrame * rest
+		if not handle.Anchored then
+			local weld = Instance.new("Weld")
+			weld.Name = "SkinWeld"
+			weld.Part0, weld.Part1, weld.C0 = handle, part, rest
+			weld.Parent = part
+		end
+		if part:GetAttribute("Spin") then -- posed every frame by WorldClient (Shared.skinPose)
+			part:AddTag("SkinAnim")
+		end
+		part.Parent = folder
+	end
+	for index, row in if built then {} else model.parts do
 		local shape, x, y, length, height, thick, colour, material = table.unpack(row, 1, 8)
 		local opts = row[9] or {}
 		local part: BasePart = if shape == "Wedge" then Instance.new("WedgePart") else Instance.new("Part")

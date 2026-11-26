@@ -1,0 +1,47 @@
+newmtl Blade
+Kd 0.078 0.078 0.078
+d 1.00
+
+newmtl Gold
+Kd 1.000 0.761 0.102
+d 1.00
+
+newmtl Edge
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl Moon
+Kd 0.000 0.000 0.000
+d 1.00
+
+newmtl Corona
+Kd 1.000 0.761 0.102
+d 1.00
+
+newmtl Flash
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Halo
+Kd 1.000 0.761 0.102
+d 0.20
+
+newmtl Shard1
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl Shard2
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl Shard3
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

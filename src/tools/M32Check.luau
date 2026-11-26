@@ -1,6 +1,6 @@
 -- M32Check (PLAN.md M32): press Play (1 player), then paste the whole file into the Command Bar
 -- (it runs on the client). Mythic gun models and signature shots. Prints one PASS or FAIL line
--- per check, then "done". About 15 seconds. Uses the Studio-only TestGoToLevel and TestCrate hooks.
+-- per check, then "done". About 15 seconds. M33: run InstallSkinMeshes first. Uses the Studio-only TestGoToLevel and TestCrate hooks.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared)
@@ -36,10 +36,19 @@ report("Shared.selfTest", ok, problem or "skinPoint, skinPose, firedShot, every 
 local copy = ReplicatedStorage.GunPreview:Clone()
 local muzzle = Shared.dressGun(copy, "GunCrown")
 local model = copy:FindFirstChild("SkinModel")
-local rows = #Shared.SkinModels.GunCrown.parts
+local meshes = ReplicatedStorage:FindFirstChild("SkinMeshes")
+local rows = if meshes and meshes:FindFirstChild("GunCrown") then 7 else #Shared.SkinModels.GunCrown.parts -- M33: 7 objects in mythic_props.json
 report("a copy dressed Crown builds its model", model ~= nil and #model:GetChildren() == rows and copy.Body.Transparency == 1
 	and muzzle ~= nil and (muzzle - Vector3.new(0, 1.1, -2.9875)).Magnitude < 1e-4,
 	string.format("%d of %d parts, Body %.2f, muzzle %s", if model then #model:GetChildren() else 0, rows, copy.Body.Transparency, tostring(muzzle)))
+local meshParts = 0
+for _, part in if model then model:GetChildren() else {} do
+	if part:IsA("MeshPart") then
+		meshParts += 1
+	end
+end
+report("GunCrown SkinModel is MeshParts", model ~= nil and meshParts == 7 and #model:GetChildren() == 7,
+	string.format("%d MeshParts of %d parts (want 7)", meshParts, if model then #model:GetChildren() else 0))
 Shared.dressGun(copy, "GunJade")
 report("a plain colour takes it off again", copy:FindFirstChild("SkinModel") == nil and copy.Body.Transparency == copy.Body:GetAttribute("BaseTransparency"),
 	string.format("SkinModel %s, Body %.2f", tostring(copy:FindFirstChild("SkinModel")), copy.Body.Transparency))

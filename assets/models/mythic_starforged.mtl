@@ -1,0 +1,35 @@
+newmtl Navy
+Kd 0.110 0.227 0.494
+d 1.00
+
+newmtl Gold
+Kd 1.000 0.761 0.102
+d 1.00
+
+newmtl Orb
+Kd 0.294 0.545 1.000
+d 1.00
+
+newmtl Glow
+Kd 0.561 0.816 1.000
+d 1.00
+
+newmtl Star
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl StarGold
+Kd 1.000 0.824 0.290
+d 1.00
+
+newmtl Orbit
+Kd 1.000 0.914 0.659
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00

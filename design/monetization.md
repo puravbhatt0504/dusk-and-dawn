@@ -68,7 +68,7 @@ Buttons are named as in PLAN.md 5.2.
 |---|---|---|---|
 | `SkipLevel` | `HUD.Menu.Levels.SkipButton`, text "Skip level R$35" ("Skip for both R$35" in duo) | the team has been in the level for at least 180 s (`SkipShowAfter`) and the player opened the Menu | in the first 180 s of any level; on the `Finish` frame; in the `LevelComplete` banner or the 2.5 s before the next level; in a `Toast`; in an NPC bubble; on a respawn; while the player holds the lantern (the Menu is still available, but no text points at Skip); by a pop-up of any kind |
 | `Hint` | `HUD.HintButton` | always visible. Label "Hint" while a free hint is left; "Hint R$10" after | automatically after deaths, after a timer, or on arrival at a hard beat; as a pop-up; while a hint is already showing; on the `Finish` frame |
-| `FlashPack`, `OutlineTints`, `Trails`, `LanternSkins` | `HUD.Menu.Shop` rows, and the `Wardrobe` tab where a locked pass swatch only **switches to the Shop tab** | the player opened the Menu and chose the tab | any pop-up; the HUD; the loading time; the `Finish` frame; as a reaction to anything the player did in a level; in Level 1 before the first checkpoint has been reached |
+| `FlashPack`, `OutlineTints`, `Trails`, `LanternSkins` | `HUD.Menu.Shop` rows, and the `Wardrobe` tab where a locked pass swatch only **switches to the Shop tab** | the player opened the Menu and chose the tab | any pop-up; the HUD; the loading time; the `Finish` frame; as a reaction to anything the player did in a level; in a run of Level 1 before the first checkpoint has been reached (the lobby's Shop is open: owner, 25 Nov 2026) |
 
 Global "never" list (a failed check in section 11 if any is true):
 

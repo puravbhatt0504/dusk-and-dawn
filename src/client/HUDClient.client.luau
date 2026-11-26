@@ -534,7 +534,9 @@ end)
 local shopNote = menuItem(pages.Shop, "ShopNote", "The shop opens after the first checkpoint.", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 24), 16, true)
 
 local function refreshShop()
-	local early = ReplicatedStorage:GetAttribute("Level") == 1 and (player:GetAttribute("CheckpointOrder") or 0) == 0
+	local early = ReplicatedStorage:GetAttribute("Phase") ~= "Lobby" -- the lobby's Shop is open (owner, 25 Nov 2026)
+		and ReplicatedStorage:GetAttribute("Level") == 1
+		and (player:GetAttribute("CheckpointOrder") or 0) == 0
 	for _, child in pages.Shop:GetChildren() do
 		if child:IsA("GuiObject") then
 			child.Visible = not early
@@ -1340,7 +1342,9 @@ menu:GetPropertyChangedSignal("Visible"):Connect(refreshMenu)
 for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern", "EqShot", "Sparks", "Spins", "FreeSpin", "Streak", "PlaySparksLeft", "AdSpinsLeft", "VipUntil" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshMenu)
 end
-ReplicatedStorage:GetAttributeChangedSignal("Level"):Connect(refreshMenu) -- the Shop opens by Level
+for _, name in { "Level", "Phase" } do -- the Shop opens by Level and Phase
+	ReplicatedStorage:GetAttributeChangedSignal(name):Connect(refreshMenu)
+end
 player.AttributeChanged:Connect(function(name) -- M35: Rent<id>
 	if string.sub(name, 1, 4) == "Rent" then
 		refreshMenu()

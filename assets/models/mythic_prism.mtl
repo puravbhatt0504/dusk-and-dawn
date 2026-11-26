@@ -1,0 +1,55 @@
+newmtl Spine
+Kd 0.847 0.878 0.918
+d 1.00
+
+newmtl Crystal
+Kd 0.839 0.941 1.000
+d 0.45
+
+newmtl CoreRear
+Kd 1.000 0.722 0.604
+d 0.80
+
+newmtl Spec1
+Kd 1.000 0.302 0.302
+d 1.00
+
+newmtl Spec2
+Kd 1.000 0.604 0.165
+d 1.00
+
+newmtl Spec3
+Kd 1.000 0.878 0.400
+d 1.00
+
+newmtl Spec4
+Kd 0.243 1.000 0.690
+d 1.00
+
+newmtl Spec5
+Kd 0.361 0.882 0.902
+d 1.00
+
+newmtl Spec6
+Kd 0.294 0.608 1.000
+d 1.00
+
+newmtl Prism
+Kd 1.000 1.000 1.000
+d 0.90
+
+newmtl PrismCore
+Kd 1.000 0.878 0.541
+d 1.00
+
+newmtl Beam
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Origin
+Kd 1.000 1.000 1.000
+d 1.00
+
+newmtl Muzzle
+Kd 1.000 1.000 1.000
+d 1.00
