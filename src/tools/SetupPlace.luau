@@ -18,6 +18,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local StarterGui = game:GetService("StarterGui")
+StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor -- phones always play sideways
 
 -- Find the child with this name, or make it.
 local function ensure(parent, className, name)
