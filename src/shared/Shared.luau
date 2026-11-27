@@ -56,6 +56,15 @@ Shared.C = {
 	BoardRefresh = 60, -- seconds between leaderboard refreshes
 	AutosaveEvery = 120, -- seconds between saves
 
+	-- M43 PvP races
+	PvpCountdown = 5, -- seconds from both racers ready to GO
+	PvpWaitMax = 60, -- seconds a racer waits for the rival before the race is called off
+	PvpMaxTime = 900, -- seconds of racing before "time's up"
+	PvpQueueTtl = 30, -- seconds a Random queue entry lives without a refresh
+	PvpK = 32, -- Elo K factor
+	PvpStartRating = 1000,
+	PvpMinRating = 100,
+
 	HintSeconds = 10, -- how long a hint shows the other world
 	HintGhostTransparency = 0.7, -- how the other world's parts look during a hint
 	CalloutCooldown = 1.5, -- seconds between callouts, per player
@@ -245,6 +254,34 @@ end
 function Shared.formatTime(ms: number): string
 	ms = math.floor(ms)
 	return string.format("%d:%02d.%02d", ms // 60000, ms % 60000 // 1000, ms % 1000 // 10)
+end
+
+-- M43: the new rating after a race (score 1 won, 0 lost), Elo, never under PvpMinRating.
+function Shared.elo(rating: number, rival: number, score: number): number
+	local expected = 1 / (1 + 10 ^ ((rival - rating) / 400))
+	return math.max(Shared.C.PvpMinRating, math.floor(rating + Shared.C.PvpK * (score - expected) + 0.5))
+end
+
+-- M43: a race level from r in [0, 1): Levels 2 to 7 (owner's pick).
+function Shared.raceLevel(r: number): number
+	return math.clamp(2 + math.floor(r * 6), 2, 7)
+end
+
+-- M43: progress shown on the race bars; only the exit makes it 1.
+function Shared.raceProgress(steps: number, total: number): number
+	return if total <= 0 then 0 else math.min(steps, total) / (total + 1)
+end
+
+-- M43: the result screen's title.
+function Shared.raceResultText(outcome: string, reason: string): string
+	if outcome == "Won" then
+		return if reason == "Left" then "Your rival left. You win!" else "You win!"
+	elseif outcome == "Lost" then
+		return if reason == "Left" then "You left the race" else "Your rival finished first"
+	elseif outcome == "NoWinner" then
+		return "Time's up. No winner"
+	end
+	return "Your rival did not arrive. No rating change"
 end
 
 -- The game passes in Shop order (PLAN.md 5.9, design/monetization.md section 2).
@@ -1702,6 +1739,23 @@ function Shared.selfTest()
 	dayPart:Destroy()
 	nightModel:Destroy()
 	plain:Destroy()
+
+	-- M43
+	for _, e in { { 1000, 1000, 1, 1016 }, { 1000, 1000, 0, 984 }, { 1000, 1200, 1, 1024 }, { 1200, 1000, 0, 1176 }, { 1200, 1000, 1, 1208 }, { 1016, 1000, 0, 999 }, { 105, 105, 0, 100 } } do
+		assert(Shared.elo(e[1], e[2], e[3]) == e[4], string.format("elo(%d, %d, %d)", e[1], e[2], e[3]))
+	end
+	for _, e in { { 0, 2 }, { 0.5, 5 }, { 0.99, 7 }, { 1, 7 }, { -0.2, 2 } } do
+		assert(Shared.raceLevel(e[1]) == e[2], "raceLevel(" .. e[1] .. ")")
+	end
+	for _, e in { { 0, 4, 0 }, { 2, 4, 0.4 }, { 4, 4, 0.8 }, { 9, 4, 0.8 }, { 0, 0, 0 } } do
+		assert(math.abs(Shared.raceProgress(e[1], e[2]) - e[3]) < 1e-9, string.format("raceProgress(%d, %d)", e[1], e[2]))
+	end
+	assert(Shared.raceResultText("Won", "Finished") == "You win!", "raceResultText Won")
+	assert(Shared.raceResultText("Won", "Left") == "Your rival left. You win!", "raceResultText Won Left")
+	assert(Shared.raceResultText("Lost", "Finished") == "Your rival finished first", "raceResultText Lost")
+	assert(Shared.raceResultText("Lost", "Left") == "You left the race", "raceResultText Lost Left")
+	assert(Shared.raceResultText("NoWinner", "TimeUp") == "Time's up. No winner", "raceResultText NoWinner")
+	assert(Shared.raceResultText("Cancelled", "NoShow") == "Your rival did not arrive. No rating change", "raceResultText Cancelled")
 
 	print("[Shared] self-test ok")
 end

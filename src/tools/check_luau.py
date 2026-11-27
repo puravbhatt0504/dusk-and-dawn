@@ -15,6 +15,7 @@ FILES = [
     "src/server/Shop.luau",
     "src/server/Portals.luau",
     "src/server/Rewards.luau",
+    "src/server/Pvp.luau",
     "src/client/WorldClient.client.luau",
     "src/client/HUDClient.client.luau",
     "src/tools/SetupPlace.luau",
@@ -59,6 +60,7 @@ FILES = [
     "src/tools/M40Check.luau",
     "src/tools/M42Check.luau",
     "src/tools/M41Check.luau",
+    "src/tools/M43Check.luau",
     "src/tools/InstallLanternMesh.luau",
 ]
 INSTALL = [  # file, service expression, class, name
@@ -68,6 +70,7 @@ INSTALL = [  # file, service expression, class, name
     ("src/server/Shop.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Shop"),
     ("src/server/Portals.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Portals"),
     ("src/server/Rewards.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Rewards"),
+    ("src/server/Pvp.luau", 'game:GetService("ServerScriptService")', "ModuleScript", "Pvp"),
     ("src/client/WorldClient.client.luau", 'game:GetService("StarterPlayer").StarterPlayerScripts', "LocalScript", "WorldClient"),
     ("src/client/HUDClient.client.luau", 'game:GetService("StarterGui").HUD', "LocalScript", "HUDClient"),
 ]

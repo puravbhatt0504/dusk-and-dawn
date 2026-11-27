@@ -497,6 +497,7 @@ ensure(remotes, "RemoteEvent", "CraftSkin")
 for _, name in { "SpinWheel", "OpenSparkCrate", "WatchAd" } do
 	ensure(remotes, "RemoteEvent", name)
 end
+ensure(remotes, "RemoteEvent", "PvpCancel") -- M43: leave the Random queue
 -- M34 VIP and M35 rentals (the Shop's VIP card and the Wardrobe's Rent buttons).
 for _, name in { "RequestVip", "RequestRent" } do
 	ensure(remotes, "RemoteEvent", name)
@@ -572,6 +573,126 @@ skipNote.Visible = false
 panel(skipNote, 16)
 skipNote.BackgroundTransparency = 1
 skipNote.UIStroke.Transparency = 1
+
+-- M43: the PvP HUD, as picked on design/pvp/pvp-mockup.html (race bar A, twin bars). HUDClient
+-- fills and shows it. Text on a panel: no fill, no rim.
+local CYAN = Color3.fromHex("5CE1E6")
+local function pvpPanel(name, size, position, zIndex)
+	local frame = ensure(hud, "Frame", name)
+	frame.AnchorPoint = Vector2.new(0.5, if position.Y.Scale == 0 then 0 else 0.5)
+	frame.Position = position
+	frame.Size = size
+	frame.BorderSizePixel = 0
+	frame.Visible = false
+	frame.ZIndex = zIndex
+	ensure(frame, "UICorner", "UICorner").CornerRadius = UDim.new(0, 14)
+	dressPanel(frame)
+	return frame
+end
+local function pvpText(parent, name, text, position, size, textSize, colour)
+	local label = ensure(parent, "TextLabel", name)
+	label.Position = position
+	label.Size = size
+	label.Text = text
+	label.RichText = true
+	label.ZIndex = parent.ZIndex + 1
+	panel(label, textSize)
+	label.BackgroundTransparency = 1
+	label.UIStroke.Enabled = false
+	label.TextColor3 = colour or PAPER
+	return label
+end
+
+-- The queue banner, top centre in the lobby: "Finding a rival..." with Cancel, then "Rival found".
+local queue = pvpPanel("PvpQueue", UDim2.new(0, 500, 0, 60), UDim2.new(0.5, 0, 0, 16), 25)
+pvpText(queue, "Text", "Finding a rival...", UDim2.new(0, 20, 0, 0), UDim2.new(1, -156, 1, 0), 19).TextXAlignment = Enum.TextXAlignment.Left
+local cancel = ensure(queue, "TextButton", "CancelButton")
+cancel.AnchorPoint = Vector2.new(1, 0.5)
+cancel.Position = UDim2.new(1, -12, 0.5, 0)
+cancel.Size = UDim2.new(0, 124, 0, 40)
+cancel.Text = "Cancel  C"
+cancel.ZIndex = 26
+panel(cancel, 18)
+
+-- The race bars under the timer: You in gold, the rival in cyan, each a name, a track and a percent.
+local bar = pvpPanel("PvpBar", UDim2.new(0, 360, 0, 60), UDim2.new(0.5, 0, 0, 68), 20)
+for index, row in { { "You", GOLD }, { "Rival", CYAN } } do
+	local line = ensure(bar, "Frame", row[1])
+	line.Position = UDim2.new(0, 14, 0, 10 + (index - 1) * 22)
+	line.Size = UDim2.new(1, -28, 0, 18)
+	line.BackgroundTransparency = 1
+	line.ZIndex = 21
+	pvpText(line, "Who", row[1], UDim2.new(0, 0, 0, 0), UDim2.new(0, 76, 1, 0), 17, row[2]).TextXAlignment = Enum.TextXAlignment.Left
+	line.Who.TextTruncate = Enum.TextTruncate.AtEnd
+	local track = ensure(line, "Frame", "Track")
+	track.Position = UDim2.new(0, 84, 0.5, -7)
+	track.Size = UDim2.new(1, -140, 0, 14)
+	track.BackgroundColor3 = PAPER
+	track.BackgroundTransparency = 0.86
+	track.BorderSizePixel = 0
+	track.ClipsDescendants = true
+	track.ZIndex = 22
+	ensure(track, "UICorner", "UICorner").CornerRadius = UDim.new(1, 0)
+	local fill = ensure(track, "Frame", "Fill")
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = row[2]
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 23
+	ensure(fill, "UICorner", "UICorner").CornerRadius = UDim.new(1, 0)
+	local percent = pvpText(line, "Percent", "0%", UDim2.new(1, -48, 0, 0), UDim2.new(0, 48, 1, 0), 17, row[2])
+	percent.TextXAlignment = Enum.TextXAlignment.Right
+end
+
+-- The wait panel (both frozen on the start until both are in), then the big 3, 2, 1, GO!.
+local centre = pvpPanel("PvpCenter", UDim2.new(0, 460, 0, 170), UDim2.new(0.5, 0, 0.5, 0), 35)
+pvpText(centre, "Eyebrow", "PVP RACE", UDim2.new(0, 16, 0, 16), UDim2.new(1, -32, 0, 18), 14, Color3.fromHex("E07A2E"))
+pvpText(centre, "Vs", "You vs Rival", UDim2.new(0, 16, 0, 42), UDim2.new(1, -32, 0, 44), 34)
+pvpText(centre, "Level", "Level 2", UDim2.new(0, 16, 0, 94), UDim2.new(1, -32, 0, 22), 17).TextTransparency = 0.25
+pvpText(centre, "Status", "Waiting for your rival...", UDim2.new(0, 16, 0, 126), UDim2.new(1, -32, 0, 26), 19)
+local count = ensure(hud, "TextLabel", "PvpCount")
+count.AnchorPoint = Vector2.new(0.5, 0.5)
+count.Position = UDim2.new(0.5, 0, 0.46, 0)
+count.Size = UDim2.new(0, 200, 0, 110)
+count.BackgroundTransparency = 1
+count.Font = Enum.Font.FredokaOne
+count.TextScaled = false
+count.TextSize = 100 -- the most Roblox draws; the UIScale makes it 220
+ensure(count, "UIScale", "UIScale").Scale = 2.2
+count.TextColor3 = PAPER
+count.Text = "3"
+count.Visible = false
+count.ZIndex = 36
+local countRim = ensure(count, "UIStroke", "UIStroke")
+countRim.Thickness = 2.5 -- 5.5 after the UIScale
+countRim.Color = GOLD
+
+-- The result: the server's text, both times, the rating line, and Lobby or Play on.
+local result = pvpPanel("PvpResult", UDim2.new(0, 460, 0, 286), UDim2.new(0.5, 0, 0.5, 0), 40)
+local resultTitle = pvpText(result, "Title", "You win!", UDim2.new(0, 24, 0, 18), UDim2.new(1, -48, 0, 84), 34, GOLD)
+resultTitle.TextWrapped = true
+local times = ensure(result, "Frame", "Times")
+times.Position = UDim2.new(0, 24, 0, 110)
+times.Size = UDim2.new(1, -48, 0, 64)
+times.BackgroundTransparency = 1
+times.ZIndex = 41
+for index, name in { "You", "Rival" } do
+	local cell = pvpText(times, name, "", UDim2.new((index - 1) * 0.5, (index - 1) * 6, 0, 0), UDim2.new(0.5, -6, 1, 0), 24)
+	cell.BackgroundTransparency = 0.94
+	cell.BackgroundColor3 = PAPER
+end
+pvpText(result, "Rating", "Rating 1000", UDim2.new(0, 24, 0, 184), UDim2.new(1, -48, 0, 28), 22)
+for index, row in { { "LobbyButton", "Lobby" }, { "StayButton", "Play on" } } do
+	local button = ensure(result, "TextButton", row[1])
+	button.AnchorPoint = Vector2.new(0.5, 0)
+	button.Position = UDim2.new(0.5, (index - 1.5) * 168, 0, 226)
+	button.Size = UDim2.new(0, 156, 0, 44)
+	button.Text = row[2]
+	button.ZIndex = 41
+	button.Modal = index == 1 -- M19: frees the first-person mouse while the result shows
+	panel(button, 20)
+end
+result.LobbyButton.BackgroundColor3 = GOLD
+result.LobbyButton.TextColor3 = INK
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Setup place")
 print("[SetupPlace] done: Remotes, Skies, Lighting, Sounds and StarterGui.HUD are in place")

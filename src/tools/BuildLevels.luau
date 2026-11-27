@@ -1434,6 +1434,15 @@ part(lobby, LO, "SoloPad", V(12, 1, 12), V(-20, 0.5, -20), GOLD)
 part(lobby, LO, "DuoPad", V(16, 1, 12), V(20, 0.5, -20), CYAN)
 sign(lobby, LO, "SoloSign", V(-20, 6, -27), "SOLO\nstand here alone")
 sign(lobby, LO, "DuoSign", V(20, 6, -27), "DUO\ntwo players stand here")
+-- M43: the PvP pads on the south side, behind the spawn; their signs face north, into the plaza.
+local PVP_SLATE = Color3.fromHex("2A2F38") -- no indigo or purple on new things (owner)
+part(lobby, LO, "PvpFriendPad", V(16, 1, 12), V(-24, 0.5, 36), EMBER)
+part(lobby, LO, "PvpRandomPad", V(12, 1, 12), V(24, 0.5, 36), EMBER)
+for _, row in { { "PvpFriendSign", -24, "PVP FRIEND\ntwo players stand here" }, { "PvpRandomSign", 24, "PVP RANDOM\nrace anyone online" } } do
+	local board = sign(lobby, LO, row[1], V(row[2], 6, 43), row[3])
+	board.Color = PVP_SLATE
+	board.CFrame *= CFrame.Angles(0, math.pi, 0) -- the text on the +Z face now faces north
+end
 
 -- The leaderboards (PLAN.md 5.2, 5.8): Workspace.Boards, two walk-through boards on the
 -- north side of the lobby, text facing the plaza (M29; they were by Level 1's dock).
@@ -1444,12 +1453,12 @@ if not boards then
 	boards.Name = "Boards"
 	boards.Parent = workspace
 end
-for index, name in { "SoloBoard", "DuoBoard" } do
+for index, name in { "SoloBoard", "DuoBoard", "PvpBoard" } do -- M43: PvpBoard
 	local old = boards:FindFirstChild(name)
 	if old then
 		old.Parent = nil
 	end
-	local board = part(boards, LO, name, V(10, 12, 1), V(index * 12 - 8, 7, -44), INDIGO, { solid = false })
+	local board = part(boards, LO, name, V(10, 12, 1), V(index * 12 - 8, 7, -44), if index == 3 then Color3.fromHex("2A2F38") else INDIGO, { solid = false })
 	board.CanQuery = false
 	board.CanTouch = false
 	local gui = Instance.new("SurfaceGui")
@@ -1464,7 +1473,7 @@ for index, name in { "SoloBoard", "DuoBoard" } do
 	list.TextScaled = true
 	list.TextWrapped = true
 	list.TextYAlignment = Enum.TextYAlignment.Top
-	list.Text = (if index == 1 then "Solo" else "Duo") .. " best times"
+	list.Text = if index == 3 then "PvP ratings" else (if index == 1 then "Solo" else "Duo") .. " best times"
 	list.Parent = gui
 end
 

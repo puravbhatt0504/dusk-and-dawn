@@ -19,6 +19,7 @@ local storesOk, storesProblem = pcall(function()
 	store = DataStoreService:GetDataStore("PlayerData_v1")
 	boards.Solo = DataStoreService:GetOrderedDataStore("SoloTimes_v1")
 	boards.Duo = DataStoreService:GetOrderedDataStore("DuoTimes_v1")
+	boards.Pvp = DataStoreService:GetOrderedDataStore("PvpRatings_v1") -- M43
 end)
 if not storesOk then
 	store, boards = nil, {}
@@ -55,6 +56,9 @@ local function defaults(): { [string]: any }
 		rentPending = {}, -- M35: tier -> the gun id a Robux rental of that tier is for
 		tokens = 3,
 		tipTotal = 0,
+		pvpRating = 1000, -- M43: Shared.C.PvpStartRating; Random races only
+		pvpWins = 0,
+		pvpLosses = 0,
 		pranksOn = true,
 		pranksFromAnyone = false,
 		purchases = {},
@@ -179,6 +183,36 @@ function Data.top(kind: string, n: number): { { key: string, ms: number } }
 	if ok then
 		for _, entry in pages:GetCurrentPage() do
 			table.insert(out, { key = entry.key, ms = entry.value })
+		end
+	end
+	return out
+end
+
+-- M43: the player's PvP rating on the ratings board (the newest value, not the best).
+function Data.submitRating(userId: number, rating: number)
+	if not boards.Pvp then
+		return
+	end
+	local ok, problem = pcall(function()
+		boards.Pvp:SetAsync(tostring(userId), math.floor(rating))
+	end)
+	if not ok then
+		warn("[Data] submitRating failed: " .. tostring(problem))
+	end
+end
+
+-- M43: the n highest ratings, highest first.
+function Data.topRatings(n: number): { { key: string, rating: number } }
+	local out = {}
+	if not boards.Pvp then
+		return out
+	end
+	local ok, pages = pcall(function()
+		return boards.Pvp:GetSortedAsync(false, n)
+	end)
+	if ok then
+		for _, entry in pages:GetCurrentPage() do
+			table.insert(out, { key = entry.key, rating = entry.value })
 		end
 	end
 	return out

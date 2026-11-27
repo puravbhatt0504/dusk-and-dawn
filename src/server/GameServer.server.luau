@@ -24,9 +24,13 @@ local Data = require(script.Parent:WaitForChild("Data"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
 local Portals = require(script.Parent:WaitForChild("Portals"))
 local Rewards = require(script.Parent:WaitForChild("Rewards"))
+local Pvp = require(script.Parent:WaitForChild("Pvp")) -- M43
 
 Shared.selfTest()
 Data.selfTest()
+if RunService:IsStudio() then
+	Pvp.selfTest()
+end
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestSwitch = remotes:WaitForChild("RequestSwitch") :: RemoteEvent
@@ -310,6 +314,15 @@ local function home(): BasePart?
 	return if inLobby() then lobbySpawn else checkpoints[0]
 end
 
+-- M43: the PvP race this server runs (one racer per race server), or nil; set by startRace in
+-- the PvP section. Until GO the racer stands anchored on Order 0 and cannot switch or shoot.
+local race: any = nil
+local function raceHeld(): boolean
+	return race ~= nil and (race.state == "Waiting" or race.state == "Countdown")
+end
+local raceStep: (any) -> () = function() end -- a first checkpoint or a seal (set further down)
+local finishRace: () -> () = function() end -- the racer reached the exit (set further down)
+
 -- Is this point inside the zone's box?
 local function inZone(pos: Vector3, zone: BasePart): boolean
 	local offset = zone.CFrame:PointToObjectSpace(pos)
@@ -568,6 +581,10 @@ requestSwitch.OnServerEvent:Connect(function(player, cause, groundCF, groundWorl
 	if groundWorld ~= "Day" and groundWorld ~= "Night" then
 		groundWorld = nil
 	end
+	if raceHeld() then -- M43: nobody sets up before GO
+		switchDenied:FireClient(player, "NoSwitch", player:GetAttribute("World"))
+		return
+	end
 	local ok, reason = trySwitch(player, cause, groundCF, groundWorld)
 	if not ok then
 		switchDenied:FireClient(player, reason, player:GetAttribute("World"))
@@ -627,7 +644,7 @@ shootPortal.OnServerEvent:Connect(function(player, aim)
 	if typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude > 1e6 or not lensLevel() then
 		return
 	end
-	if not (player.Character and player.Character:FindFirstChild("Portal Gun")) then
+	if not (player.Character and player.Character:FindFirstChild("Portal Gun")) or raceHeld() then
 		return
 	end
 	local ok, reason = Portals.shoot(player, aim)
@@ -865,6 +882,7 @@ local function tickPlates()
 		end
 		if prefix and site and signal.latched and not wasLatched then
 			notify:FireAllClients("Toast", { text = Shared.sealText(litSeals(prefix), site) })
+			raceStep(name) -- M43: a seal is a race step
 		elseif site and pressedNow and not on and #signal.plates > 1 then
 			local beam = false
 			for _, plate in signal.plates do
@@ -985,7 +1003,7 @@ local function placeAtCheckpoint(player: Player)
 	end
 	setWorld(player, world)
 	task.wait(0.1)
-	root.Anchored = false
+	root.Anchored = raceHeld() -- M43: a racer stays put until GO
 end
 
 -- Fade, move to the checkpoint, fade back. The echo rule is in setWorld. A holder who is
@@ -1066,6 +1084,7 @@ local function setCheckpoint(player: Player, checkpoint: BasePart)
 	end
 	player:SetAttribute("CheckpointOrder", order)
 	notify:FireClient(player, "Checkpoint", { order = order })
+	raceStep(checkpoint) -- M43
 	print(string.format("[Checkpoint] %s reached %d", player.Name, order))
 end
 
@@ -1406,6 +1425,10 @@ local function completeLevel()
 	for _, player in Players:GetPlayers() do
 		Rewards.play(player, C.LevelSparks) -- M31
 	end
+	if race and race.state == "Racing" then
+		finishRace() -- M43: a race is one level; `completing` stays true
+		return
+	end
 	if n >= lastLevel then
 		finishRun() -- `completing` stays true: the exit goes quiet until another level starts
 		return
@@ -1530,6 +1553,9 @@ requestLevel.OnServerEvent:Connect(function(player, n)
 	elseif inLobby() then
 		notify:FireClient(player, "Toast", { text = "Pick Solo or Duo first" }) -- M29
 		return
+	elseif race and race.state ~= "Done" then
+		notify:FireClient(player, "Toast", { text = "Finish the race first" }) -- M43
+		return
 	end
 	local highest = 1
 	for _, other in Players:GetPlayers() do
@@ -1551,7 +1577,7 @@ end)
 -- ponytail: while the team is already moving (or the level is completing) it returns false,
 -- so Roblox offers the receipt again later (on rejoin); queue it if players report it.
 local function skipLevel(player: Player): boolean
-	if moving or completing or inLobby() then
+	if moving or completing or inLobby() or (race and race.state ~= "Done") then -- M43: no Skip in a race
 		return false
 	end
 	local n = ReplicatedStorage:GetAttribute("Level") or 1
@@ -1605,6 +1631,8 @@ requestHint.OnServerEvent:Connect(function(player)
 	if player:GetAttribute("FreeHints") == 1 then
 		player:SetAttribute("FreeHints", 0)
 		grantHint(player)
+	elseif race and race.state ~= "Done" then
+		notify:FireClient(player, "Toast", { text = "Only the free hint in a race" }) -- M43
 	elseif C.Products.Hint ~= 0 then
 		MarketplaceService:PromptProductPurchase(player, C.Products.Hint)
 	else
@@ -1744,6 +1772,16 @@ local function refreshBoards()
 			list.Text = table.concat(lines, "\n")
 		end
 	end
+	-- M43: the PvP ratings board, highest first.
+	local board = folder and folder:FindFirstChild("PvpBoard")
+	local list = board and board:FindFirstChild("List", true)
+	if list and list:IsA("TextLabel") then
+		local lines = { "PvP ratings" }
+		for rank, entry in Data.topRatings(10) do
+			table.insert(lines, string.format("%d. %s  %d", rank, playerName(tonumber(entry.key) or 0), entry.rating))
+		end
+		list.Text = table.concat(lines, "\n")
+	end
 end
 task.spawn(function()
 	while true do
@@ -1807,23 +1845,337 @@ if RunService:IsStudio() then
 end
 
 ----------------------------------------------------------------------------------------
+-- PvP races (PLAN.md M43). A race server runs one racer; Pvp holds what the two race servers
+-- share (the record) and carries their messages. In Studio the race runs in the lobby server.
+----------------------------------------------------------------------------------------
+
+local function setRaceState(r: any, state: string)
+	r.state = state
+	ReplicatedStorage:SetAttribute("PvpState", state)
+end
+
+-- The result, once: the rating (Random races), the result screen, the racer free to move.
+local function concludeRace(r: any, record: any)
+	if r.state == "Done" then
+		return
+	end
+	local winner = record.winner
+	local outcome = if record.cancelled then "Cancelled" elseif winner == r.me then "Won" elseif winner == 0 then "NoWinner" else "Lost"
+	local reason = if outcome == "Cancelled"
+		then "NoShow"
+		elseif outcome == "NoWinner" then "TimeUp"
+		elseif record.done["u" .. tostring(winner)] then "Finished"
+		else "Left"
+	setRaceState(r, "Done")
+	if r.conn then
+		r.conn:Disconnect()
+	end
+	local player = r.player
+	local data = Data.get(player)
+	local rating = if data then data.pvpRating else r.mine
+	local change = 0
+	if r.rated and data and (outcome == "Won" or outcome == "Lost") then
+		rating = Shared.elo(r.mine, r.theirs, if outcome == "Won" then 1 else 0)
+		change = rating - r.mine
+		data.pvpRating = rating
+		if outcome == "Won" then
+			data.pvpWins += 1
+		else
+			data.pvpLosses += 1
+		end
+		player:SetAttribute("PvpRating", rating)
+		task.spawn(Data.submitRating, player.UserId, rating)
+	end
+	local root = rootOf(player)
+	if root then
+		root.Anchored = false
+	end
+	notify:FireClient(player, "PvpResult", {
+		outcome = outcome,
+		reason = reason,
+		rated = r.rated,
+		ms = record.done["u" .. r.me],
+		rivalMs = record.done["u" .. r.rival],
+		rating = rating,
+		change = change,
+		text = Shared.raceResultText(outcome, reason),
+	})
+	print(string.format("[Pvp] race %s: %s (%s), rating %d", r.id, outcome, reason, rating))
+end
+
+-- What the shared record says now: the start time, or the result.
+local function raceRead(r: any, record: any)
+	if race ~= r or r.state == "Done" then
+		return
+	end
+	if record.cancelled or record.winner ~= nil then
+		concludeRace(r, record)
+	elseif record.startAt and r.state == "Waiting" then
+		r.startAt = record.startAt
+		for _, name in { "PvpStartAt", "RunStart", "LevelStart" } do -- the timer starts at GO
+			ReplicatedStorage:SetAttribute(name, record.startAt)
+		end
+		setRaceState(r, "Countdown")
+	end
+end
+
+local function raceMessage(r: any, message: any)
+	if race ~= r or r.state == "Done" or type(message) ~= "table" or message.u ~= r.rival then
+		return
+	end
+	if message.k == "p" and type(message.p) == "number" then
+		ReplicatedStorage:SetAttribute("PvpRivalProgress", math.clamp(message.p, 0, 1))
+	elseif message.k == "f" or message.k == "q" then
+		if message.k == "f" then
+			ReplicatedStorage:SetAttribute("PvpRivalProgress", 1)
+		end
+		local record = Pvp.getRace(r.id)
+		if record then
+			raceRead(r, record)
+		end
+	end
+end
+
+-- GO at startAt; reads the record every 1 s while waiting and every 5 s while racing, in case a
+-- message was lost; calls the race off after PvpWaitMax and ends it after PvpMaxTime.
+local function raceLoop(r: any)
+	local lastRead = 0
+	while race == r and r.state ~= "Done" do
+		local now = workspace:GetServerTimeNow()
+		if r.state == "Countdown" and now >= r.startAt then
+			setRaceState(r, "Racing")
+			local root = rootOf(r.player)
+			if root then
+				root.Anchored = false
+			end
+			print(string.format("[Pvp] race %s: GO", r.id))
+		end
+		if os.clock() - lastRead >= (if r.state == "Racing" then 5 else 1) then
+			lastRead = os.clock()
+			local record
+			if r.state == "Waiting" and os.clock() - r.since > C.PvpWaitMax then
+				record = Pvp.cancel(r.id) -- if the rival got ready meanwhile, the countdown goes on
+			elseif r.state == "Racing" and now - r.startAt > C.PvpMaxTime then
+				record = Pvp.timeUp(r.id)
+			else
+				record = Pvp.getRace(r.id)
+			end
+			if record then
+				raceRead(r, record)
+			end
+		end
+		task.wait(0.1)
+	end
+end
+
+-- The racer arrives: the race's level, held on Order 0 until GO.
+local function startRace(player: Player, raceId: string)
+	local record = Pvp.getRace(raceId)
+	if race or not record or not table.find(record.p, player.UserId) or not levelData[record.level] then
+		notify:FireClient(player, "Toast", { text = "That race is over" })
+		return
+	end
+	local rival = if record.p[1] == player.UserId then record.p[2] else record.p[1]
+	local r = {
+		id = raceId,
+		player = player,
+		me = player.UserId,
+		rival = rival,
+		level = record.level,
+		rated = record.rated == true,
+		mine = record.r["u" .. player.UserId] or C.PvpStartRating,
+		theirs = record.r["u" .. rival] or C.PvpStartRating,
+		state = "Waiting",
+		since = os.clock(),
+		startAt = 0,
+		steps = 0,
+		total = 0,
+		seen = {},
+		conn = nil :: RBXScriptConnection?,
+	}
+	race = r
+	-- The steps: checkpoints and pedestals above Order 0, and the 3 seals of an island.
+	local info = levelData[record.level]
+	for order in info.checkpoints do
+		r.total += if order > 0 then 1 else 0
+	end
+	for _, pedestal in info.pedestals do
+		r.total += if (pedestal:GetAttribute("Order") or 0) > 0 then 1 else 0
+	end
+	r.total += if info.signals["L" .. record.level .. "_SealA"] then 3 else 0
+	local later = workspace:GetServerTimeNow() + 3600 -- the timer shows 0:00.00 until GO
+	ReplicatedStorage:SetAttribute("PvpRace", raceId)
+	ReplicatedStorage:SetAttribute("PvpRival", record.n["u" .. rival] or "Rival")
+	ReplicatedStorage:SetAttribute("PvpRivalRating", r.theirs)
+	ReplicatedStorage:SetAttribute("PvpRated", r.rated)
+	ReplicatedStorage:SetAttribute("PvpRivalProgress", 0)
+	ReplicatedStorage:SetAttribute("PvpStartAt", later)
+	player:SetAttribute("PvpProgress", 0)
+	setRaceState(r, "Waiting")
+	goToLevel(record.level, "Race")
+	ReplicatedStorage:SetAttribute("RunStart", later)
+	ReplicatedStorage:SetAttribute("LevelStart", later)
+	r.conn = Pvp.subscribe(raceId, function(message)
+		raceMessage(r, message)
+	end)
+	print(string.format("[Pvp] race %s: %s vs %s on Level %d (%s)", raceId, player.Name, ReplicatedStorage:GetAttribute("PvpRival"), record.level, if r.rated then "rated" else "friendly"))
+	local after = Pvp.ready(raceId, r.me, workspace:GetServerTimeNow())
+	if after then
+		raceRead(r, after)
+	end
+	task.spawn(raceLoop, r)
+end
+
+raceStep = function(key: any)
+	local r = race
+	if not r or r.state ~= "Racing" or r.seen[key] then
+		return
+	end
+	r.seen[key] = true
+	r.steps += 1
+	local progress = Shared.raceProgress(r.steps, r.total)
+	r.player:SetAttribute("PvpProgress", progress)
+	task.spawn(Pvp.publish, r.id, { u = r.me, k = "p", p = progress })
+end
+
+finishRace = function()
+	local r = race
+	if not r or r.state ~= "Racing" then
+		return
+	end
+	local ms = math.floor((workspace:GetServerTimeNow() - r.startAt) * 1000)
+	r.player:SetAttribute("PvpProgress", 1)
+	local record = Pvp.finish(r.id, r.me, ms)
+	Pvp.publish(r.id, { u = r.me, k = "f", ms = ms })
+	if record then
+		raceRead(r, record)
+	end
+end
+
+-- Leaving before the result: a call-off while waiting, a loss once the countdown has begun. The
+-- loss is set before anything yields, as the data is saved right after (PlayerRemoving).
+-- ponytail: a racer who leaves in the instant between the rival's ready and their own next read
+-- is called off, not charged a loss.
+local function raceLeave(player: Player)
+	local r = race
+	if not r or r.player ~= player or r.state == "Done" then
+		return
+	end
+	local waiting = r.state == "Waiting"
+	setRaceState(r, "Done")
+	if r.conn then
+		r.conn:Disconnect()
+	end
+	if waiting then
+		task.spawn(Pvp.cancel, r.id)
+		return
+	end
+	local data = Data.get(player)
+	if r.rated and data then
+		data.pvpRating = Shared.elo(r.mine, r.theirs, 0)
+		data.pvpLosses += 1
+		player:SetAttribute("PvpRating", data.pvpRating)
+		task.spawn(Data.submitRating, player.UserId, data.pvpRating)
+	end
+	task.spawn(function()
+		Pvp.forfeit(r.id, r.me)
+		Pvp.publish(r.id, { u = r.me, k = "q" })
+	end)
+end
+
+-- Studio: back in the lobby, the race is over for this server.
+local function clearRace()
+	race = nil
+	for _, name in { "PvpRace", "PvpState", "PvpRival", "PvpRivalRating", "PvpRated", "PvpRivalProgress", "PvpStartAt" } do
+		ReplicatedStorage:SetAttribute(name, nil)
+	end
+end
+
+-- The Random queue, for the players in this lobby server.
+local queued: { [Player]: { t: number, refreshed: number, lost: boolean } } = {}
+local function ratingOf(player: Player): number
+	return player:GetAttribute("PvpRating") or C.PvpStartRating
+end
+local function queueLeave(player: Player, quiet: boolean?)
+	if not queued[player] then
+		return
+	end
+	queued[player] = nil
+	task.spawn(Pvp.leave, player.UserId)
+	if not quiet then
+		notify:FireClient(player, "PvpQueue", { state = "Off" })
+	end
+end
+local function queueJoin(player: Player)
+	if queued[player] or race then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	queued[player] = { t = now, refreshed = os.clock(), lost = false }
+	task.spawn(Pvp.join, player.UserId, player.DisplayName, ratingOf(player), now)
+	notify:FireClient(player, "PvpQueue", { state = "Searching", rating = ratingOf(player) })
+	print(string.format("[Pvp] %s is looking for a rival", player.Name))
+end
+
+-- One racer to their own reserved server, with the race id (in Studio: the race starts here).
+local function sendToRace(player: Player, raceId: string)
+	if RunService:IsStudio() then
+		startRace(player, raceId)
+		return
+	end
+	local options = Instance.new("TeleportOptions")
+	options.ShouldReserveServer = true
+	options:SetTeleportData({ pvpRace = raceId })
+	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, options)
+	if not ok then
+		warn("[Pvp] teleport to the race failed: " .. tostring(err))
+		notify:FireClient(player, "Toast", { text = "Could not reach the race, try again" })
+	end
+end
+
+----------------------------------------------------------------------------------------
 -- The lobby (PLAN.md M29)
 ----------------------------------------------------------------------------------------
 
 -- A pad's group is the players over it; the right size held for LobbyCountdown launches it.
-type LobbyPad = { pad: BasePart, label: TextLabel, idle: string, need: number, key: string?, since: number, holdUntil: number }
+type LobbyPad = { pad: BasePart, label: TextLabel, idle: string, need: number, kind: string, key: string?, since: number, holdUntil: number }
 local lobbyPads: { LobbyPad } = {}
-for _, row in { { "SoloPad", "SoloSign", 1 }, { "DuoPad", "DuoSign", 2 } } do
+for _, row in { { "SoloPad", "SoloSign", 1, "Solo" }, { "DuoPad", "DuoSign", 2, "Duo" }, { "PvpFriendPad", "PvpFriendSign", 2, "Friend" }, { "PvpRandomPad", "PvpRandomSign", 1, "Random" } } do
 	local pad = lobbyFolder and lobbyFolder:FindFirstChild(row[1])
 	local sign = lobbyFolder and lobbyFolder:FindFirstChild(row[2])
 	local label = sign and sign:FindFirstChild("TextLabel", true)
 	if lobbyServer and pad and label then
-		table.insert(lobbyPads, { pad = pad, label = label, idle = label.Text, need = row[3], since = 0, holdUntil = 0 })
+		table.insert(lobbyPads, { pad = pad, label = label, idle = label.Text, need = row[3], kind = row[4], since = 0, holdUntil = 0 })
 	end
 end
 
--- Starts the group's run. Returns the sign text when it could not.
-local function launch(group: { Player }): string?
+-- Starts the group's run (M43: or race, or joins the Random queue). Returns the sign text when
+-- it could not, or what it is doing.
+local function launch(group: { Player }, kind: string): string?
+	if kind == "Random" then
+		queueJoin(group[1])
+		return "Searching..."
+	end
+	for _, player in group do
+		queueLeave(player)
+	end
+	if kind == "Friend" then
+		if RunService:IsStudio() then
+			return "In Studio, test PvP on the Random pad"
+		end
+		local function entry(player: Player)
+			return { id = player.UserId, name = player.DisplayName, rating = player:GetAttribute("PvpRating") or C.PvpStartRating }
+		end
+		-- Friend races are friendly (not rated), so a second account cannot farm rating (PLAN.md M43).
+		local raceId = Pvp.newRace(entry(group[1]), entry(group[2]), false, Shared.raceLevel(math.random()))
+		if not raceId then
+			return "Could not start, try again"
+		end
+		for _, player in group do
+			task.spawn(sendToRace, player, raceId)
+		end
+		return nil
+	end
 	if RunService:IsStudio() then -- no teleports in Studio: the run takes this whole server
 		if #Players:GetPlayers() ~= #group then
 			return "In Studio, every test player must be on the pad"
@@ -1847,7 +2199,7 @@ local function tickLobby()
 		if inLobby() then
 			for _, player in Players:GetPlayers() do
 				local root = rootOf(player)
-				if root and isOnPlate(root.Position, row.pad) then
+				if root and isOnPlate(root.Position, row.pad) and not (row.kind == "Random" and queued[player]) then
 					table.insert(group, player)
 					table.insert(ids, player.UserId)
 				end
@@ -1869,7 +2221,7 @@ local function tickLobby()
 				row.label.Text = string.format("Starting in %d", math.ceil(left))
 			else
 				row.key = nil
-				row.label.Text = launch(group) or "Starting..."
+				row.label.Text = launch(group, row.kind) or "Starting..."
 				row.holdUntil = os.clock() + 3
 				print(string.format("[Lobby] %s launched %s: %s", row.pad.Name, key, row.label.Text))
 			end
@@ -1892,6 +2244,7 @@ requestLobby.OnServerEvent:Connect(function(player)
 	if inLobby() or moving then
 		return
 	elseif reservedServer then
+		raceLeave(player) -- M43: a loss once the countdown has begun (a call-off while waiting)
 		local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player })
 		if not ok then
 			warn("[Lobby] teleport to the lobby failed: " .. tostring(err))
@@ -1899,9 +2252,99 @@ requestLobby.OnServerEvent:Connect(function(player)
 		end
 	elseif lobbyServer then
 		print(string.format("[Lobby] %s took everyone back to the lobby", player.Name))
+		raceLeave(player) -- M43 (Studio races run in the lobby server)
+		clearRace()
 		goToLevel(1, "Lobby")
 	end
 end)
+
+-- M43: a lobby server with someone in the Random queue keeps their entries alive, tries to
+-- match, and sends anyone matched to their race 2 s after telling them who the rival is.
+if lobbyServer then
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			local mine = {}
+			for player in queued do
+				table.insert(mine, player)
+			end
+			if #mine > 0 then
+				for _, player in mine do
+					local q = queued[player]
+					if q and os.clock() - q.refreshed >= 10 then
+						q.refreshed = os.clock()
+						q.lost = not Pvp.refresh(player.UserId, player.DisplayName, ratingOf(player), q.t)
+					end
+				end
+				Pvp.matchOnce(if game.JobId ~= "" then game.JobId else "studio", math.random())
+				for _, player in mine do
+					local q = queued[player]
+					local raceId = q and Pvp.takeMatch(player.UserId)
+					if raceId and queued[player] then
+						queued[player] = nil
+						local record = Pvp.getRace(raceId)
+						local rival = record and (if record.p[1] == player.UserId then record.p[2] else record.p[1])
+						notify:FireClient(player, "PvpQueue", {
+							state = "Found",
+							rival = record and record.n["u" .. tostring(rival)] or "Rival",
+							rivalRating = record and record.r["u" .. tostring(rival)],
+						})
+						task.delay(2, function()
+							if player.Parent then
+								sendToRace(player, raceId)
+							end
+						end)
+					elseif q and q.lost and queued[player] then
+						q.lost = false -- the entry ran out (the store failed for a while): queue again
+						Pvp.join(player.UserId, player.DisplayName, ratingOf(player), q.t)
+					end
+				end
+			end
+		end
+	end)
+end
+local pvpCancel = remotes:WaitForChild("PvpCancel") :: RemoteEvent
+pvpCancel.OnServerEvent:Connect(function(player)
+	queueLeave(player)
+end)
+
+-- Studio only: src/tools/M43Check.luau queues a fake rival and plays its side of the race.
+if RunService:IsStudio() then
+	local testPvp = Instance.new("RemoteFunction")
+	testPvp.Name = "TestPvp"
+	testPvp.Parent = remotes
+	testPvp.OnServerInvoke = function(_, action, a, b, c)
+		if action == "SelfTest" then
+			return (pcall(Pvp.selfTest))
+		elseif action == "Queue" and typeof(a) == "number" and typeof(b) == "number" then
+			Pvp.forceLevel = if typeof(c) == "number" then c else nil
+			Pvp.join(a, "Rival", b, workspace:GetServerTimeNow() - 1)
+			return true
+		elseif action == "Queued" and typeof(a) == "number" then
+			return Pvp.queued(a)
+		elseif action == "WaitMax" and typeof(a) == "number" then
+			C.PvpWaitMax = a
+			return true
+		elseif action == "Rival" and race then
+			local r, now = race, workspace:GetServerTimeNow()
+			if a == "ready" then
+				Pvp.ready(r.id, r.rival, now)
+			elseif a == "progress" and typeof(b) == "number" then
+				Pvp.publish(r.id, { u = r.rival, k = "p", p = b })
+			elseif a == "finish" and typeof(b) == "number" then
+				Pvp.finish(r.id, r.rival, b)
+				Pvp.publish(r.id, { u = r.rival, k = "f", ms = b })
+			elseif a == "quit" then
+				Pvp.forfeit(r.id, r.rival)
+				Pvp.publish(r.id, { u = r.rival, k = "q" })
+			else
+				return false
+			end
+			return true
+		end
+		return false
+	end
+end
 
 goToLevel(1, if lobbyServer then "Lobby" else "Start") -- onPlayer restarts the run clock when the first player arrives
 
@@ -1930,6 +2373,9 @@ local function onCharacter(player: Player, character: Model)
 	end
 	if character:WaitForChild("HumanoidRootPart", 5) then
 		applyTrail(player)
+		if raceHeld() then
+			(character.HumanoidRootPart :: BasePart).Anchored = true -- M43: a new character waits for GO too
+		end
 	end
 	syncLens(player) -- a new character comes with an empty Backpack
 
@@ -1972,6 +2418,7 @@ local function onPlayer(player: Player)
 		end
 		player:SetAttribute("LevelReached", data.levelReached)
 		player:SetAttribute("Shards", shardsText(data))
+		player:SetAttribute("PvpRating", data.pvpRating) -- M43
 		-- The saved looks, as long as they are still allowed.
 		for _, slot in Shared.Slots do
 			local id = data.equipped[slot]
@@ -2014,6 +2461,14 @@ local function onPlayer(player: Player)
 	if player.Character then
 		onCharacter(player, player.Character)
 	end
+	-- M43: a race server's racer, sent here from a lobby with the race id.
+	if reservedServer then
+		local joinData = player:GetJoinData()
+		local teleportData = joinData and joinData.TeleportData
+		if type(teleportData) == "table" and type(teleportData.pvpRace) == "string" then
+			task.spawn(startRace, player, teleportData.pvpRace)
+		end
+	end
 end
 
 Players.PlayerAdded:Connect(onPlayer)
@@ -2042,5 +2497,7 @@ Players.PlayerRemoving:Connect(function(player)
 	autoDenied[player] = nil
 	hintUntil[player] = nil
 	lastCallout[player] = nil
+	raceLeave(player) -- M43: before the save, so a loss is kept
+	queueLeave(player, true)
 	task.spawn(Data.release, player)
 end)

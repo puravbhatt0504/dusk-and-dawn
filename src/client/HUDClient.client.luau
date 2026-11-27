@@ -69,6 +69,7 @@ local calloutBanner = hud:WaitForChild("CalloutBanner") :: TextLabel
 local sfxShard = SoundService:WaitForChild("SfxShard") :: Sound
 local sfxCallout = SoundService:WaitForChild("SfxCallout") :: Sound
 local sfxTick = SoundService:WaitForChild("SfxTick") :: Sound
+local pvpResult: any = hud:WaitForChild("PvpResult") -- M43
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestReset = remotes:WaitForChild("RequestReset") :: RemoteEvent
@@ -134,7 +135,7 @@ RunService.RenderStepped:Connect(updateTimer)
 -- The system pointer shows only while the Menu or the Finish screen frees the mouse (M19);
 -- in play the Crosshair is the aim.
 RunService.RenderStepped:Connect(function()
-	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible or player:GetAttribute("Inspecting") == true
+	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible or pvpResult.Visible or player:GetAttribute("Inspecting") == true
 end)
 ReplicatedStorage:GetAttributeChangedSignal("RunStart"):Connect(function()
 	finishedMs = nil -- a new run
@@ -1316,6 +1317,7 @@ local function refreshSkip()
 		and finishedMs == nil
 		and player:GetAttribute("HoldingLantern") ~= true
 		and ReplicatedStorage:GetAttribute("Phase") ~= "Lobby" -- M29
+		and ReplicatedStorage:GetAttribute("PvpRace") == nil -- M43: no Skip in a race
 	skipButton.Visible = show
 	skipNote.Visible = show
 	skipButton.Text = if ReplicatedStorage:GetAttribute("Mode") == "Duo" then "Skip for both R$35" else "Skip level R$35"
@@ -1463,8 +1465,143 @@ local function showSparks(amount: number)
 	end)
 end
 
+-- M43: PvP (design/pvp/pvp-mockup.html, race bar A). The queue banner in the lobby; in a race
+-- the twin bars under the timer, the wait panel, 3, 2, 1, GO! (GO for 1 s) and the result.
+local showQueue: (data: any) -> ()
+local showResult: (data: any) -> ()
+do
+	local queue = hud:WaitForChild("PvpQueue") :: Frame
+	local queueText = queue:WaitForChild("Text") :: TextLabel
+	local cancelButton = queue:WaitForChild("CancelButton") :: TextButton
+	local bar = hud:WaitForChild("PvpBar") :: Frame
+	local centre: any = hud:WaitForChild("PvpCenter")
+	local count = hud:WaitForChild("PvpCount") :: TextLabel
+	local times = pvpResult:WaitForChild("Times") :: Frame
+	local cancelRemote = remotes:WaitForChild("PvpCancel") :: RemoteEvent
+	local SMALL = '\n<font size="14" transparency="0.3">%s</font>'
+	local function row(name: string)
+		local line = bar:WaitForChild(name)
+		return { who = line:WaitForChild("Who") :: TextLabel, fill = line:WaitForChild("Track"):WaitForChild("Fill") :: Frame, percent = line:WaitForChild("Percent") :: TextLabel }
+	end
+	local you, rival = row("You"), row("Rival")
+	local function setRow(r: any, name: string, progress: any)
+		local p = math.clamp(tonumber(progress) or 0, 0, 1)
+		r.who.Text = name
+		r.fill.Size = UDim2.new(p, 0, 1, 0)
+		r.percent.Text = math.floor(p * 100 + 0.5) .. "%"
+	end
+
+	local state, since, rating, found = "Off", 0, C.PvpStartRating, ""
+	local function cancel()
+		if state == "Searching" then
+			cancelRemote:FireServer()
+		end
+	end
+	cancelButton.Activated:Connect(cancel)
+	showQueue = function(data: any)
+		state = tostring(data.state)
+		queue.Visible = state ~= "Off"
+		if state == "Searching" then
+			since = os.clock()
+			rating = tonumber(data.rating) or rating
+			ContextActionService:BindAction("PvpCancel", function(_, input)
+				if input == Enum.UserInputState.Begin then
+					cancel()
+				end
+			end, false, Enum.KeyCode.C, Enum.KeyCode.ButtonB)
+		else
+			ContextActionService:UnbindAction("PvpCancel")
+		end
+		found = if state == "Found"
+			then string.format('Rival found: <font color="#5CE1E6">%s</font> (%d)', tostring(data.rival), tonumber(data.rivalRating) or C.PvpStartRating) .. string.format(SMALL, "Sending you to the race...")
+			else ""
+		cancelButton.Text = if state == "Found" then "Ready" else "Cancel  C"
+		cancelButton.BackgroundColor3 = if state == "Found" then GOLD else INK
+		cancelButton.TextColor3 = if state == "Found" then INK else PAPER
+	end
+
+	local lastCount = ""
+	RunService.RenderStepped:Connect(function()
+		if state == "Searching" then
+			local s = math.floor(os.clock() - since)
+			queueText.Text = string.format("Finding a rival... %d:%02d", s // 60, s % 60) .. string.format(SMALL, "Your rating " .. rating .. " \u{B7} any level 2 to 7")
+		elseif state == "Found" then
+			queueText.Text = found
+		end
+		local racing = ReplicatedStorage:GetAttribute("PvpRace") ~= nil
+		bar.Visible = racing
+		toast.Position = UDim2.new(0.5, 0, 0, if racing then 140 else 72) -- below the bars
+		local raceState = ReplicatedStorage:GetAttribute("PvpState")
+		local startAt = ReplicatedStorage:GetAttribute("PvpStartAt")
+		local left = if racing and raceState ~= "Waiting" and typeof(startAt) == "number" then startAt - workspace:GetServerTimeNow() else math.huge
+		local name = tostring(ReplicatedStorage:GetAttribute("PvpRival") or "Rival")
+		centre.Visible = racing and (raceState == "Waiting" or (raceState == "Countdown" and left > 3))
+		local shown = if left > 0 and left <= 3 then tostring(math.ceil(left)) elseif left <= 0 and left > -1 then "GO!" else ""
+		count.Visible = shown ~= ""
+		if shown ~= lastCount then
+			lastCount = shown
+			count.Text = shown
+			count.TextColor3 = if shown == "GO!" then GOLD else PAPER
+			if shown ~= "" then
+				sfxTick.TimePosition = 0
+				sfxTick:Play()
+			end
+		end
+		if not racing then
+			return
+		end
+		setRow(you, "You", player:GetAttribute("PvpProgress"))
+		setRow(rival, name, ReplicatedStorage:GetAttribute("PvpRivalProgress"))
+		if centre.Visible then
+			local n = ReplicatedStorage:GetAttribute("Level") or 2
+			local title = levelButtons[n] and string.gsub(levelButtons[n].Text, "^%d+%s+", "")
+			centre.Eyebrow.Text = if ReplicatedStorage:GetAttribute("PvpRated") then "PVP RACE \u{B7} RATED" else "PVP RACE \u{B7} FRIENDLY"
+			centre.Vs.Text = string.format('<font color="#F2B53A">You</font> vs <font color="#5CE1E6">%s</font>', name)
+			centre.Level.Text = "Level " .. n .. (if title then " \u{B7} " .. title else "")
+			centre.Status.Text = if raceState == "Waiting" then "Waiting for " .. name .. "..." else name .. " is here. Get ready!"
+		end
+	end)
+
+	showResult = function(data: any)
+		local outcome = tostring(data.outcome)
+		local name = tostring(ReplicatedStorage:GetAttribute("PvpRival") or "Rival")
+		pvpResult.Title.Text = tostring(data.text)
+		pvpResult.Title.TextColor3 = if outcome == "Won" then GOLD else PAPER
+		times.Visible = data.reason == "Finished" or data.reason == "TimeUp"
+		local function cell(label: string, ms: any, colour: string, none: string): string
+			return string.format('<font size="14" transparency="0.35">%s</font>\n<font color="%s">%s</font>', label, colour, if tonumber(ms) then Shared.formatTime(ms) else none)
+		end
+		times.You.Text = cell("You", data.ms, "#F2B53A", "did not finish")
+		times.Rival.Text = cell(name, data.rivalMs, "#5CE1E6", if outcome == "Won" then "still racing" else "did not finish")
+		local change = tonumber(data.change) or 0
+		local colour = if change > 0 then "#7BD88F" elseif change < 0 then "#FF7A6B" else "#9AA0AA"
+		local signed = if change > 0 then "+" .. change elseif change < 0 then tostring(change) else "\u{B1}0"
+		pvpResult.Rating.Text = if data.rated == true
+			then string.format('Rating %d <font color="%s">(%s)</font>', tonumber(data.rating) or 0, colour, signed)
+			else "Friendly race"
+		pvpResult.Visible = true
+	end
+	pvpResult.LobbyButton.Activated:Connect(function()
+		pvpResult.Visible = false
+		requestLobby:FireServer()
+	end)
+	pvpResult.StayButton.Activated:Connect(function()
+		pvpResult.Visible = false
+	end)
+	ReplicatedStorage:GetAttributeChangedSignal("PvpRace"):Connect(function()
+		pvpResult.Visible = false -- a new race, or back in the lobby
+		if ReplicatedStorage:GetAttribute("PvpRace") ~= nil then
+			showQueue({ state = "Off" }) -- in Studio the race runs in the lobby server
+		end
+	end)
+end
+
 local function onNotify(kind: string, data: any)
-	if kind == "RunFinished" then
+	if kind == "PvpQueue" then
+		showQueue(data)
+	elseif kind == "PvpResult" then
+		showResult(data)
+	elseif kind == "RunFinished" then
 		showFinish(tonumber(data.ms) or 0, data.ranked == true, data.skipped == true)
 	elseif kind == "Hint" then
 		local seconds = tonumber(data.seconds) or C.HintSeconds

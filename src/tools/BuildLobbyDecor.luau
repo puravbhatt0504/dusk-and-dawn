@@ -15,6 +15,7 @@ local FACE_Z = CFrame.Angles(0, math.pi / 2, 0) -- a cylinder's axis along Z: a 
 local CREAM, SAND, MOON, STONE, ROCK = HEX("F3EEE6"), HEX("E6D3A8"), HEX("9AA8C4"), HEX("D8CFBF"), HEX("6B6F78")
 local GOLD, CYAN, INK, SLATE, WOOD, BARK = HEX("F2B53A"), HEX("5CE1E6"), HEX("15171C"), HEX("3A404B"), HEX("8A5A3B"), HEX("6B4A33")
 local LEAF_DAY, LEAF_NIGHT, MYTHIC, PALE = HEX("5E9E4A"), HEX("3C7A86"), HEX("FF4F7A"), HEX("D8F6FF")
+local EMBER = HEX("E07A2E") -- M43: the PvP colour
 local MYTHICS = { "GunCrown", "GunStarforged", "GunPrism", "GunVoid", "GunSolarFlare", "GunEclipse" }
 
 local old = workspace:FindFirstChild("LobbyDecor")
@@ -178,10 +179,10 @@ for i, at in { V(-12.5, 0, 2), V(12.5, 0, 2), V(-11, 0, 9), V(11, 0, 9) } do
 	end
 end
 
--- The Solo and Duo gates behind the pads, and a light column over each pad.
-local function gate(name: string, x: number, width: number, tone: Color3, crest: (Model, CFrame) -> ())
+-- The Solo and Duo gates behind the pads (M43: and the two PvP gates), and a light column over
+-- each pad. `C` is the gate's foot; its +Z side faces the pad.
+local function gate(name: string, C: CFrame, width: number, tone: Color3, crest: (Model, CFrame) -> ())
 	local g = group(name)
-	local C = CF(x, 0, -27.5)
 	for _, s in { -1, 1 } do
 		part(g, "Pillar", V(2.2, 14, 2.2), C * CF(s * width / 2, 7, 0), STONE, M.Limestone, true)
 		part(g, "Strip", V(0.35, 11, 0.1), C * CF(s * width / 2, 7, 1.15), tone, M.Neon)
@@ -193,18 +194,28 @@ local function gate(name: string, x: number, width: number, tone: Color3, crest:
 	beam.Transparency, beam.CastShadow = 0.9, false
 	crest(g, C * CF(0, 18.4, 0.2))
 end
-gate("SoloGate", -20, 14, GOLD, function(g, at)
+gate("SoloGate", CF(-20, 0, -27.5), 14, GOLD, function(g, at)
 	part(g, "Sun", V(0.2, 3.6, 3.6), at * FACE_Z, GOLD, M.Neon, false, CYLINDER)
 	for k = 0, 7 do
 		local a = k * math.pi / 4
 		part(g, "Ray", V(0.3, 1, 0.1), at * CF(math.cos(a) * 2.5, math.sin(a) * 2.5, 0) * CFrame.Angles(0, 0, a - math.pi / 2), GOLD, M.Neon)
 	end
 end)
-gate("DuoGate", 20, 18, CYAN, function(g, at)
+gate("DuoGate", CF(20, 0, -27.5), 18, CYAN, function(g, at)
 	part(g, "Sun", V(0.2, 3.2, 3.2), at * CF(-1.3, 0, 0) * FACE_Z, GOLD, M.Neon, false, CYLINDER)
 	local moon = part(g, "Moon", V(0.2, 3.2, 3.2), at * CF(1.4, 0, 0.05) * FACE_Z, PALE, M.Neon, false, CYLINDER)
 	cut(moon, { part(g, "Cut", V(1, 2.7, 2.7), at * CF(1.95, 0.3, 0.05) * FACE_Z, PALE, M.Neon, false, CYLINDER) })
 end)
+-- M43: the PvP gates south of their pads, facing north; crest: two crossed blades of light.
+local function blades(g: Model, at: CFrame)
+	for _, s in { -1, 1 } do
+		local tilt = at * CFrame.Angles(0, 0, s * math.pi / 4)
+		part(g, "Blade", V(0.35, 4.6, 0.15), tilt * CF(0, 0.5, 0), EMBER, M.Neon)
+		part(g, "Hilt", V(1.5, 0.3, 0.2), tilt * CF(0, -1.9, 0), GOLD, M.Neon)
+	end
+end
+gate("PvpFriendGate", CF(-24, 0, 43.5) * CFrame.Angles(0, math.pi, 0), 18, EMBER, blades)
+gate("PvpRandomGate", CF(24, 0, 43.5) * CFrame.Angles(0, math.pi, 0), 14, EMBER, blades)
 
 -- The Mythic Armory on the west side: the six Mythic guns turning on pedestals.
 local armory = group("MythicArmory")

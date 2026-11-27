@@ -1,0 +1,317 @@
+<title>PvP Screens</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap">
+<style>
+/* Layout: a mockup sheet, one game screen per row, notes beside it; one dark look on purpose (the game HUD is dark). */
+:root {
+  color-scheme: dark;
+  --page: #101216;        /* sheet ground */
+  --sheet-fg: #E9E4DA;    /* sheet text */
+  --muted: #9AA0AA;
+  --ink: #15171C;         /* HUD panel (INK) */
+  --paper: #FFF8EC;       /* HUD text (PAPER) */
+  --gold: #F2B53A;        /* you, Solara gold */
+  --cyan: #5CE1E6;        /* rival, Lunara cyan */
+  --ember: #E07A2E;       /* PvP accent, Solara ember */
+  --rule: #2A2F38;
+  --good: #7BD88F;
+  --bad: #FF7A6B;
+  --hud: "Fredoka", "Fredoka One", "Trebuchet MS", sans-serif;
+  --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+}
+body { background: var(--page); color: var(--sheet-fg); font: 15px/1.55 var(--body); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 44px; }
+h1, h2, h3 { font-family: var(--hud); font-weight: 600; text-wrap: balance; margin: 0; }
+h1 { font-size: 34px; letter-spacing: .3px; }
+h1 span { color: var(--ember); }
+h2 { font-size: 22px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+h2 small { font: 600 12px var(--body); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ember); }
+h3 { font-size: 16px; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); margin-top: 6px; }
+section { display: grid; gap: 14px; }
+.row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.notes { display: grid; gap: 8px; color: var(--sheet-fg); font-size: 14px; min-width: 0; }
+.notes li { margin-bottom: 4px; }
+.notes ul { margin: 0; padding-left: 18px; }
+.tag { display: inline-block; font: 700 11px var(--body); letter-spacing: 1px; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--ember); color: var(--ember); }
+.pick { border: 2px dashed var(--rule); border-radius: 14px; padding: 12px; display: grid; gap: 10px; }
+.pick h3 { display: flex; gap: 8px; align-items: center; }
+.pick h3 b { background: var(--ember); color: var(--ink); border-radius: 6px; padding: 0 8px; }
+@media (max-width: 760px) { .row, .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* A game screen: 1000 game px = 100cqw, so HUD sizes read as Roblox offsets. */
+.screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 12px; overflow: hidden; container-type: inline-size; background: linear-gradient(#8FCBF0, #CFE9F7 52%, #E8D9B0 52.2%, #CDB98A); box-shadow: 0 0 0 1px var(--rule); }
+.screen.night { background: linear-gradient(#0F1E3A, #24426B 52%, #3D4B5E 52.2%, #2B3442); }
+.screen.lobby { background: linear-gradient(#9AD2F2, #DDEFF8 46%, #F3EEE6 46.2%, #E6D3A8); }
+.scene-hill { position: absolute; left: -5cqw; right: -5cqw; top: 44%; height: 14cqw; background: radial-gradient(60cqw 10cqw at 30% 100%, #B9A777 98%, transparent 100%), radial-gradient(50cqw 8cqw at 80% 100%, #A99868 98%, transparent 100%); opacity: .7; }
+.night .scene-hill { background: radial-gradient(60cqw 10cqw at 30% 100%, #33415A 98%, transparent 100%), radial-gradient(50cqw 8cqw at 80% 100%, #2A364C 98%, transparent 100%); }
+.cross { position: absolute; left: 50%; top: 50%; width: 1.6cqw; height: 1.6cqw; translate: -50% -50%; border-radius: 50%; border: .25cqw solid rgba(255,248,236,.9); }
+.panel { position: absolute; background: rgba(21,23,28,.85); color: var(--paper); border-radius: 1.2cqw; box-shadow: inset 0 0 0 .2cqw rgba(255,248,236,.3); font-family: var(--hud); font-weight: 600; display: grid; place-items: center; text-align: center; }
+.rich { background: linear-gradient(#2A2F38, #111317); box-shadow: inset 0 0 0 .2cqw rgba(242,181,58,.65); }
+.timer { left: 50%; top: 1.6cqw; translate: -50% 0; width: 16cqw; height: 4.4cqw; font-size: 2.4cqw; font-variant-numeric: tabular-nums; }
+.side { right: 1.6cqw; width: 8.8cqw; height: 4.4cqw; font-size: 2cqw; }
+.side.menu { top: 12cqw; } .side.reset { top: 17.6cqw; } .side.hint { top: 23.2cqw; }
+
+/* Race bar A: twin bars under the timer */
+.bars { left: 50%; top: 6.8cqw; translate: -50% 0; width: 36cqw; padding: 1cqw 1.4cqw; gap: .8cqw; place-items: stretch; }
+.bar { display: grid; grid-template-columns: 7.5cqw 1fr 5cqw; align-items: center; gap: 1cqw; font-size: 1.7cqw; }
+.bar .who { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.track { height: 1.5cqw; border-radius: 1cqw; background: rgba(255,248,236,.14); overflow: hidden; }
+.fill { height: 100%; border-radius: 1cqw; }
+.you { color: var(--gold); } .you .fill { background: var(--gold); }
+.riv { color: var(--cyan); } .riv .fill { background: var(--cyan); }
+
+/* Race bar B: one track with two runners */
+.lane { position: absolute; left: 50%; top: 8.6cqw; translate: -50% 0; width: 56cqw; height: 6cqw; }
+.lane .line { position: absolute; left: 0; right: 3cqw; top: 2.6cqw; height: .8cqw; border-radius: 1cqw; background: rgba(21,23,28,.75); box-shadow: inset 0 0 0 .15cqw rgba(255,248,236,.3); }
+.lane .flag { position: absolute; right: 0; top: .6cqw; width: 3cqw; height: 4.6cqw; display: grid; place-items: center; font: 600 2.6cqw var(--hud); color: var(--paper); }
+.runner { position: absolute; top: 1.2cqw; translate: -50% 0; width: 3.6cqw; height: 3.6cqw; border-radius: 50%; display: grid; place-items: center; font: 700 1.2cqw var(--hud); color: var(--ink); box-shadow: 0 0 0 .3cqw rgba(21,23,28,.85); }
+.runner span { position: absolute; top: 4cqw; white-space: nowrap; font-size: 1.5cqw; text-shadow: 0 .15cqw .3cqw rgba(0,0,0,.7); }
+.runner.r-you { background: var(--gold); } .runner.r-you span { color: var(--gold); }
+.runner.r-riv { background: var(--cyan); } .runner.r-riv span { color: var(--cyan); top: -2.4cqw; }
+
+/* Queue banner, countdown, result */
+.banner { left: 50%; top: 1.6cqw; translate: -50% 0; width: 50cqw; height: 6cqw; grid-template-columns: 1fr auto; gap: 1.6cqw; padding: 0 1.2cqw 0 2cqw; font-size: 1.9cqw; text-align: left; }
+.banner .t { display: grid; gap: .2cqw; }
+.banner small { font: 500 1.4cqw var(--hud); color: rgba(255,248,236,.7); }
+.btn { border-radius: 1cqw; padding: .9cqw 1.8cqw; font: 600 1.8cqw var(--hud); color: var(--paper); background: rgba(255,248,236,.1); box-shadow: inset 0 0 0 .2cqw rgba(255,248,236,.5); white-space: nowrap; }
+.btn.gold { background: var(--gold); color: var(--ink); box-shadow: none; }
+.dots::after { content: "…"; }
+.center { left: 50%; top: 50%; translate: -50% -50%; }
+.wait { width: 46cqw; padding: 2.4cqw; gap: 1cqw; font-size: 2cqw; }
+.wait .eyebrow { font-size: 1.4cqw; letter-spacing: .2cqw; color: var(--ember); text-transform: uppercase; }
+.wait .vs { font-size: 3.4cqw; }
+.wait .vs .r { color: var(--cyan); } .wait .vs .y { color: var(--gold); }
+.wait .lvl { color: rgba(255,248,236,.75); font-size: 1.7cqw; }
+.count { position: absolute; left: 50%; top: 46%; translate: -50% -50%; font: 700 22cqw/1 var(--hud); color: var(--paper); -webkit-text-stroke: .5cqw var(--gold); paint-order: stroke; text-shadow: 0 .8cqw 2cqw rgba(0,0,0,.35); }
+.count.go { color: var(--gold); -webkit-text-stroke: .5cqw var(--ink); font-size: 16cqw; }
+.result { width: 46cqw; padding: 2.4cqw 2.4cqw 2.2cqw; gap: 1.2cqw; }
+.result .title { font-size: 4.6cqw; line-height: 1.05; }
+.result .why { font-size: 1.8cqw; color: rgba(255,248,236,.8); }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2cqw; width: 100%; }
+.times div { border-radius: 1cqw; background: rgba(255,248,236,.06); padding: 1cqw; display: grid; gap: .2cqw; font-variant-numeric: tabular-nums; }
+.times small { font: 500 1.4cqw var(--hud); color: rgba(255,248,236,.65); }
+.times b { font-size: 2.6cqw; font-weight: 600; }
+.rating { font-size: 2.2cqw; font-variant-numeric: tabular-nums; }
+.up { color: var(--good); } .down { color: var(--bad); } .flat { color: rgba(255,248,236,.6); }
+.won .title { color: var(--gold); } .lost .title { color: var(--paper); }
+
+/* In-world board */
+.board { background: #1E232B; border-radius: 10px; padding: 18px 22px; box-shadow: inset 0 0 0 2px #3A404B; font-family: var(--hud); color: #E8F0FF; display: grid; gap: 4px; max-width: 360px; }
+.board .head { font-size: 22px; color: var(--ember); margin-bottom: 4px; }
+.board ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.board li { display: grid; grid-template-columns: 2ch 1fr auto; gap: 10px; }
+.board .ex { font: 600 11px var(--body); letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+
+/* Lobby plan */
+.plan { width: 100%; max-width: 560px; height: auto; display: block; }
+.plan text { font-family: var(--hud); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.rules div { border-top: 2px solid var(--rule); padding-top: 8px; font-size: 14px; }
+.rules b { display: block; font-family: var(--hud); font-weight: 600; font-size: 15px; color: var(--paper); }
+@media (prefers-reduced-motion: no-preference) { .pulse { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Dusk &amp; Dawn <span>PvP</span> screens</h1>
+    <p class="lede">Two players race the same random level (2 to 7), each alone in their own server, starting together. First to the exit wins. Pick one race bar (A or B) below; everything else is a single design. Names and numbers are examples.</p>
+  </header>
+
+  <section>
+    <h2>1. Lobby <small>where the pads go</small></h2>
+    <div class="row">
+      <svg class="plan" viewBox="0 0 480 480" role="img" aria-label="Top-down lobby plan with the two new PvP pads on the south side">
+        <rect x="0" y="0" width="480" height="480" rx="10" fill="#1A1D23"/>
+        <rect x="0" y="0" width="240" height="480" fill="#E6D3A8" opacity=".16"/>
+        <rect x="240" y="0" width="240" height="480" fill="#9AA8C4" opacity=".14"/>
+        <rect x="6" y="6" width="468" height="468" rx="6" fill="none" stroke="#D8CFBF" stroke-opacity=".5" stroke-width="3"/>
+        <!-- 5 px per stud, origin at the centre (240, 240); +z is down (south) -->
+        <text x="240" y="22" fill="#9AA0AA" font-size="11" text-anchor="middle">north wall</text>
+        <!-- boards -->
+        <rect x="235" y="17" width="50" height="6" fill="#8C93A0"/><rect x="295" y="17" width="50" height="6" fill="#8C93A0"/>
+        <rect x="355" y="15" width="50" height="10" fill="#E07A2E"/>
+        <text x="380" y="42" fill="#E07A2E" font-size="12" text-anchor="middle">PvP board</text>
+        <text x="290" y="42" fill="#9AA0AA" font-size="11" text-anchor="middle">Solo, Duo boards</text>
+        <!-- solo and duo pads -->
+        <rect x="110" y="110" width="60" height="60" rx="4" fill="#F2B53A" opacity=".85"/>
+        <text x="140" y="145" fill="#15171C" font-size="13" text-anchor="middle">SOLO</text>
+        <rect x="300" y="110" width="80" height="60" rx="4" fill="#5CE1E6" opacity=".85"/>
+        <text x="340" y="145" fill="#15171C" font-size="13" text-anchor="middle">DUO</text>
+        <!-- fountain -->
+        <circle cx="240" cy="250" r="36" fill="none" stroke="#D8CFBF" stroke-opacity=".6" stroke-width="4"/>
+        <text x="240" y="254" fill="#9AA0AA" font-size="11" text-anchor="middle">fountain</text>
+        <!-- armory and wheel -->
+        <rect x="15" y="242" width="50" height="125" rx="4" fill="#3A404B"/>
+        <text x="40" y="309" fill="#C9CED6" font-size="11" text-anchor="middle" transform="rotate(-90 40 305)">armory</text>
+        <circle cx="440" cy="300" r="21" fill="#3A404B"/>
+        <text x="440" y="304" fill="#C9CED6" font-size="10" text-anchor="middle">wheel</text>
+        <!-- spawn and planters -->
+        <rect x="220" y="370" width="40" height="40" rx="4" fill="none" stroke="#F2B53A" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="240" y="394" fill="#F2B53A" font-size="11" text-anchor="middle">spawn</text>
+        <rect x="200" y="300" width="15" height="60" fill="#5E9E4A" opacity=".6"/><rect x="265" y="300" width="15" height="60" fill="#3C7A86" opacity=".6"/>
+        <!-- new PvP pads, gates south of them -->
+        <rect x="80" y="390" width="80" height="60" rx="4" fill="#E07A2E"/>
+        <text x="120" y="417" fill="#15171C" font-size="13" text-anchor="middle">PVP</text>
+        <text x="120" y="433" fill="#15171C" font-size="13" text-anchor="middle">FRIEND</text>
+        <rect x="330" y="390" width="60" height="60" rx="4" fill="#E07A2E"/>
+        <text x="360" y="417" fill="#15171C" font-size="13" text-anchor="middle">PVP</text>
+        <text x="360" y="433" fill="#15171C" font-size="13" text-anchor="middle">RANDOM</text>
+        <rect x="76" y="455" width="88" height="5" fill="#E07A2E" opacity=".6"/><rect x="321" y="455" width="78" height="5" fill="#E07A2E" opacity=".6"/>
+        <text x="240" y="470" fill="#9AA0AA" font-size="11" text-anchor="middle">south wall (behind you as you spawn)</text>
+      </svg>
+      <div class="notes">
+        <p><span class="tag">New</span></p>
+        <ul>
+          <li><b>PvP Friend</b> pad (west, day side): both friends stand on it for 5 s. Each is sent to their own server; same level, same start.</li>
+          <li><b>PvP Random</b> pad (east, night side): stand on it for 5 s to join the queue for anyone online. You can walk off and keep looking around the lobby while it searches.</li>
+          <li>An ember gate behind each pad, like the Solo and Duo gates, with a crossed-blades crest.</li>
+          <li>A third board, <b>PvP ratings</b>, beside the Solo and Duo boards.</li>
+          <li>Ember is the PvP colour everywhere (pads, gates, board title). In a race, gold is you and cyan is your rival.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Random queue <small>lobby, top of the screen</small></h2>
+    <div class="grid2">
+      <div class="screen lobby">
+        <div class="scene-hill"></div><div class="cross"></div>
+        <div class="panel rich banner"><div class="t"><span>Finding a rival<span class="pulse">…</span> 0:23</span><small>Your rating 1000 · any level 2 to 7</small></div><span class="btn">Cancel</span></div>
+        <div class="panel side menu">Menu</div>
+      </div>
+      <div class="screen lobby">
+        <div class="scene-hill"></div><div class="cross"></div>
+        <div class="panel rich banner"><div class="t"><span>Rival found: <span class="riv" style="color:var(--cyan)">Nova</span> (1043)</span><small>Sending you to the race…</small></div><span class="btn gold">Ready</span></div>
+        <div class="panel side menu">Menu</div>
+      </div>
+    </div>
+    <p class="lede">The second state lasts 2 s, then the teleport. "Ready" is just a label there, not a button.</p>
+  </section>
+
+  <section>
+    <h2>3. Race start <small>your own server</small></h2>
+    <div class="grid2">
+      <div class="screen">
+        <div class="scene-hill"></div>
+        <div class="panel timer">0:00.00</div>
+        <div class="panel rich wait center"><span class="eyebrow">PvP race · Random · rated</span><span class="vs"><span class="y">You</span> vs <span class="r">Nova</span></span><span class="lvl">Level 4 · Seesaw · rival rating 1043</span><span>Waiting for Nova<span class="pulse">…</span></span></div>
+      </div>
+      <div class="screen">
+        <div class="scene-hill"></div>
+        <div class="panel timer">0:00.00</div>
+        <div class="count">3</div>
+      </div>
+    </div>
+    <p class="lede">You stand frozen on the start pad until both of you are in. Then 3, 2, 1, GO! (GO shows for a second). The timer starts on GO in both servers.</p>
+  </section>
+
+  <section>
+    <h2>4. During the race <small>pick A or B</small></h2>
+    <div class="grid2">
+      <div class="pick">
+        <h3><b>A</b> Twin bars</h3>
+        <div class="screen">
+          <div class="scene-hill"></div><div class="cross"></div>
+          <div class="panel timer">1:42.18</div>
+          <div class="panel rich bars">
+            <div class="bar you"><span class="who">You</span><span class="track"><span class="fill" style="display:block;width:40%"></span></span><span class="pct">40%</span></div>
+            <div class="bar riv"><span class="who">Nova</span><span class="track"><span class="fill" style="display:block;width:60%"></span></span><span class="pct">60%</span></div>
+          </div>
+          <div class="panel side menu">Menu</div><div class="panel side reset">Reset</div><div class="panel side hint">Hint</div>
+        </div>
+        <p class="lede">Easy to read at a glance; the percentages say exactly who is ahead.</p>
+      </div>
+      <div class="pick">
+        <h3><b>B</b> One track, two runners</h3>
+        <div class="screen night">
+          <div class="scene-hill"></div><div class="cross"></div>
+          <div class="panel timer">1:42.18</div>
+          <div class="lane"><div class="line"></div><div class="flag">⚑</div>
+            <div class="runner r-riv" style="left:57%">N<span>Nova</span></div>
+            <div class="runner r-you" style="left:38%">You<span>You</span></div>
+          </div>
+          <div class="panel side menu">Menu</div><div class="panel side reset">Reset</div><div class="panel side hint">Hint</div>
+        </div>
+        <p class="lede">More like a race; the gap between the dots shows the lead. Less exact.</p>
+      </div>
+    </div>
+    <p class="lede">Progress moves one step each time a racer reaches a new checkpoint (and, on Levels 5 and 6, lights a tower seal). Reaching the exit is the last step. In the night world the same colours are used.</p>
+  </section>
+
+  <section>
+    <h2>5. Result <small>centre of the screen</small></h2>
+    <div class="grid2">
+      <div class="screen">
+        <div class="scene-hill"></div>
+        <div class="panel timer">3:12.40</div>
+        <div class="panel rich result center won"><span class="title">You win!</span>
+          <div class="times"><div><small>You</small><b class="you">3:12.40</b></div><div><small>Nova</small><b class="riv">still racing</b></div></div>
+          <span class="rating">Rating 1016 <span class="up">(+16)</span></span><span class="btn">Lobby</span></div>
+      </div>
+      <div class="screen">
+        <div class="scene-hill"></div>
+        <div class="panel timer">2:58.07</div>
+        <div class="panel rich result center lost"><span class="title">Your rival finished first</span>
+          <div class="times"><div><small>You</small><b class="you">did not finish</b></div><div><small>Nova</small><b class="riv">2:58.07</b></div></div>
+          <span class="rating">Rating 984 <span class="down">(−16)</span></span><span class="btn">Lobby</span></div>
+      </div>
+      <div class="screen night">
+        <div class="scene-hill"></div>
+        <div class="panel timer">1:05.33</div>
+        <div class="panel rich result center won"><span class="title">You win!</span><span class="why">Your rival left the race.</span>
+          <span class="rating">Rating 1016 <span class="up">(+16)</span></span><span class="btn">Lobby</span></div>
+      </div>
+      <div class="screen">
+        <div class="scene-hill"></div>
+        <div class="panel timer">0:00.00</div>
+        <div class="panel rich result center lost"><span class="title">No race</span><span class="why">Your rival did not arrive. No rating change.</span>
+          <span class="rating">Rating 1000 <span class="flat">(±0)</span></span><span class="btn">Lobby</span></div>
+      </div>
+    </div>
+    <p class="lede">After the result you can keep playing the level for fun, or press Lobby. A Friend race shows "Friendly race" in place of the rating line.</p>
+  </section>
+
+  <section>
+    <h2>6. PvP ratings board <small>in the lobby</small></h2>
+    <div class="row">
+      <div class="board" aria-label="Example PvP ratings board">
+        <div class="head">PvP ratings</div>
+        <ol>
+          <li><span>1.</span><span>Kestrel</span><span>1288</span></li>
+          <li><span>2.</span><span>Nova</span><span>1243</span></li>
+          <li><span>3.</span><span>Pip</span><span>1196</span></li>
+          <li><span>4.</span><span>Marlow</span><span>1131</span></li>
+          <li><span>5.</span><span>Juniper</span><span>1102</span></li>
+        </ol>
+        <div class="ex">Example names</div>
+      </div>
+      <div class="notes">
+        <ul>
+          <li>Everyone starts at <b>1000</b>. Beat an equal rival: <b>+16</b>; lose: <b>−16</b>.</li>
+          <li>Beat someone 200 higher: <b>+24</b>. Lose to someone 200 lower: <b>−24</b>. Never below 100.</li>
+          <li>Top 10, refreshed every minute, like the time boards. Solo and Duo time boards do not change.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>7. Rules <small>what the code enforces</small></h2>
+    <div class="rules">
+      <div><b>Friend races are friendly</b>No rating change, so nobody can farm rating with a second account. Say if you want them rated.</div>
+      <div><b>Leaving is a loss</b>Quitting or pressing Lobby after the countdown starts counts as a loss; your rival wins.</div>
+      <div><b>No-shows are called off</b>If your rival is not in within 60 s, the race is off and no rating changes.</div>
+      <div><b>15 minute cap</b>If nobody reaches the exit in 15 minutes, there is no winner.</div>
+      <div><b>No shortcuts</b>No Skip, no Level Select and no paid hints during a race. The free hint still works.</div>
+      <div><b>Fair start</b>Switching and the portal gun are locked until GO, so nobody sets up early.</div>
+    </div>
+  </section>
+</div>
