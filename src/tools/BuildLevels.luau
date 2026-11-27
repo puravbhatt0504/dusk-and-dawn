@@ -739,6 +739,20 @@ local function sculpt(folder, origin, style)
 	end
 	local region = Region3.new(origin + V(-40, -72, -280), origin + V(440, 48, 280))
 	terrain:WriteVoxels(region, 4, materials, occupancy)
+	-- M43c (owner, 27 Nov 2026: "i dont see a moon plate near the teal tower"): the 4-stud voxels
+	-- put the ground's surface up to 2 above `top`, which buried both PlateSeal_B plates; a plate
+	-- the terrain covers now sits on its surface.
+	local onlyTerrain = RaycastParams.new()
+	onlyTerrain.FilterType = Enum.RaycastFilterType.Include
+	onlyTerrain.FilterDescendantsInstances = { terrain }
+	for _, p in folder:GetDescendants() do
+		if p:IsA("BasePart") and CollectionService:HasTag(p, "Plate") then
+			local hit = workspace:Raycast(p.Position + V(0, 30, 0), V(0, -30, 0), onlyTerrain)
+			if hit then
+				p.Position = V(p.Position.X, hit.Position.Y + p.Size.Y / 2, p.Position.Z)
+			end
+		end
+	end
 	-- Boulders: 1 to 3 rock balls half sunk, well away from parts, paths and the coast.
 	local rng = Random.new(seed)
 	local stones = { Enum.Material.Rock, Enum.Material.Basalt, Enum.Material.Slate }
