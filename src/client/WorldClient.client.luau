@@ -1138,7 +1138,9 @@ ContextActionService:BindAction("ToggleView", function(_, state)
 	if state == Enum.UserInputState.Begin then
 		setThirdPerson(not view3.on)
 	end
-end, false, Enum.KeyCode.V, Enum.KeyCode.ButtonR3)
+end, true, Enum.KeyCode.V, Enum.KeyCode.ButtonR3)
+ContextActionService:SetTitle("ToggleView", "View")
+ContextActionService:SetPosition("ToggleView", UDim2.new(1, -270, 1, -110))
 -- M43 (owner, 26 Nov 2026: "sometimes the camera gets locked in tpp and i gotta switch back out
 -- in fpp and hold right click to unlock camera"): the engine lets go of the mouse when the window
 -- loses focus or the Roblox menu opens, and a MouseBehavior written with the same value every
