@@ -1091,14 +1091,21 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- Owner, 24 Nov 2026: "allow the user to switch between fpp and tpp modes". V (gamepad R3)
--- toggles first person (M19, the default) and an over-the-shoulder third person. Third person
--- drives the camera itself (Scriptable): the mouse stays locked on the crosshair, the mouse or
--- right stick turns the view, the body turns with it, and the camera stops short of walls.
--- ponytail: touch screens stay in first person (no drag-to-look here); the choice is not saved.
+-- toggles first person (M19, the default) and an over-the-shoulder third person. Third person is
+-- Roblox's own camera (Classic, zoom held at 11, the Humanoid's CameraOffset on the right
+-- shoulder; it turns with the mouse or right stick and stops short of walls itself), with the
+-- mouse locked on the crosshair and the body turned to the view.
+-- M43b (owner, 27 Nov 2026: "im in tpp mode and cant control camera even by homding right
+-- click"): third person used to drive a Scriptable camera, and Studio kept the mouse locked for the
+-- Custom camera of first person but not for it, so third person is a Custom camera too.
+-- ponytail: Shift still toggles Roblox's shift lock in third person (StarterPlayer
+-- EnableMouseLockOption off if players mind); the choice is not saved.
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
-local SHOULDER = Vector3.new(2, 1.5, 11) -- right, up and back from the head, in view space
-local view3 = { on = false, yaw = 0, pitch = 0, stick = Vector2.zero, look = Vector2.zero, relock = false }
+local StarterPlayer = game:GetService("StarterPlayer")
+local SHOULDER = Vector3.new(2, 1.5, 0) -- Humanoid.CameraOffset in third person: right and up
+local ZOOM = 11 -- studs behind the shoulder
+local view3 = { on = false, relock = false }
 -- Roblox's first-person transparency leaves the body hidden (1) and only re-applies on a change,
 -- so this client shows the body in third person and hides it again on the way back.
 local function bodyHidden(hidden: boolean)
@@ -1111,18 +1118,19 @@ end
 local function setThirdPerson(on: boolean)
 	view3.on = on
 	bodyHidden(not on)
-	local camera = workspace.CurrentCamera
 	if on then
-		view3.pitch, view3.yaw = camera.CFrame:ToOrientation()
+		player.CameraMaxZoomDistance = ZOOM -- max first, so min never passes it
+		player.CameraMinZoomDistance = ZOOM
 		player.CameraMode = Enum.CameraMode.Classic
-		camera.CameraType = Enum.CameraType.Scriptable
 	else
-		camera.CameraType = Enum.CameraType.Custom
 		player.CameraMode = Enum.CameraMode.LockFirstPerson
+		player.CameraMinZoomDistance = StarterPlayer.CameraMinZoomDistance
+		player.CameraMaxZoomDistance = StarterPlayer.CameraMaxZoomDistance
 	end
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.AutoRotate = not on
+		humanoid.CameraOffset = if on then SHOULDER else Vector3.zero
 	end
 	view3.relock = true
 end
@@ -1131,19 +1139,11 @@ ContextActionService:BindAction("ToggleView", function(_, state)
 		setThirdPerson(not view3.on)
 	end
 end, false, Enum.KeyCode.V, Enum.KeyCode.ButtonR3)
-UserInputService.InputChanged:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.Thumbstick2 then
-		view3.stick = Vector2.new(input.Position.X, input.Position.Y)
-	elseif input.UserInputType == Enum.UserInputType.MouseMovement then
-		view3.look += Vector2.new(input.Delta.X, input.Delta.Y)
-	end
-end)
 -- M43 (owner, 26 Nov 2026: "sometimes the camera gets locked in tpp and i gotta switch back out
 -- in fpp and hold right click to unlock camera"): the engine lets go of the mouse when the window
 -- loses focus or the Roblox menu opens, and a MouseBehavior written with the same value every
 -- frame never asks for it back. So after either one, and on every V, the mouse is let go for one
--- frame (`relock`) and the lock is taken again; in both views. Third person also turns by the
--- InputChanged movement when GetMouseDelta reads nothing (it is zero while the mouse is not held).
+-- frame (`relock`) and the lock is taken again; in both views.
 UserInputService.WindowFocused:Connect(function()
 	view3.relock = true
 end)
@@ -1152,12 +1152,12 @@ GuiService.MenuClosed:Connect(function()
 end)
 player.CharacterAdded:Connect(function(character)
 	if view3.on then
-		(character:WaitForChild("Humanoid") :: Humanoid).AutoRotate = false
+		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+		humanoid.AutoRotate = false
+		humanoid.CameraOffset = SHOULDER
 	end
 end)
-RunService:BindToRenderStep("ThirdPerson", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local look = view3.look
-	view3.look = Vector2.zero
+RunService:BindToRenderStep("ThirdPerson", Enum.RenderPriority.Camera.Value + 1, function()
 	if view3.relock then
 		view3.relock = false
 		if not UserInputService.MouseIconEnabled then
@@ -1165,42 +1165,15 @@ RunService:BindToRenderStep("ThirdPerson", Enum.RenderPriority.Camera.Value + 1,
 			return
 		end
 	end
-	local character = player.Character
-	local head = character and character:FindFirstChild("Head") :: BasePart?
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not (view3.on and head and root) then
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not (view3.on and root) then
 		return
 	end
-	local camera = workspace.CurrentCamera
-	camera.CameraType = Enum.CameraType.Scriptable -- a respawn puts it back to Custom
-	bodyHidden(false)
-	local free = UserInputService.MouseIconEnabled -- the Menu or Finish screen is open (HUDClient)
+	-- the Menu or Finish screen shows the pointer (HUDClient), otherwise it stays on the crosshair
+	local free = UserInputService.MouseIconEnabled
 	UserInputService.MouseBehavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
-	if not free then
-		local delta = UserInputService:GetMouseDelta()
-		if delta.Magnitude == 0 then
-			delta = look -- M43: the mouse is not held, so read its movement instead
-		end
-		view3.yaw -= delta.X * 0.004
-		view3.pitch -= delta.Y * 0.004
-	end
-	if view3.stick.Magnitude > 0.15 then
-		view3.yaw -= view3.stick.X * 3 * dt
-		view3.pitch += view3.stick.Y * 2 * dt
-	end
-	view3.pitch = math.clamp(view3.pitch, math.rad(-70), math.rad(70))
-	local turn = CFrame.Angles(0, view3.yaw, 0)
-	local aim = turn * CFrame.Angles(view3.pitch, 0, 0)
-	local pivot = head.Position
-	local want = pivot + aim:VectorToWorldSpace(SHOULDER)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character, camera }
-	params.RespectCanCollide = true -- this client's hidden world parts and the decor do not count
-	local hit = workspace:Raycast(pivot, want - pivot, params)
-	camera.CFrame = CFrame.new(if hit then hit.Position + hit.Normal * 0.5 else want) * aim
-	camera.Focus = CFrame.new(pivot)
-	root.CFrame = CFrame.new(root.Position) * turn
+	local _, yaw = workspace.CurrentCamera.CFrame:ToOrientation()
+	root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
 end)
 
 -- M19 and M23: in first person a held tool hangs below the view, so while the gun is held this
