@@ -93,10 +93,15 @@ for _, n in { 5, 6 } do
 	end
 
 	-- 5. The exit path is blocked while the gates are shut: a ray along the bridge hits a gate.
+	-- M42: along Bridge_Exit's long axis, from 3 short of its start (Level 5: x 369 to 419 at z -24).
 	local along = RaycastParams.new()
 	along.FilterType = Enum.RaycastFilterType.Include
 	along.FilterDescendantsInstances = { f }
-	local hit = workspace:Raycast(O + Vector3.new(366, 4, -24), Vector3.new(50, 0, 0), along)
+	local bridge = f:FindFirstChild("Bridge_Exit")
+	local axis = if bridge and bridge.Size.Z > bridge.Size.X then bridge.CFrame.LookVector else Vector3.xAxis
+	local half = if bridge then math.max(bridge.Size.X, bridge.Size.Z) / 2 else 0
+	local start = if bridge then Vector3.new(bridge.Position.X, O.Y + 4, bridge.Position.Z) - axis * (half + 3) else O
+	local hit = bridge and workspace:Raycast(start, axis * 50, along)
 	report(tag .. "exit blocked", hit ~= nil and string.find(hit.Instance.Name, "^SealGate_") ~= nil, "ray along the bridge hits " .. (if hit then hit.Instance.Name else "nothing"))
 end
 print(string.format("[M24Check] done: %d failed", failed))

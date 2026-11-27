@@ -53,10 +53,23 @@ for _, name in { "Stone1_C", "Stone2_C", "Islet_C", "PlateShutter_C" } do
 end
 report("L5 C stones", stones, "Stone1_C, Stone2_C, Islet_C, PlateShutter_C all Night")
 
--- L6 A and B.
-report("L6 A bridge", world(get(six, "Bridge_A")) == "Night", "Bridge_A " .. world(get(six, "Bridge_A")))
-local cube6 = get(six, "Cube_B")
-report("L6 B cube", cube6 and world(cube6) == "Day" and cube6.Position.Y > 20, string.format("Cube_B %s at y %.1f", world(cube6), cube6 and cube6.Position.Y or 0))
+-- L6 (M42, Frost Isles): the world pieces of the floes and each site.
+local function worlds(names)
+	local ok, seen = true, {}
+	for name, want in names do
+		ok = ok and world(get(six, name)) == want
+		table.insert(seen, name .. " " .. world(get(six, name)))
+	end
+	table.sort(seen)
+	return ok, table.concat(seen, ", ")
+end
+report("L6 A wall", worlds({ Panel_A_Low = "Day", PlateSeal_A = "Night" }))
+report("L6 floes", worlds({ Floe1 = "Day", Floe2 = "Night", Floe3 = "Day", ShardFloe1 = "Night", ShardFloe2 = "Day" }))
+local beam6 = get(six, "Sweeper_Watcher_B") and get(six, "Sweeper_Watcher_B"):FindFirstChild("Beam")
+local hazardOk = beam6 ~= nil and CollectionService:HasTag(beam6, "Hazard")
+local watchOk, watchSeen = worlds({ PlateSeal_B = "Day" })
+report("L6 B watcher", hazardOk and world(beam6) == "Day" and watchOk, string.format("Beam %s, Hazard %s, %s", world(beam6), tostring(hazardOk), watchSeen))
+report("L6 C lamps", worlds({ Emitter_C_Night = "Night", Emitter_C_Day = "Day", Receiver_C_Night = "Night", Receiver_C_Day = "Day" }))
 
 -- Every seal presser has a world piece (DayOnly or NightOnly, not itself) within 120 studs
 -- (a site is at most 120 across, 2.16).

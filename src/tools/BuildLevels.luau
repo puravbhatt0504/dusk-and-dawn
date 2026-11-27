@@ -511,15 +511,30 @@ local PATHS = {
 	{ V(200, 0, 20), V(372, 0, -24) },
 }
 
+-- M42: an island's ground materials. GREEN is Level 5's (M24); FROST is Level 6's.
+local MAT = Enum.Material
+local GREEN = {
+	ground = MAT.Grass, patchA = MAT.LeafyGrass, patchB = MAT.Ground, path = MAT.Pebble, shore = MAT.Sand, coast = MAT.Rock,
+	under = MAT.Ground, bands = { MAT.Limestone, MAT.Sandstone }, mesa = { MAT.Sand, MAT.Sandstone }, beach = { MAT.Rock, MAT.Sand },
+	lakeBed = MAT.Mud, lake = MAT.Water,
+}
+local FROST = {
+	ground = MAT.Snow, patchA = MAT.Glacier, patchB = MAT.Rock, path = MAT.Salt, shore = MAT.Glacier, coast = MAT.Slate,
+	under = MAT.Snow, bands = { MAT.Glacier, MAT.Snow }, mesa = { MAT.Snow, MAT.Glacier }, beach = { MAT.Slate, MAT.Snow },
+	lakeBed = MAT.Ice, lake = MAT.Ice, -- a frozen lake you can walk on
+}
+
 -- M24b (owner: "way too basic, just blocky"): one WriteVoxels pass per island over x -40..440,
 -- y -72..48, z -280..280. The coast is eroded by noise (only ever inward, so no gap gets
 -- narrower), cliffs are rough and banded in `style.strata`, gentle hills rise away from the
 -- coast, the paths and every level part (flat and whole within 10 studs), a pond lies at
 -- `style.lake`, the mesa is sandstone, the ground mixes Grass, LeafyGrass, dirt, Pebble paths
 -- and Rock, and boulders are scattered last.
+-- M42: `style.palette` (GREEN), `style.paths` (PATHS) and `style.hill` (18) can change per island.
 local function sculpt(folder, origin, style)
 	local NX, NY, NZ = 120, 30, 140
 	local seed = style.seed
+	local P, paths, hillH = style.palette or GREEN, style.paths or PATHS, style.hill or 18
 	local rects = islandRects[origin.X]
 	local function clamp01(v)
 		return math.clamp(v, 0, 1)
@@ -619,7 +634,7 @@ local function sculpt(folder, origin, style)
 					protect = math.min(protect, math.max(0, math.sqrt((x - p[1]) ^ 2 + (z - p[2]) ^ 2) - p[3]))
 				end
 				local path = 1e6
-				for _, s in PATHS do
+				for _, s in paths do
 					path = math.min(path, segment(x, z, s[1], s[2]))
 				end
 				-- M24d (owner: "only got blocky terrain"): two noise scales cut bays and headlands up
@@ -632,7 +647,7 @@ local function sculpt(folder, origin, style)
 				end
 				local ramp = clamp01((protect - 10) / 24) * clamp01((coast[c] - erode - 6) / 20) * clamp01((path - 3) / 12)
 					* (if mesa[c] then 0 else clamp01((toMesa[c] - 8) / 24))
-				local hill = (math.max(0, math.noise(x / 70, z / 70, seed + 1) + 0.15) * 18 + math.noise(x / 18, z / 18, seed + 2) * 2) * ramp
+				local hill = (math.max(0, math.noise(x / 70, z / 70, seed + 1) + 0.15) * hillH + math.noise(x / 18, z / 18, seed + 2) * 2) * ramp
 				-- Round the cliff top over its last 12 studs (no table edge), away from parts.
 				local edgeIn = coast[c] - erode
 				local shoulder = if edgeIn < 12 then (1 - edgeIn / 12) ^ 2 * 8 * clamp01((protect - 14) / 10) else 0
@@ -646,14 +661,14 @@ local function sculpt(folder, origin, style)
 				erodeOf[c], protectOf[c] = erode, protect
 				-- Surface material.
 				local n2 = math.noise(x / 34, z / 34, seed + 6)
-				mat[c] = if lakeOf[c] == "water" then Enum.Material.Mud
-					elseif t > 0 then (if math.noise(x / 12, z / 12, seed + 8) > 0.2 then Enum.Material.Sand else Enum.Material.Sandstone)
-					elseif path < 3 + math.noise(x / 9, z / 9, seed + 3) * 2 then Enum.Material.Pebble
-					elseif lakeOf[c] == "shore" then Enum.Material.Sand
-					elseif coast[c] - erode < 5 then Enum.Material.Rock
-					elseif n2 > 0.22 then Enum.Material.LeafyGrass
-					elseif n2 < -0.3 then Enum.Material.Ground
-					else Enum.Material.Grass
+				mat[c] = if lakeOf[c] == "water" then P.lakeBed
+					elseif t > 0 then (if math.noise(x / 12, z / 12, seed + 8) > 0.2 then P.mesa[1] else P.mesa[2])
+					elseif path < 3 + math.noise(x / 9, z / 9, seed + 3) * 2 then P.path
+					elseif lakeOf[c] == "shore" then P.shore
+					elseif coast[c] - erode < 5 then P.coast
+					elseif n2 > 0.22 then P.patchA
+					elseif n2 < -0.3 then P.patchB
+					else P.ground
 			end
 		end
 	end
@@ -687,11 +702,11 @@ local function sculpt(folder, origin, style)
 						o = math.min(clamp01((h[c] - yb) / 4), across)
 						local depth = h[c] - yc
 						if depth < 4 then
-							m = if (slopeH[c] or 0) > 0.6 and mat[c] ~= Enum.Material.Pebble then Enum.Material.Rock else mat[c]
+							m = if (slopeH[c] or 0) > 0.6 and mat[c] ~= P.path then Enum.Material.Rock else mat[c]
 						elseif yc > 0 then
-							m = if math.floor((yc + 3 * math.noise(x / 30, z / 30, seed + 9)) / 5) % 3 == 2 then Enum.Material.Limestone else Enum.Material.Sandstone
-						elseif depth < 10 and mat[c] ~= Enum.Material.Rock then
-							m = Enum.Material.Ground
+							m = if math.floor((yc + 3 * math.noise(x / 30, z / 30, seed + 9)) / 5) % 3 == 2 then P.bands[1] else P.bands[2]
+						elseif depth < 10 and mat[c] ~= P.coast then
+							m = P.under
 						else
 							local band = math.floor((yc + 10 * math.noise(x / 80, z / 80, seed + 7)) / 9) % #style.strata
 							m = style.strata[band + 1]
@@ -708,12 +723,12 @@ local function sculpt(folder, origin, style)
 						- clamp01(1 - rim / 16) * 16
 					if out > -4 and out < 26 and yb < beach then
 						o = clamp01((beach - yb) / 4)
-						m = if math.noise(x / 16, yc / 10, z / 16 + seed + 12) > 0.25 then Enum.Material.Rock else Enum.Material.Sand
+						m = if math.noise(x / 16, yc / 10, z / 16 + seed + 12) > 0.25 then P.beach[1] else P.beach[2]
 					end
 				end
 				if m == Enum.Material.Air then
 					if lakeOf[c] == "water" and (yb == -8 or yb == -4) then
-						m, o = Enum.Material.Water, if yb == -8 then 1 else 0.5
+						m, o = P.lake, if yb == -8 then 1 else 0.5
 					elseif k == 1 then
 						m, o = Enum.Material.Water, 0.5 -- the ocean's top (its surface is at y -70)
 					end
@@ -734,7 +749,7 @@ local function sculpt(folder, origin, style)
 		end
 		local i, j = rng:NextInteger(2, NX - 1), rng:NextInteger(2, NZ - 1)
 		local c = idx(i, j)
-		if inside[c] and not lakeOf[c] and top[c] == 0 and protectOf[c] > 20 and coast[c] - erodeOf[c] > 8 and mat[c] ~= Enum.Material.Pebble then
+		if inside[c] and not lakeOf[c] and top[c] == 0 and protectOf[c] > 20 and coast[c] - erodeOf[c] > 8 and mat[c] ~= P.path then
 			placed += 1
 			local stone = stones[rng:NextInteger(1, #stones)]
 			for n = 1, rng:NextInteger(1, 3) do
@@ -810,16 +825,36 @@ local function cube(folder, origin, name, position, world)
 	light.Parent = inst
 end
 
--- A Night lamp on a stone plinth, shooting along `facing` 3.5 above the ground.
-local function emitter(folder, origin, name, base, facing)
+-- A lamp on a stone plinth, shooting along `facing` 3.5 above the ground. M42: `world` is
+-- "Night" unless given; a lamp has its beam's colour (Portals LASER_COLOR, never gold).
+local function emitter(folder, origin, name, base, facing, world)
+	world = world or "Night"
 	part(folder, origin, "Plinth_" .. name, V(3, 2.5, 3), base + V(0, 1.25, 0), STONE, { mat = Enum.Material.Slate })
-	face(part(folder, origin, name, V(2, 2, 2), base + V(0, 3.5, 0), VIOLET, { tags = { "LaserEmitter", "NightOnly" }, neon = true }), facing)
+	face(part(folder, origin, name, V(2, 2, 2), base + V(0, 3.5, 0), if world == "Day" then EMBER else VIOLET, { tags = { "LaserEmitter", world .. "Only" }, neon = true }), facing)
 end
 
--- A Day receiver 8 x 8 on a stone back, its face looking along `facing`.
-local function receiver(folder, origin, name, base, facing, signal)
-	face(part(folder, origin, name, V(8, 8, 2), base + V(0, 4, 0), GOLD, { tags = { "LaserReceiver", "DayOnly" }, attrs = { Signal = signal } }), facing)
+-- A receiver 8 x 8 on a stone back, its face looking along `facing`. M42: `world` is "Day" unless given.
+local function receiver(folder, origin, name, base, facing, signal, world)
+	world = world or "Day"
+	face(part(folder, origin, name, V(8, 8, 2), base + V(0, 4, 0), if world == "Day" then GOLD else CYAN, { tags = { "LaserReceiver", world .. "Only" }, attrs = { Signal = signal } }), facing)
 	face(part(folder, origin, "Back_" .. name, V(10, 10, 1), base + V(0, 5, 0) - facing * 1.5, STONE, { mat = Enum.Material.Slate }), facing)
+end
+
+-- Site pads (AnyOrder, 2.16), landmark towers (Neon cap in the site colour) and beacons that
+-- rise on the site's seal. `rows`: { site, order, pad, tower foot, colour }.
+local function sites(folder, origin, n, rows)
+	for _, row in rows do
+		local site, order, padAt, towerAt, colour = row[1], row[2], row[3], row[4], row[5]
+		pad(folder, origin, order, padAt):SetAttribute("AnyOrder", true)
+		part(folder, origin, "Tower_" .. site, V(8, 44, 8), towerAt + V(0, 22, 0), STONE, { mat = Enum.Material.Basalt })
+		part(folder, origin, "TowerCap_" .. site, V(10, 2, 10), towerAt + V(0, 45, 0), colour, { neon = true })
+		part(folder, origin, "Beacon_" .. site, V(4, 20, 4), towerAt + V(0, 34, 0), colour, {
+			tags = { "Mover" },
+			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, 20, 0), MoveTime = 3, Latch = true },
+			solid = false,
+			neon = true,
+		})
+	end
 end
 
 -- The parts every island shares. `n` is the level number, `title` its name. Returns the folder.
@@ -837,19 +872,7 @@ local function island(name, n, title, origin)
 	pad(folder, origin, 0, V(0, 0.5, 210))
 	monolith(folder, origin, "Hub_Near", V(4, 0, 172), Vector3.zAxis)
 	monolith(folder, origin, "Hub_Far", V(4, 0, 112), Vector3.zAxis)
-	-- Site pads (AnyOrder, 2.16), landmark towers (Neon cap in the site colour) and beacons.
-	for _, row in { { "A", 1, V(30, 0.5, -96), V(-20, 0, -100), GOLD }, { "B", 2, V(240, 0.5, 88), V(356, 20, 116), TEAL }, { "C", 3, V(220, 0.5, -120), V(330, 0, -130), VIOLET } } do
-		local site, order, padAt, towerAt, colour = row[1], row[2], row[3], row[4], row[5]
-		pad(folder, origin, order, padAt):SetAttribute("AnyOrder", true)
-		part(folder, origin, "Tower_" .. site, V(8, 44, 8), towerAt + V(0, 22, 0), STONE, { mat = Enum.Material.Basalt })
-		part(folder, origin, "TowerCap_" .. site, V(10, 2, 10), towerAt + V(0, 45, 0), colour, { neon = true })
-		part(folder, origin, "Beacon_" .. site, V(4, 20, 4), towerAt + V(0, 34, 0), colour, {
-			tags = { "Mover" },
-			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, 20, 0), MoveTime = 3, Latch = true },
-			solid = false,
-			neon = true,
-		})
-	end
+	sites(folder, origin, n, { { "A", 1, V(30, 0.5, -96), V(-20, 0, -100), GOLD }, { "B", 2, V(240, 0.5, 88), V(356, 20, 116), TEAL }, { "C", 3, V(220, 0.5, -120), V(330, 0, -130), VIOLET } })
 	-- The exit: a bridge (x 372..404) to the islet, three seal gates across it, wider than it.
 	part(folder, origin, "Bridge_Exit", V(32, 2, 8), V(388, -1, -24), BARK, { mat = Enum.Material.WoodPlanks })
 	for i, site in { "A", "B", "C" } do
@@ -911,38 +934,94 @@ end
 plate(LW, OW, "PlateShutter_C", V(414, 0, -180), "Night", "L5_ShutterC")
 sculpt(LW, OW, { seed = 5, strata = { Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Rock, Enum.Material.Basalt }, lake = { V(110, 0, -30), 20 }, boulders = 30 })
 
--- Level 6: Mirror Works (level-6-mirror-works.md, M24 island)
+-- Level 6: Frost Isles (M42, design/levels/level-6-mockup.html; until M42 Mirror Works, a copy
+-- of Level 5's island). Snow and glacier on Slate cliffs, low hills, a frozen lake. The hub
+-- (CP0) is cut off by a 40-wide channel crossed on Day rafts and a Night floe; then three sites
+-- in any order, and an exit bridge south to its own islet.
 local OM = V(3000, 0, 0)
-local LM = island("Level6", 6, "Mirror Works", OM)
--- A: cross the 30 gap to a plateau by portal; there your echo holds the Day plate while
--- you cross the bridge gate in Night to the seal plate on the islet.
-ground(OM, -36, -252, 80, -152) -- the plateau
-ground(OM, 104, -236, 136, -204) -- the islet
-monolith(LM, OM, "A_Near", V(20, 0, -110), Vector3.zAxis)
-monolith(LM, OM, "A_Far", V(20, 0, -172), Vector3.zAxis)
-plate(LM, OM, "PlateHold_A", V(56, 0, -200), "Day", "L6_HoldA")
-part(LM, OM, "Bridge_A", V(24, 2, 8), V(92, -1, -220), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Basalt }) -- M26: Night only
-part(LM, OM, "Gate_A", V(2, 18, 28), V(92, 9, -220), STONE, {
-	tags = { "Mover" },
-	attrs = { Signal = "L6_HoldA", MoveOffset = V(0, -20, 0), MoveTime = 1, Latch = false },
-	mat = Enum.Material.Slate,
+local LM = levelFolder("Level6", 6, "Frost Isles", -50)
+terrain:FillBlock(CF(OM + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+-- The hub, the shelf, site A's ground, B's shore, the dais, site C's ground, the peninsula, the exit islet.
+for _, r in { { -36, -272, 60, -188 }, { -36, -148, 340, 64 }, { 260, -272, 436, -120 }, { -36, 60, 106, 150 }, { 20, 176, 84, 240 }, { 236, 60, 436, 272 }, { 130, 60, 210, 124 }, { 136, 156, 206, 216 } } do
+	ground(OM, r[1], r[2], r[3], r[4])
+end
+pad(LM, OM, 0, V(12, 0.5, -230))
+sites(LM, OM, 6, { { "A", 1, V(276, 0.5, -196), V(420, 0, -260), GOLD }, { "B", 2, V(80, 0.5, 96), V(-20, 0, 110), TEAL }, { "C", 3, V(250, 0.5, 116), V(410, 0, 230), VIOLET } })
+local ICE = Color3.fromHex("A9D3EE")
+local RAFT = { tags = { "DayOnly" }, mat = Enum.Material.WoodPlanks }
+local FLOE = { tags = { "NightOnly" }, mat = Enum.Material.Glacier }
+-- The floe crossing: gaps of 4; jump and press E in the air onto the next one.
+part(LM, OM, "Floe1", V(8, 2, 8), V(12, -1, -180), BARK, RAFT)
+part(LM, OM, "Floe2", V(8, 2, 8), V(12, -1, -168), ICE, FLOE)
+part(LM, OM, "Floe3", V(8, 2, 8), V(12, -1, -156), BARK, RAFT)
+-- The Star Shard: a Night floe 10 off the shelf's north shore (a night jump), then a Day raft 4 on.
+part(LM, OM, "ShardFloe1", V(8, 2, 8), V(160, -1, -162), ICE, FLOE)
+part(LM, OM, "ShardFloe2", V(8, 2, 8), V(160, -1, -174), BARK, RAFT)
+part(LM, OM, "StarShard_L6", V(2, 2, 2), V(160, 2, -174), STAR, { tags = { "StarShard" }, attrs = { ShardId = "L6" }, solid = false, neon = true })
+-- A, Frost Spire: two ice pillars no jump reaches (20 and 40 high, 32 apart). Night portal on
+-- the far panel, E, Day portal on the near one, walk in: ground to low, then low to tall.
+-- ponytail: a long angled shot from the ground north-west of Pillar_A1 may reach A_High and
+-- skip the first climb; accepted (a trick shot, still a portal trip).
+part(LM, OM, "Pillar_A1", V(24, 20, 24), V(340, 10, -200), ICE, { mat = Enum.Material.Glacier })
+part(LM, OM, "Pillar_A2", V(24, 40, 24), V(396, 20, -236), ICE, { mat = Enum.Material.Glacier })
+monolith(LM, OM, "A_Low", V(286, 0, -222), Vector3.zAxis, day)
+monolith(LM, OM, "A_Mid", V(338, 20, -206), -Vector3.xAxis)
+monolith(LM, OM, "A_High", V(394, 40, -236), -Vector3.xAxis)
+plate(LM, OM, "PlateSeal_A", V(388, 40, -244), "Night", "L6_SealA")
+-- B, The Watcher: the dais sits in a 26-wide moat under a swinging Day beam (a Level 2 sentry,
+-- built here because `sentry` below is Level 7's). Night portal on B_Near, Day portal on B_Far,
+-- walk in by day: you arrive at night, where the beam cannot touch you. On the Day plate,
+-- press E while the beam is away.
+monolith(LM, OM, "B_Far", V(40, 0, 120), Vector3.zAxis)
+monolith(LM, OM, "B_Near", V(40, 0, 192), -Vector3.zAxis)
+plate(LM, OM, "PlateSeal_B", V(52, 0, 204), "Day", "L6_SealB")
+local watcher = part(LM, OM, "Watcher_B", V(3, 6, 3), V(52, 3, 220), ICE, { solid = false, mat = Enum.Material.Glacier })
+watcher.CanTouch = false
+watcher.CanQuery = false
+local sweeper = Instance.new("Model")
+sweeper.Name = "Sweeper_Watcher_B"
+sweeper:SetAttribute("SweepDegrees", 120)
+sweeper:SetAttribute("SweepTime", 6)
+CollectionService:AddTag(sweeper, "Sweeper")
+sweeper.PrimaryPart = part(sweeper, OM, "Pivot", V(1, 1, 1), V(52, 3, 220), GOLD, { solid = false })
+part(sweeper, OM, "Beam", V(2, 2, 22), V(52, 3, 209), GOLD, { tags = { "Hazard", "DayOnly" }, solid = false, see = 0.3, neon = true })
+sweeper.Parent = LM
+-- C, Twin Lights: a Night lamp and a Day lamp, each aimed at its own panel. One pair carries
+-- both: Night portal on C_West, Day portal on C_North, and each beam comes out in the other
+-- world onto its receiver. Both receivers are one Signal, so both must be lit at once.
+local DIAG = V(1, 0, -1).Unit
+monolith(LM, OM, "C_West", V(301, 0, 160), -Vector3.xAxis)
+monolith(LM, OM, "C_North", V(340, 0, 99), Vector3.zAxis)
+emitter(LM, OM, "Emitter_C_Night", V(269, 0, 190), DIAG, "Night")
+emitter(LM, OM, "Emitter_C_Day", V(310, 0, 131), DIAG, "Day")
+receiver(LM, OM, "Receiver_C_Night", V(269, 0, 130), V(1, 0, 1).Unit, "L6_SealC", "Night")
+receiver(LM, OM, "Receiver_C_Day", V(370, 0, 131), V(-1, 0, -1).Unit, "L6_SealC", "Day")
+-- The exit: a bridge south from the peninsula to the islet, three seal gates across it.
+part(LM, OM, "Bridge_Exit", V(8, 2, 32), V(170, -1, 140), BARK, { mat = Enum.Material.WoodPlanks })
+for i, site in { "A", "B", "C" } do
+	part(LM, OM, "SealGate_" .. site, V(28, 18, 2), V(170, 9, 124 + i * 8), STONE, {
+		tags = { "Mover" },
+		attrs = { Signal = "L6_Seal" .. site, MoveOffset = V(0, -20, 0), MoveTime = 2, Latch = true },
+		mat = Enum.Material.Slate,
+	})
+end
+local exit6 = part(LM, OM, "ExitPortal", V(2, 8, 8), V(171, 4, 190), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = false }, solid = false, see = 0.3, neon = true })
+exit6.CFrame *= CFrame.Angles(0, math.rad(-90), 0) -- walked through southwards; dawnGate turns with it
+sculpt(LM, OM, {
+	seed = 6,
+	strata = { Enum.Material.Slate, Enum.Material.Basalt, Enum.Material.Rock, Enum.Material.Slate },
+	lake = { V(110, 0, -40), 22 },
+	boulders = 20,
+	hill = 8,
+	palette = FROST,
+	paths = { -- the routes, plus flat ground under site C's four beam lines
+		{ V(12, 0, -230), V(12, 0, -188) }, { V(12, 0, -148), V(60, 0, -112) }, { V(60, 0, -112), V(150, 0, -96) },
+		{ V(150, 0, -96), V(276, 0, -196) }, { V(276, 0, -196), V(328, 0, -200) }, { V(150, 0, -96), V(176, 0, -8) },
+		{ V(176, 0, -8), V(170, 0, 124) }, { V(170, 0, 156), V(171, 0, 186) }, { V(176, 0, -8), V(80, 0, 96) },
+		{ V(80, 0, 96), V(40, 0, 132) }, { V(40, 0, 186), V(52, 0, 204) }, { V(176, 0, -8), V(250, 0, 116) },
+		{ V(269, 0, 190), V(299, 0, 160) }, { V(299, 0, 160), V(269, 0, 130) }, { V(310, 0, 131), V(340, 0, 101) }, { V(340, 0, 101), V(370, 0, 131) },
+	},
 })
-plate(LM, OM, "PlateSeal_A", V(120, 0, -220), "Night", "L6_SealA")
--- B: two plates together, a round trip (M26). The Day cube starts on the mesa: take your Night
--- portal up (you arrive in Day), carry the cube down through your Day portal (it arrives in
--- Night) onto the Night plate, then take the Night portal up again to the Day plate.
-cube(LM, OM, "Cube_B", V(348, 21.5, 100), "Day")
-plate(LM, OM, "PlateSeal_B1", V(250, 0, 120), "Night", "L6_SealB")
-monolith(LM, OM, "B_Near", V(280, 0, 88), -Vector3.xAxis)
-monolith(LM, OM, "B_Far", V(332, 20, 88), -Vector3.xAxis)
-plate(LM, OM, "PlateSeal_B2", V(348, 20, 72), "Day", "L6_SealB")
--- C: the beam through your pair lights the Day receiver while your echo holds the Night plate.
-emitter(LM, OM, "Emitter_C", V(240, 0, -150), Vector3.xAxis)
-monolith(LM, OM, "C_Beam", V(270, 0, -150), -Vector3.xAxis)
-monolith(LM, OM, "C_Out", V(300, 0, -190), -Vector3.zAxis)
-receiver(LM, OM, "Receiver_C", V(300, 0, -224), Vector3.zAxis, "L6_SealC")
-plate(LM, OM, "PlateSeal_C", V(226, 0, -176), "Night", "L6_SealC")
-sculpt(LM, OM, { seed = 6, strata = { Enum.Material.Basalt, Enum.Material.Rock, Enum.Material.Slate, Enum.Material.Rock }, lake = { V(110, 0, -30), 20 }, boulders = 30 })
 
 ----------------------------------------------------------------------------------------
 -- Level 7: Eclipse Tower (Level 5 until M18; its parts keep their L5_ names, PLAN.md M18)
@@ -1176,7 +1255,8 @@ end
 local function dawnGate(folder, exit)
 	local gate = Instance.new("Model")
 	gate.Name = "DawnGate"
-	local g = CFrame.new(exit.Position - V(0, exit.Size.Y / 2, 0)) * CFrame.Angles(0, math.rad(90), 0) -- local -Z is world -X
+	-- Local -Z is world -X for an unturned exit; M42: a turned exit (Level 6) turns its gate.
+	local g = CFrame.new(exit.Position - V(0, exit.Size.Y / 2, 0)) * exit.CFrame.Rotation * CFrame.Angles(0, math.rad(90), 0)
 	local function piece(name, size, at, colour, mat)
 		local inst = part(gate, V(), name, size, V(), colour, { mat = mat })
 		inst.CFrame = g * at

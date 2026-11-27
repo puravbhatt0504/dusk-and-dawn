@@ -63,15 +63,21 @@ mark = #got
 remotes.RequestHint:FireServer()
 report("lit site hint", heard("Hint", Shared.sealText("A", nil), mark, 2), since(mark))
 
--- Level 6: one of site B's two plates.
+-- Level 6 (M42): the gold seal is a Night plate on the tall pillar.
 mark = #got
 remotes.TestGoToLevel:FireServer(6)
 heard("Toast", Shared.sealText("", nil), mark, 4) -- the arrival is over
+local six = workspace.Levels.Level6
+standOn(six:FindFirstChild("CP1_Pad", true))
+task.wait(0.6)
+if (player:GetAttribute("World") or "Day") ~= "Night" then
+	player:SetAttribute("TestSwitch", (player:GetAttribute("TestSwitch") or 0) + 1)
+	task.wait(1.2)
+end
 mark = #got
-standOn(workspace.Levels.Level6:FindFirstChild("PlateSeal_B2", true))
-local half = heard("Toast", Shared.sealHalfText("B", false), mark, 3)
-local whole = heard("Toast", Shared.sealText("B", "B"), mark, 0)
-report("half seal toast on Level 6", half and not whole, since(mark))
+standOn(six:FindFirstChild("PlateSeal_A", true))
+local gold6 = heard("Toast", Shared.sealText("A", "A"), mark, 3)
+report("gold seal toast on Level 6", gold6 and player:GetAttribute("World") == "Night", string.format("world %s; %s", tostring(player:GetAttribute("World")), since(mark)))
 
 conn:Disconnect()
 print(string.format("[M40Check] done: %d failed", failed))

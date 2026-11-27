@@ -1437,20 +1437,12 @@ Shared.Hints = {
 		[2] = "Teal tower: Night portal on the mesa wall. At night walk into the sun pen, press E, Day portal on its wall. Carry the cube (F) through onto the moon plate.",
 		[3] = "Violet tower: Night portal where the lamp's beam hits, Day portal on the wall facing the receiver. Then hop the night stones east onto the moon plate.",
 	},
+	-- M42: Frost Isles (the same for Solo and Duo).
 	[6] = {
-		[0] = "Far brass wall first, press E, then the near one, and walk in. Then light the 3 tower seals.",
-		[1] = {
-			Solo = "Gold tower: portal over to the plateau. Stand on the sun plate and press E: your echo holds the gate. Cross the night bridge to the seal plate.",
-			Duo = "Gold tower: portal over to the plateau. One of you holds the sun plate while the other crosses the night bridge to the seal plate.",
-		},
-		[2] = {
-			Solo = "Teal tower: Night portal on the low wall, Day portal on the mesa wall. Bring the cube (F) down onto the moon plate, then go back up onto the sun plate.",
-			Duo = "Teal tower: one of you stands on the moon plate below while the other portals up onto the sun plate on the mesa.",
-		},
-		[3] = {
-			Solo = "Violet tower: Night portal where the beam hits, Day portal facing the receiver. Then stand on the moon plate, or let your echo hold it.",
-			Duo = "Violet tower: Night portal where the beam hits, Day portal facing the receiver. One of you holds the moon plate.",
-		},
+		[0] = "Rafts are day, floes are night. Jump and press E in mid-air to land on the next one. Then light the 3 tower seals.",
+		[1] = "Gold tower: climb the pillars by portal. Night portal on the far wall, press E, Day portal on the wall by you, walk in. Ground to low, then low to tall.",
+		[2] = "Teal tower: Night portal on the island wall, Day portal on the shore wall, walk in. The beam only hits by day: on the plate, press E once it swings away.",
+		[3] = "Violet tower: two lamps, one portal pair. Night portal where the night beam hits, Day portal where the day beam hits. Both receivers light at once.",
 	},
 	-- Level 7, the Eclipse Tower (Level 5 until M18; its document is level-5-eclipse-tower.md).
 	[7] = {
@@ -1579,7 +1571,7 @@ function Shared.selfTest()
 	assert(Shared.hintText(7, 3, "Duo") == Shared.hintText(7, 3, "Solo"), "one text for both modes")
 	assert(Shared.hintText(7, 8, "Duo") == "Wait for the right half of the clock, then cross together.", "hintText(7,8)")
 	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal. Then light the 3 tower seals.", "hintText(5,0)")
-	assert(Shared.hintText(6, 2, "Duo") == "Teal tower: one of you stands on the moon plate below while the other portals up onto the sun plate on the mesa.", "hintText(6,2,Duo)")
+	assert(Shared.hintText(6, 2, "Duo") == "Teal tower: Night portal on the island wall, Day portal on the shore wall, walk in. The beam only hits by day: on the plate, press E once it swings away.", "hintText(6,2,Duo)")
 	-- M40
 	assert(Shared.sealText("", nil) == "Light the gold, teal and violet tower seals, in any order. Each opens a gate on the exit bridge.", "sealText goal")
 	assert(Shared.sealText("B", "B") == "Teal seal lit! 1 of 3. Still dark: the gold and violet towers.", "sealText B")

@@ -641,7 +641,16 @@ local function meshRock(d, base: CFrame, rng: Random)
 	mesh(d.Both, "Rock" .. rng:NextInteger(1, 3), nil, base, rng:NextNumber(0.5, 1.6), STONE:Lerp(Color3.fromHex("6E6A64"), rng:NextNumber()), M.Rock, 0.3)
 end
 
-local function islandDecor(name: string, O: Vector3, seed: number)
+-- M42: Level 6's snow. An ice crystal cluster is Glass by day and the same shapes glowing at night.
+local ICE = Color3.fromHex("BFEFFF")
+local SNOWPINE = Color3.fromHex("DDE8EC")
+local function iceCluster(d, base: CFrame, rng: Random)
+	local h, shape = rng:NextNumber(4, 9), rng:NextInteger(1, 1e6)
+	crystals(d.Day, base, h, ICE, false, Random.new(shape))
+	crystals(d.Night, base, h, CYAN, true, Random.new(shape))
+end
+
+local function islandDecor(name: string, O: Vector3, seed: number, frost: boolean?)
 	local f = levels:FindFirstChild(name)
 	if not f then
 		return
@@ -678,8 +687,8 @@ local function islandDecor(name: string, O: Vector3, seed: number)
 		end
 		return n
 	end
-	-- Ruins first (site C's edges), so plants keep clear of them.
-	for _, at in { V(186, 0, -204), V(204, 0, -238), V(352, 0, -200), V(344, 0, -242), V(178, 0, -150) } do
+	-- Ruins first (site C's edges), so plants keep clear of them. None on the snow (M42).
+	for _, at in (if frost then {} else { V(186, 0, -204), V(204, 0, -238), V(352, 0, -200), V(344, 0, -242), V(178, 0, -150) }) do
 		local hit = workspace:Raycast(O + at + V(0, 60, 0), V(0, -120, 0), down)
 		if hit and free(hit.Position, 14) then
 			ruin(d, CF(hit.Position), rng)
@@ -695,7 +704,26 @@ local function islandDecor(name: string, O: Vector3, seed: number)
 		local base = hit and CF(hit.Position) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
 		local roll = rng:NextNumber()
 		local before = budget
-		if m == M.Grass and free(hit.Position, 12) then
+		if frost and m == M.Snow and free(hit.Position, 10) then
+			if roll < 0.65 then
+				if NATURE then
+					meshTree(d, "Pine", base, rng:NextNumber(0.6, 1.1), BARK, SNOWPINE)
+					budget -= 3
+				else
+					pine(d, base, rng:NextNumber(16, 26))
+					budget -= 9
+				end
+			else
+				iceCluster(d, base, rng)
+				budget -= 6
+			end
+		elseif frost and m == M.Glacier and free(hit.Position, 7) then
+			iceCluster(d, base, rng)
+			budget -= 6
+		elseif frost and m == M.Rock and roll < 0.4 and NATURE and free(hit.Position, 7) then
+			meshRock(d, base, rng)
+			budget -= 1
+		elseif m == M.Grass and free(hit.Position, 12) then
 			if roll < 0.4 then
 				local leaf = if rng:NextNumber() < 0.15 then AUTUMN[rng:NextInteger(1, 2)] else GREENS[rng:NextInteger(1, 3)]
 				if NATURE then
@@ -815,7 +843,7 @@ level2()
 level3()
 level4()
 islandDecor("Level5", V(2400, 0, 0), 5)
-islandDecor("Level6", V(3000, 0, 0), 6)
+islandDecor("Level6", V(3000, 0, 0), 6, true)
 tower()
 
 game:GetService("ChangeHistoryService"):SetWaypoint("Build decor")

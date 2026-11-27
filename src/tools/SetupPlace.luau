@@ -480,7 +480,7 @@ for _, name in { "Levels", "Shop", "Crates", "Wardrobe", "Rewards" } do
 	page.Visible = name == "Levels"
 end
 -- Seven since M18; M30: cards in two columns, 60 apart, so Skip and its note fit below.
-for n, levelTitle in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Mirror Works", "Eclipse Tower" } do
+for n, levelTitle in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Frost Isles", "Eclipse Tower" } do
 	local card = menuButtonAt(menu.Levels, "Level" .. n, n .. "    " .. levelTitle, UDim2.new((n - 1) % 2 * 0.5, (n - 1) % 2 * 6, 0, (n - 1) // 2 * 60), UDim2.new(0.5, -6, 0, 52))
 	card.BackgroundColor3 = Color3.fromHex("242830")
 	card.TextXAlignment = Enum.TextXAlignment.Left

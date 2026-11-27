@@ -1,0 +1,415 @@
+<title>Level 6 Redesign</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    --bg: #f5f7f9; --panel: #ffffff; --ink: #1b2430; --muted: #5b6675; --line: #dde3ea;
+    --accent: #2f7fb8; --soft: #eaf3fa;
+    --gold: #d49a12; --teal: #189488; --violet: #7a5bd0;
+    --day: #e8a93a; --night: #3a5bd6; --hazard: #e0483e; --brass: #b4841f;
+    --sea: #8dbbd6; --snow: #f6f9fc; --shore: #b9cddb; --ice: #c4e5f6; --rock: #93a0ac; --rock2: #66727e;
+    --pad: #2f7fb8; --plank: #9b7650; --path: #d9d0c4; --maptext: #1b2430;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #171e26; --ink: #e6edf3; --muted: #9aa7b4; --line: #2a3440;
+      --accent: #6cb4ea; --soft: #1b2a38;
+      --sea: #2a5675; --snow: #dce6ee; --shore: #8ea8bb; --ice: #a9d4ea; --rock: #7d8995; --rock2: #56616c;
+      --path: #c4baae; --maptext: #10161d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #171e26; --ink: #e6edf3; --muted: #9aa7b4; --line: #2a3440;
+    --accent: #6cb4ea; --soft: #1b2a38;
+    --sea: #2a5675; --snow: #dce6ee; --shore: #8ea8bb; --ice: #a9d4ea; --rock: #7d8995; --rock2: #56616c;
+    --path: #c4baae; --maptext: #10161d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    padding-block: 28px 48px;
+  }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 36px 0 12px; }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+  .lede { color: var(--muted); max-width: 70ch; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .grid3 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .grid2 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+  .opt { position: relative; }
+  .opt.pick { border: 2px solid var(--accent); }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--accent); color: #fff; margin-left: 6px; vertical-align: 2px; }
+  .vista { width: 100%; height: auto; border-radius: 8px; display: block; margin-bottom: 10px; }
+  .sw { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; }
+  .sw span { font-size: 12px; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+  .sw i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0,0,0,.15); display: inline-block; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin: 2px 0; }
+  .risk { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .mapwrap { overflow-x: auto; }
+  .mapwrap svg { min-width: 620px; width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .tag { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .tag.gold { color: var(--gold); } .tag.teal { color: var(--teal); } .tag.violet { color: var(--violet); } .tag.blue { color: var(--accent); }
+  .diag { width: 100%; height: 200px; display: block; margin: 8px 0 10px; background: var(--soft); border-radius: 8px; }
+  ol { margin: 0 0 10px; padding-left: 20px; }
+  .hint { background: var(--soft); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 10px; font-size: 14px; }
+  .hint b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .tablewrap { overflow-x: auto; }
+  .ask { border: 2px solid var(--accent); }
+</style>
+
+<main>
+  <h1>Level 6 redesign: Frost Isles</h1>
+  <p class="lede">New ground, a new layout and four new puzzles, so it no longer plays like Level 5. The map is to scale (1 square = 10 studs, north up) and every jump gap, wall sightline and beam angle is worked out against the game's jump numbers. Nothing is built yet.</p>
+
+  <h2>1. Pick the terrain</h2>
+  <div class="grid3">
+    <div class="panel opt pick">
+      <svg class="vista" viewBox="0 0 240 100" role="img" aria-label="Frost Isles preview">
+        <defs><linearGradient id="fsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9d8f3"/><stop offset="1" stop-color="#eaf6fd"/></linearGradient></defs>
+        <rect width="240" height="100" fill="url(#fsky)"/>
+        <polygon points="0,62 30,40 55,55 85,30 120,52 150,36 185,54 215,42 240,58 240,70 0,70" fill="#cfe3f0"/>
+        <rect y="68" width="240" height="32" fill="#3f7fa6"/>
+        <path d="M14,72 Q60,56 110,62 Q160,54 226,70 L226,78 L14,78 Z" fill="#f2f6fa"/>
+        <path d="M70,64 Q90,60 108,64 L104,68 L74,68 Z" fill="#9ccbea"/>
+        <ellipse cx="160" cy="68" rx="20" ry="3" fill="#bfe5f6"/>
+        <g fill="#2f5e4e"><polygon points="36,66 42,50 48,66"/><polygon points="50,64 55,52 60,64"/><polygon points="192,66 198,52 204,66"/></g>
+        <g fill="#ffffff"><polygon points="40,55 42,50 44,55"/><polygon points="53,56 55,52 57,56"/><polygon points="196,56 198,52 200,56"/></g>
+        <g fill="#bfefff" stroke="#7cc8e6" stroke-width=".6"><polygon points="124,64 127,52 130,64"/><polygon points="130,64 134,56 137,64"/></g>
+        <polygon points="80,84 92,84 90,88 82,88" fill="#9b7650"/><polygon points="100,86 110,86 108,90 102,90" fill="#cfe9f7"/>
+      </svg>
+      <h3>Frost Isles <span class="badge">Recommended</span></h3>
+      <div class="sw">
+        <span><i style="background:#e6ecf3"></i>Snow</span><span><i style="background:#9ccbea"></i>Glacier</span>
+        <span><i style="background:#81c2e0"></i>Ice lake</span><span><i style="background:#c6bdb5"></i>Salt paths</span>
+        <span><i style="background:#4e5d63"></i>Slate cliffs</span><span><i style="background:#2a2b33"></i>Basalt</span>
+      </div>
+      <ul>
+        <li>Snow ground, glacier on slopes, a frozen lake instead of water.</li>
+        <li>Flatter hills (8 studs instead of Level 5's 18), so the ice pillars stand out.</li>
+        <li>Decor: ice crystal clusters and snowy pines instead of plants.</li>
+        <li>Fits the floes and rafts in the sea. Roblox's own snow, glacier and ice textures: no uploads.</li>
+      </ul>
+    </div>
+
+    <div class="panel opt">
+      <svg class="vista" viewBox="0 0 240 100" role="img" aria-label="Ember Isles preview">
+        <defs><linearGradient id="esky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2b2e"/><stop offset="1" stop-color="#b65a3a"/></linearGradient></defs>
+        <rect width="240" height="100" fill="url(#esky)"/>
+        <polygon points="0,64 40,44 60,52 95,28 108,34 140,50 180,38 240,60 240,70 0,70" fill="#4a3636"/>
+        <rect y="68" width="240" height="32" fill="#25303b"/>
+        <path d="M14,72 Q60,56 110,62 Q160,54 226,70 L226,78 L14,78 Z" fill="#2e2f37"/>
+        <path d="M40,70 L60,64 L72,68 L96,62 M130,66 L150,60 L170,66" stroke="#e89c4a" stroke-width="1.5" fill="none"/>
+        <ellipse cx="120" cy="68" rx="14" ry="2.6" fill="#e89c4a"/>
+        <g fill="#1a1b21"><polygon points="186,66 190,50 194,66"/><polygon points="196,66 199,56 202,66"/></g>
+      </svg>
+      <h3>Ember Isles</h3>
+      <div class="sw">
+        <span><i style="background:#2a2b33"></i>Basalt</span><span><i style="background:#e89c4a"></i>Cracked lava</span>
+        <span><i style="background:#666c6f"></i>Rock</span><span><i style="background:#665c3b"></i>Ground paths</span>
+        <span><i style="background:#4e5d63"></i>Slate</span>
+      </div>
+      <ul>
+        <li>Black basalt with glowing lava cracks and a lava pool.</li>
+        <li>Decor: obsidian spikes and dead trees.</li>
+        <li>Dark and dramatic, the biggest change from Level 5's green.</li>
+      </ul>
+      <p class="risk">Risk: lava looks deadly but would be harmless ground, right beside the watcher's beam, which really is deadly. Players may avoid safe ground.</p>
+    </div>
+
+    <div class="panel opt">
+      <svg class="vista" viewBox="0 0 240 100" role="img" aria-label="Canyon Isles preview">
+        <defs><linearGradient id="csky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1cf96"/><stop offset="1" stop-color="#fcefd6"/></linearGradient></defs>
+        <rect width="240" height="100" fill="url(#csky)"/>
+        <rect y="68" width="240" height="32" fill="#3e8fa8"/>
+        <path d="M14,72 Q60,60 110,64 Q160,58 226,70 L226,78 L14,78 Z" fill="#d9c49a"/>
+        <path d="M60,66 L64,40 L88,40 L92,66 Z M150,64 L153,30 L172,30 L176,64 Z" fill="#b06a4f"/>
+        <path d="M64,46 L88,46 M153,38 L172,38 M153,48 L172,48" stroke="#8d5038" stroke-width="1.2"/>
+        <g fill="#5f8a4a"><rect x="112" y="56" width="3" height="10"/><rect x="109" y="59" width="2" height="5"/><rect x="116" y="58" width="2" height="5"/></g>
+      </svg>
+      <h3>Canyon Isles</h3>
+      <div class="sw">
+        <span><i style="background:#b06a4f"></i>Sandstone</span><span><i style="background:#d9c49a"></i>Sand</span>
+        <span><i style="background:#cead94"></i>Limestone paths</span><span><i style="background:#e2d9ce"></i>Salt flats</span>
+      </div>
+      <ul>
+        <li>Sandstone mesas on sand, salt flats where Level 5 has its lake.</li>
+        <li>Decor: cacti and rock arches.</li>
+        <li>The pillars become striped mesas.</li>
+      </ul>
+      <p class="risk">Risk: warm sand and tan tones sit closest to Level 5's palette; the change is smaller.</p>
+    </div>
+  </div>
+
+  <h2>2. The new map</h2>
+  <div class="panel">
+    <div class="mapwrap">
+      <svg viewBox="-50 -290 500 580" role="img" aria-label="Top-down map of the new Level 6">
+        <defs>
+          <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10,0 L0,0 0,10" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".5"/></pattern>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--accent)"/></marker>
+          <marker id="arrD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="var(--day)"/></marker>
+          <marker id="arrN" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="var(--night)"/></marker>
+        </defs>
+        <rect x="-50" y="-290" width="500" height="580" fill="var(--sea)"/>
+        <rect x="-50" y="-290" width="500" height="580" fill="url(#grid)"/>
+        <!-- land: outline layer then fill layer, so joined areas read as one shore -->
+        <g fill="var(--shore)" stroke="var(--shore)" stroke-width="5" stroke-linejoin="round">
+          <rect x="-36" y="-272" width="96" height="84" rx="8"/><rect x="-36" y="-148" width="376" height="212" rx="8"/>
+          <rect x="260" y="-272" width="176" height="152" rx="8"/><rect x="-36" y="60" width="142" height="90" rx="8"/>
+          <rect x="130" y="60" width="80" height="64" rx="6"/><rect x="236" y="60" width="200" height="212" rx="8"/>
+          <rect x="20" y="176" width="64" height="64" rx="10"/><rect x="136" y="156" width="70" height="60" rx="8"/>
+        </g>
+        <g fill="var(--snow)">
+          <rect x="-36" y="-272" width="96" height="84" rx="8"/><rect x="-36" y="-148" width="376" height="212" rx="8"/>
+          <rect x="260" y="-272" width="176" height="152" rx="8"/><rect x="-36" y="60" width="142" height="90" rx="8"/>
+          <rect x="130" y="60" width="80" height="64" rx="6"/><rect x="236" y="60" width="200" height="212" rx="8"/>
+          <rect x="20" y="176" width="64" height="64" rx="10"/><rect x="136" y="156" width="70" height="60" rx="8"/>
+        </g>
+        <ellipse cx="150" cy="-46" rx="42" ry="22" fill="var(--ice)"/>
+        <text x="150" y="-43" font-size="8" text-anchor="middle" fill="var(--rock2)">frozen lake</text>
+        <g fill="none" stroke="var(--path)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12,-144 L60,-112 L150,-96 L270,-196"/><path d="M150,-96 L176,-8 L170,108"/>
+          <path d="M176,-8 L84,96"/><path d="M176,-8 L248,116"/>
+        </g>
+
+        <!-- hub and floe crossing -->
+        <circle cx="12" cy="-230" r="6" fill="var(--pad)"/>
+        <text x="12" y="-246" font-size="10" font-weight="700" text-anchor="middle" fill="var(--maptext)">Start</text>
+        <rect x="8" y="-184" width="8" height="8" fill="var(--plank)"/>
+        <rect x="8" y="-172" width="8" height="8" fill="var(--ice)" stroke="var(--night)" stroke-width="1.2"/>
+        <rect x="8" y="-160" width="8" height="8" fill="var(--plank)"/>
+        <text x="22" y="-164" font-size="9" font-weight="700" fill="var(--maptext)">1 · Floe crossing</text>
+
+        <!-- star shard -->
+        <rect x="156" y="-166" width="8" height="8" fill="var(--ice)" stroke="var(--night)" stroke-width="1.2"/>
+        <rect x="156" y="-178" width="8" height="8" fill="var(--plank)"/>
+        <path d="M160,-178.5 l1.2,2.6 2.8,.3 -2.1,1.9 .6,2.8 -2.5,-1.4 -2.5,1.4 .6,-2.8 -2.1,-1.9 2.8,-.3 Z" fill="#ffe27a" stroke="#9a7a10" stroke-width=".5"/>
+        <text x="170" y="-170" font-size="9" fill="var(--maptext)">Star Shard</text>
+
+        <!-- site A: Frost Spire -->
+        <rect x="328" y="-212" width="24" height="24" fill="var(--rock)" rx="2"/>
+        <rect x="384" y="-248" width="24" height="24" fill="var(--rock2)" rx="2"/>
+        <text x="345" y="-192" font-size="8" fill="#fff" text-anchor="middle">20 up</text>
+        <text x="401" y="-228" font-size="8" fill="#fff" text-anchor="middle">40 up</text>
+        <rect x="280" y="-223" width="12" height="2.5" fill="var(--brass)"/>
+        <rect x="337" y="-212" width="2.5" height="12" fill="var(--brass)"/>
+        <rect x="393" y="-238" width="2.5" height="12" fill="var(--brass)"/>
+        <rect x="387" y="-247" width="6" height="6" fill="var(--gold)" stroke="#7a5600" stroke-width=".6"/>
+        <path d="M286,-219 Q300,-196 330,-205" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr)"/>
+        <path d="M334,-200 Q366,-178 386,-228" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr)"/>
+        <circle cx="270" cy="-200" r="5" fill="var(--pad)"/>
+        <circle cx="420" cy="-258" r="7" fill="var(--gold)" stroke="#7a5600"/>
+        <text x="270" y="-258" font-size="10" font-weight="700" fill="var(--maptext)">A · Frost Spire</text>
+
+        <!-- site B: The Watcher -->
+        <path d="M52,214 L32.95,203 A22,22 0 0 1 71.05,203 Z" fill="var(--hazard)" opacity=".35"/>
+        <circle cx="52" cy="214" r="3.2" fill="var(--hazard)"/>
+        <rect x="49" y="195" width="6" height="6" fill="var(--teal)" stroke="#0b4f48" stroke-width=".6"/>
+        <rect x="34" y="191" width="12" height="2.5" fill="var(--brass)"/>
+        <rect x="34" y="118.5" width="12" height="2.5" fill="var(--brass)"/>
+        <path d="M40,124 L40,184" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr)"/>
+        <text x="44" y="160" font-size="8" fill="#fff">26-stud moat</text>
+        <circle cx="80" cy="100" r="5" fill="var(--pad)"/>
+        <circle cx="-20" cy="110" r="7" fill="var(--teal)" stroke="#0b4f48"/>
+        <text x="-30" y="258" font-size="10" font-weight="700" fill="#fff">B · The Watcher</text>
+
+        <!-- site C: Twin Lights -->
+        <rect x="300" y="154" width="2.5" height="12" fill="var(--brass)"/>
+        <rect x="334" y="98" width="12" height="2.5" fill="var(--brass)"/>
+        <line x1="269" y1="190" x2="298" y2="161" stroke="var(--night)" stroke-width="2"/>
+        <line x1="310" y1="131" x2="339" y2="102" stroke="var(--day)" stroke-width="2"/>
+        <line x1="341" y1="102" x2="366" y2="127" stroke="var(--day)" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#arrD)"/>
+        <line x1="298" y1="159" x2="273" y2="134" stroke="var(--night)" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#arrN)"/>
+        <circle cx="269" cy="190" r="4.5" fill="var(--night)"/>
+        <circle cx="310" cy="131" r="4.5" fill="var(--day)"/>
+        <rect x="265" y="126" width="8" height="8" fill="none" stroke="var(--night)" stroke-width="2" transform="rotate(45 269 130)"/>
+        <rect x="366" y="127" width="8" height="8" fill="none" stroke="var(--day)" stroke-width="2" transform="rotate(45 370 131)"/>
+        <circle cx="250" cy="120" r="5" fill="var(--pad)"/>
+        <circle cx="410" cy="230" r="7" fill="var(--violet)" stroke="#3a2780"/>
+        <text x="300" y="258" font-size="10" font-weight="700" fill="var(--maptext)">C · Twin Lights</text>
+
+        <!-- exit -->
+        <rect x="164" y="124" width="12" height="32" fill="var(--plank)"/>
+        <line x1="161" y1="131" x2="179" y2="131" stroke="var(--gold)" stroke-width="2.5"/>
+        <line x1="161" y1="140" x2="179" y2="140" stroke="var(--teal)" stroke-width="2.5"/>
+        <line x1="161" y1="149" x2="179" y2="149" stroke="var(--violet)" stroke-width="2.5"/>
+        <path d="M164,198 L164,186 Q171,178 178,186 L178,198" fill="none" stroke="#c9a227" stroke-width="2.2"/>
+        <text x="171" y="210" font-size="9" font-weight="700" text-anchor="middle" fill="var(--maptext)">Dawn Gate</text>
+
+        <!-- scale and north -->
+        <line x1="-40" y1="280" x2="10" y2="280" stroke="#fff" stroke-width="2"/>
+        <text x="-15" y="274" font-size="8" fill="#fff" text-anchor="middle">50 studs</text>
+        <path d="M434,-262 L430,-252 L434,-255 L438,-252 Z" fill="#fff"/>
+        <text x="434" y="-266" font-size="8" fill="#fff" text-anchor="middle">N</text>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--pad);border-radius:50%"></i>Checkpoint pad</span>
+      <span><i style="background:var(--brass)"></i>Brass portal wall</span>
+      <span><i style="background:var(--plank)"></i>Day raft / bridge</span>
+      <span><i style="background:var(--ice);outline:1.5px solid var(--night)"></i>Night floe</span>
+      <span><i style="background:var(--hazard);opacity:.6"></i>Watcher sweep (day only)</span>
+      <span><i style="background:var(--day)"></i>Day lamp / beam</span>
+      <span><i style="background:var(--night)"></i>Night lamp / beam</span>
+      <span><i style="border:2px dashed var(--accent)"></i>Walk in here, come out there</span>
+      <span><i style="background:linear-gradient(var(--gold),var(--teal),var(--violet))"></i>Seal gates on the exit bridge</span>
+    </div>
+  </div>
+
+  <h2>3. The puzzles</h2>
+  <div class="grid2">
+    <div class="panel">
+      <span class="tag blue">Opening</span>
+      <h3>1 · Floe crossing</h3>
+      <svg class="diag" viewBox="0 0 320 110" role="img" aria-label="Side view of the floe crossing">
+        <rect x="0" y="70" width="60" height="40" fill="var(--snow)" stroke="var(--shore)"/>
+        <rect x="260" y="70" width="60" height="40" fill="var(--snow)" stroke="var(--shore)"/>
+        <rect x="60" y="82" width="200" height="28" fill="var(--sea)"/>
+        <rect x="76" y="76" width="32" height="6" fill="var(--plank)"/>
+        <rect x="144" y="76" width="32" height="6" fill="var(--ice)" stroke="var(--night)" stroke-dasharray="3 2"/>
+        <rect x="212" y="76" width="32" height="6" fill="var(--plank)"/>
+        <path d="M100,72 Q126,40 152,72 M168,72 Q194,40 220,72" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="3 2"/>
+        <text x="126" y="46" font-size="11" font-weight="700" text-anchor="middle" fill="var(--accent)">E</text>
+        <text x="194" y="46" font-size="11" font-weight="700" text-anchor="middle" fill="var(--accent)">E</text>
+        <text x="92" y="98" font-size="9" text-anchor="middle" fill="#fff">day</text>
+        <text x="160" y="98" font-size="9" text-anchor="middle" fill="#fff">night</text>
+        <text x="228" y="98" font-size="9" text-anchor="middle" fill="#fff">day</text>
+      </svg>
+      <ol>
+        <li>Wooden rafts are only there by day, ice floes only at night.</li>
+        <li>Jump off the raft, press E in the air, land on the floe. Then again onto the last raft.</li>
+        <li>Gaps are 4 studs, an easy day jump. Missing the switch drops you in the sea and back to Start.</li>
+      </ol>
+      <div class="hint"><b>Hint 0 (Solo and Duo)</b>Rafts are day, floes are night. Jump and press E in mid-air to land on the next one. Then light the 3 tower seals.</div>
+    </div>
+
+    <div class="panel">
+      <span class="tag gold">Gold tower</span>
+      <h3>A · Frost Spire: leapfrog the portals</h3>
+      <svg class="diag" viewBox="0 20 320 140" role="img" aria-label="Side view of the two ice pillars">
+        <rect x="0" y="150" width="320" height="10" fill="var(--snow)"/>
+        <rect x="136" y="110" width="48" height="40" fill="var(--rock)"/>
+        <rect x="248" y="70" width="48" height="80" fill="var(--rock2)"/>
+        <rect x="48" y="118" width="8" height="32" fill="var(--brass)"/>
+        <rect x="152" y="78" width="8" height="32" fill="var(--brass)"/>
+        <rect x="264" y="38" width="8" height="32" fill="var(--brass)"/>
+        <rect x="276" y="66" width="12" height="4" fill="var(--gold)"/>
+        <text x="160" y="134" font-size="10" fill="#fff" text-anchor="middle">20 high</text>
+        <text x="272" y="114" font-size="10" fill="#fff" text-anchor="middle">40 high</text>
+        <path d="M60,130 Q100,70 146,100" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr)"/>
+        <path d="M166,100 Q210,30 258,60" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr)"/>
+        <text x="96" y="76" font-size="11" font-weight="700" fill="var(--accent)">1</text>
+        <text x="206" y="40" font-size="11" font-weight="700" fill="var(--accent)">2</text>
+        <text x="216" y="146" font-size="9" fill="var(--muted)">32 apart</text>
+      </svg>
+      <ol>
+        <li>Two ice pillars, 20 and 40 studs tall, 32 apart. Too high and too far even for a night jump (14.6 up, 17.6 across).</li>
+        <li>Far wall first: portal on the low pillar's wall (from 30+ studs back), press E, portal on the ground wall, walk in. You come out on the low pillar.</li>
+        <li>Same again from up there: portal on the tall pillar's wall, press E, portal on the wall beside you, walk in. Each new portal replaces your old one of that world.</li>
+        <li>Stand on the gold plate on the tall pillar. It works in either world.</li>
+      </ol>
+      <div class="hint"><b>Hint 1 (Solo and Duo)</b>Gold tower: climb the ice pillars by portal. Far wall first, press E, then the wall by you, and walk in. Ground to low pillar, then low to tall.</div>
+    </div>
+
+    <div class="panel">
+      <span class="tag teal">Teal tower</span>
+      <h3>B · The Watcher: the night is your shield</h3>
+      <svg class="diag" viewBox="0 105 150 145" role="img" aria-label="Top view of the moated island with the watcher">
+        <rect x="0" y="105" width="150" height="145" fill="var(--sea)"/>
+        <rect x="0" y="105" width="150" height="45" fill="var(--snow)"/>
+        <rect x="20" y="176" width="64" height="64" rx="8" fill="var(--snow)"/>
+        <path d="M52,214 L32.95,203 A22,22 0 0 1 71.05,203 Z" fill="var(--hazard)" opacity=".35"/>
+        <line x1="52" y1="214" x2="40" y2="194.5" stroke="var(--hazard)" stroke-width="1.6"/>
+        <circle cx="52" cy="214" r="3" fill="var(--hazard)"/>
+        <rect x="49" y="195" width="6" height="6" fill="var(--teal)"/>
+        <rect x="34" y="191" width="12" height="2.5" fill="var(--brass)"/>
+        <rect x="34" y="118.5" width="12" height="2.5" fill="var(--brass)"/>
+        <path d="M40,124 L40,184" fill="none" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#arr)"/>
+        <text x="48" y="116" font-size="6" fill="var(--maptext)">shore wall: Day portal</text>
+        <text x="48" y="190" font-size="6" fill="var(--maptext)">island wall: Night portal</text>
+        <text x="58" y="225" font-size="6" fill="var(--maptext)">watcher</text>
+        <text x="58" y="200" font-size="6" fill="var(--maptext)">plate</text>
+      </svg>
+      <ol>
+        <li>The island sits in a 26-stud moat: too wide even for a night jump.</li>
+        <li>Night portal on the island wall, Day portal on the shore wall. Walk in by day: you arrive on the island at night, out of the watcher's reach.</li>
+        <li>The watcher's beam only exists by day. At night, walk through its sweep and stand on the teal plate.</li>
+        <li>The plate only works by day. Watch the beam; once it swings away, press E. The seal lights. Press E again before it swings back.</li>
+      </ol>
+      <p class="risk">Duo: both players need to be clear of the sweep when one presses E, since a switch inside a day beam sends you back to the pad.</p>
+      <div class="hint"><b>Hint 2 (Solo and Duo)</b>Teal tower: Night portal on the island wall, Day portal on the shore wall, walk in. The beam only hits by day: on the plate, press E once it swings away.</div>
+    </div>
+
+    <div class="panel">
+      <span class="tag violet">Violet tower</span>
+      <h3>C · Twin Lights: one pair, two beams</h3>
+      <svg class="diag" viewBox="250 88 165 112" role="img" aria-label="Top view of two lamps sharing one portal pair">
+        <rect x="250" y="88" width="165" height="112" fill="var(--snow)"/>
+        <rect x="300" y="154" width="2.5" height="12" fill="var(--brass)"/>
+        <rect x="334" y="98" width="12" height="2.5" fill="var(--brass)"/>
+        <line x1="269" y1="190" x2="298" y2="161" stroke="var(--night)" stroke-width="1.8"/>
+        <line x1="310" y1="131" x2="339" y2="102" stroke="var(--day)" stroke-width="1.8"/>
+        <line x1="341" y1="102" x2="366" y2="127" stroke="var(--day)" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#arrD)"/>
+        <line x1="298" y1="159" x2="273" y2="134" stroke="var(--night)" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#arrN)"/>
+        <circle cx="269" cy="190" r="4" fill="var(--night)"/>
+        <circle cx="310" cy="131" r="4" fill="var(--day)"/>
+        <rect x="265" y="126" width="8" height="8" fill="none" stroke="var(--night)" stroke-width="1.8" transform="rotate(45 269 130)"/>
+        <rect x="366" y="127" width="8" height="8" fill="none" stroke="var(--day)" stroke-width="1.8" transform="rotate(45 370 131)"/>
+        <text x="306" y="168" font-size="6.5" fill="var(--maptext)">wall 1: Night portal</text>
+        <text x="350" y="96" font-size="6.5" fill="var(--maptext)">wall 2: Day portal</text>
+        <text x="262" y="198" font-size="6.5" fill="var(--maptext)">night lamp</text>
+        <text x="316" y="136" font-size="6.5" fill="var(--maptext)">day lamp</text>
+      </svg>
+      <ol>
+        <li>Two lamps: one shines only at night, one only by day. Each points at a different brass wall.</li>
+        <li>A beam through a portal pair comes out in the other world. So one pair carries both: the night light comes out of wall 2 into the day and hits the day receiver, and the day light comes out of wall 1 into the night and hits the night receiver.</li>
+        <li>Night portal on wall 1, Day portal on wall 2. Both receivers light at once and the seal lights. The other way round, both beams just hit brass.</li>
+      </ol>
+      <div class="hint"><b>Hint 3 (Solo and Duo)</b>Violet tower: two lamps, one portal pair. Night portal where the night beam hits, Day portal where the day beam hits. Both receivers light at once.</div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <span class="tag blue">Extras</span>
+    <ul>
+      <li><b>Star Shard:</b> off the north shore of the shelf, a night floe 10 studs out (night jump only), then a day raft 4 further: jump and press E. The shard sits on the raft.</li>
+      <li><b>Exit:</b> the bridge now runs south from the peninsula to its own islet with the Dawn Gate. Each lit seal opens one of its three gates, as on Level 5. The M40 seal toasts and "still dark" hints carry over unchanged.</li>
+      <li><b>Gone from Level 6:</b> cubes and the solo echo. Level 6 needs no partner, so the Solo and Duo hints are the same.</li>
+    </ul>
+  </div>
+
+  <h2>4. Level 5 next to the new Level 6</h2>
+  <div class="panel tablewrap">
+    <table>
+      <tr><th></th><th>Level 5 (stays as is)</th><th>New Level 6</th></tr>
+      <tr><td>Ground</td><td>Green grass hills, a lake, plants and ruins</td><td>Snow and glacier, frozen lake, flatter hills, ice crystals and pines</td></tr>
+      <tr><td>Layout</td><td>Hub ringed by a moat, three site pads around it, exit bridge east</td><td>Start islet, floe channel, one long shelf; a moated island; exit bridge south to its own islet</td></tr>
+      <tr><td>Opening</td><td>Portal Gun tutorial</td><td>Mid-air switching across floes (no portals)</td></tr>
+      <tr><td>Gold</td><td>Portal up onto the rock, press E mid-air under the sun deck</td><td>Two portal climbs in a row, re-placing portals from a height</td></tr>
+      <tr><td>Teal</td><td>Carry the cube through a portal onto the moon plate</td><td>No cube: arrive at night, use the night as a shield, switch on the plate between sweeps</td></tr>
+      <tr><td>Violet</td><td>One beam through a portal pair, then night stones</td><td>Two beams in opposite worlds through the same pair</td></tr>
+    </table>
+  </div>
+
+  <h2>5. What gets built</h2>
+  <div class="panel">
+    <ul>
+      <li><b>BuildLevels:</b> Level 6 gets its own builder instead of copying Level 5's island. The terrain shaper takes a ground palette, path list and hill height per level.</li>
+      <li><b>New pieces:</b> a day lamp and a night receiver (only the night lamp and day receiver exist now), the watcher on the island, rafts and floes.</li>
+      <li><b>BuildDecor:</b> frost decor (ice crystals, snowy pines) in place of Level 5's plants and ruins, within the 1,500-part budget.</li>
+      <li><b>Hints:</b> the four above replace the current Level 6 hints.</li>
+      <li><b>Checks:</b> M18, M24, M26, M36 and M40 updated for the new layout, plus a new M42Check that walks every solution: both portal climbs, the watcher plate and both receivers.</li>
+    </ul>
+  </div>
+</main>

@@ -46,7 +46,7 @@ local five, six, seven = byIndex[5], byIndex[6], byIndex[7]
 report(
 	"level folders",
 	five and five.Name == "Level5" and five:GetAttribute("Title") == "Lens Workshop"
-		and six and six.Name == "Level6" and six:GetAttribute("Title") == "Mirror Works"
+		and six and six.Name == "Level6" and six:GetAttribute("Title") == "Frost Isles"
 		and seven and seven.Name == "Level7" and seven:GetAttribute("Title") == "Eclipse Tower"
 		and byIndex[8] == nil,
 	string.format("5 %s, 6 %s, 7 %s, 8 %s", five and five.Name or "none", six and six.Name or "none", seven and seven.Name or "none", byIndex[8] and byIndex[8].Name or "none")
@@ -57,7 +57,7 @@ if not (five and six and seven) then
 end
 
 -- 3. Each new level has what its parts list says (level documents section 4).
-for _, row in { { five, 4, 4, 1, 1, 1, 10 }, { six, 4, 4, 1, 1, 1, 10 } } do -- M24 islands; M26 adds L5_ShutterC
+for _, row in { { five, 4, 4, 1, 1, 1, 10 }, { six, 4, 3, 0, 2, 2, 7 } } do -- M24 islands; M26 adds L5_ShutterC; M42 rebuilt Level 6
 	local folder, pads, signals = row[1], row[2], {}
 	for _, inst in CollectionService:GetTagged("Plate") do
 		if inst:IsDescendantOf(folder) then
@@ -134,7 +134,7 @@ end
 
 -- 7. The tower is the last level: its exit ends the run (M9Check covers the rest).
 print("[M18Check] SKIP  the Level 7 exit ends the run  run M9Check (it now goes to Level 7)")
-print("[M18Check] SKIP  the beats  by hand: section 12 of level-5-lens-workshop.md and level-6-mirror-works.md")
+print("[M18Check] SKIP  the beats  by hand: section 12 of level-5-lens-workshop.md (Level 6: M42Check)")
 print("[M18Check] SKIP  the tower's lens-wall way  by hand: level-5-eclipse-tower.md section 8")
 
 remotes.TestGoToLevel:FireServer(1)
