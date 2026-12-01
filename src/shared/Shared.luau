@@ -1077,6 +1077,37 @@ function Shared.extendUntil(untilTime: number, now: number, seconds: number): nu
 	return math.max(untilTime, now) + seconds
 end
 
+-- M46: the Hall of Fame, players who helped the game. Every grant is keyed by userId, never by
+-- name (names change). An entry with vipDays gives that many days of VIP once (hallOfFameGrant).
+Shared.HallOfFame = {
+	{ userId = 9269848466, name = "Syniodaj", note = "Found the Level 5 exit exploit", vipDays = 30 },
+}
+
+-- The board's text: "Hall of Fame", then one "Name  note" line per entry.
+function Shared.hallOfFameText(): string
+	local lines = { "Hall of Fame" }
+	for _, entry in Shared.HallOfFame do
+		table.insert(lines, entry.name .. "  " .. entry.note)
+	end
+	return table.concat(lines, "\n")
+end
+
+-- M46: the Hall of Fame VIP for this player's saved data, once: data.hofVip records it. true
+-- when given. ({ vipUntil = 0 }, 9269848466, 1000) -> true, vipUntil 2593000; again -> false.
+function Shared.hallOfFameGrant(data: { [string]: any }, userId: number, now: number): boolean
+	if data.hofVip then
+		return false
+	end
+	for _, entry in Shared.HallOfFame do
+		if entry.userId == userId and entry.vipDays then
+			data.hofVip = true
+			data.vipUntil = Shared.extendUntil(data.vipUntil, now, entry.vipDays * 86400)
+			return true
+		end
+	end
+	return false
+end
+
 -- 2592000 -> "30 days left", 172799 -> "47 h left", 3599 -> "60 min left", 0 -> "ended".
 function Shared.timeLeft(seconds: number): string
 	if seconds >= 172800 then
@@ -1592,6 +1623,15 @@ function Shared.selfTest()
 			end
 		end
 	end
+	-- M46
+	local hof = { vipUntil = 0 }
+	assert(Shared.hallOfFameGrant(hof, 9269848466, 1000) and hof.vipUntil == 2593000 and hof.hofVip, "hallOfFameGrant first")
+	assert(not Shared.hallOfFameGrant(hof, 9269848466, 5000) and hof.vipUntil == 2593000, "hallOfFameGrant again")
+	hof = { vipUntil = 9000 }
+	assert(Shared.hallOfFameGrant(hof, 9269848466, 1000) and hof.vipUntil == 9000 + 2592000, "hallOfFameGrant extends VIP left")
+	hof = { vipUntil = 0 }
+	assert(not Shared.hallOfFameGrant(hof, 1413106060, 1000) and hof.vipUntil == 0 and not hof.hofVip, "hallOfFameGrant other id")
+	assert(string.find(Shared.hallOfFameText(), "^Hall of Fame\nSyniodaj  Found the Level 5 exit exploit") ~= nil, "hallOfFameText")
 	-- M34 and M35
 	assert(Shared.extendUntil(0, 1000, 86400) == 87400 and Shared.extendUntil(5000, 1000, 86400) == 91400 and Shared.extendUntil(999, 1000, 86400) == 87400, "extendUntil")
 	for seconds, text in { [2592000] = "30 days left", [172800] = "2 days left", [172799] = "47 h left", [86400] = "24 h left", [3599] = "60 min left", [1] = "1 min left", [0] = "ended", [-5] = "ended" } do

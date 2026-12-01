@@ -1783,6 +1783,12 @@ local function refreshBoards()
 			list.Text = table.concat(lines, "\n")
 		end
 	end
+	-- M46: the Hall of Fame board, from Shared.HallOfFame.
+	local fame = folder and folder:FindFirstChild("HallOfFameBoard")
+	local fameList = fame and fame:FindFirstChild("List", true)
+	if fameList and fameList:IsA("TextLabel") then
+		fameList.Text = Shared.hallOfFameText()
+	end
 	-- M43: the PvP ratings board, highest first.
 	local board = folder and folder:FindFirstChild("PvpBoard")
 	local list = board and board:FindFirstChild("List", true)
