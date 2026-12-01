@@ -1455,6 +1455,8 @@ local lastLanternToast: { [Player]: number } = {}
 
 -- Either player touching the level's Exit, in a world where it exists, ends the level for
 -- the team. An exit with NeedsLantern only counts for the player holding the lantern (M7).
+-- M45: an island's exit (Levels 5 and 6) counts only once all three seals are latched, however
+-- the player got to it (over the seal gates, or a client that moved its own character there).
 local function onExit(player: Player, exit: BasePart)
 	if not level or not exit:IsDescendantOf(level) then
 		return
@@ -1462,11 +1464,20 @@ local function onExit(player: Player, exit: BasePart)
 	if not Shared.visibleIn(exit, player:GetAttribute("World") or "Day") then
 		return
 	end
-	if exit:GetAttribute("NeedsLantern") ~= true or player:GetAttribute("HoldingLantern") == true then
+	local prefix = "L" .. tostring(ReplicatedStorage:GetAttribute("Level")) .. "_Seal"
+	local lit = litSeals(prefix)
+	local text
+	if signals[prefix .. "A"] and #lit < 3 then
+		text = string.format("Light every seal first (%d/3)", #lit)
+	elseif exit:GetAttribute("NeedsLantern") == true and player:GetAttribute("HoldingLantern") ~= true then
+		text = "Bring the lantern"
+	else
 		completeLevel()
-	elseif os.clock() - (lastLanternToast[player] or -math.huge) >= C.ToastSeconds then
+		return
+	end
+	if os.clock() - (lastLanternToast[player] or -math.huge) >= C.ToastSeconds then
 		lastLanternToast[player] = os.clock()
-		notify:FireClient(player, "Toast", { text = "Bring the lantern" })
+		notify:FireClient(player, "Toast", { text = text })
 	end
 end
 
@@ -1813,6 +1824,16 @@ if RunService:IsStudio() then
 	testGo.OnServerEvent:Connect(function(_, n)
 		if typeof(n) == "number" then
 			goToLevel(n, "Select")
+		end
+	end)
+	-- M45: latch a signal of the level being played, as if its plates were pressed (src/tools/M45Check.luau).
+	local testLatch = Instance.new("RemoteEvent")
+	testLatch.Name = "TestLatch"
+	testLatch.Parent = remotes
+	testLatch.OnServerEvent:Connect(function(_, name)
+		local signal = typeof(name) == "string" and signals[name]
+		if signal then
+			signal.latched = true -- tickPlates turns it on and moves its movers
 		end
 	end)
 	-- A fake receipt (Studio cannot buy a product whose id is still 0): returns the decision.
