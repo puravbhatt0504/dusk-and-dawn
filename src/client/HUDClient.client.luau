@@ -383,7 +383,106 @@ local function scroller(parent: Instance, name: string, position: UDim2, size: U
 	return list
 end
 
--- M30b: a gun skin's line: "Ember  Epic  Owned", "...  Locked: crate, Craft 150 or R$199", "Jade  Free".
+-- M51: Dawn Gems. The balance sits at the Menu's top right (cyan, left of the VIP badge). Every
+-- gem purchase first asks in GemConfirm, which shows the price and the balance; Yes fires
+-- BuyWithGems(kind, arg) and the server checks the price and the balance again. Too few gems:
+-- the box says so and "Get Gems" opens the Shop tab's packs.
+local GEM = Color3.fromHex("5CE1E6") -- LunaraCyan, no purple
+local buyWithGems = remotes:WaitForChild("BuyWithGems") :: RemoteEvent -- made by Shop.init
+local function gems(): number
+	return player:GetAttribute("Gems") or 0
+end
+local gemBadge = Instance.new("TextLabel")
+gemBadge.Name = "GemBadge"
+gemBadge.AnchorPoint = Vector2.new(1, 0)
+gemBadge.Position = UDim2.new(1, -84, 0, 16)
+gemBadge.Size = UDim2.new(0, 132, 0, 26)
+gemBadge.BackgroundColor3 = GEM
+gemBadge.TextColor3 = INK
+gemBadge.Font = Enum.Font.GothamBlack
+gemBadge.TextSize = 15
+gemBadge.Text = "0 Gems"
+gemBadge.ZIndex = 32
+Instance.new("UICorner", gemBadge).CornerRadius = UDim.new(0, 8)
+gemBadge.Parent = menu
+local gemConfirm = Instance.new("Frame")
+gemConfirm.Name = "GemConfirm"
+gemConfirm.Size = UDim2.new(1, 0, 1, 0)
+gemConfirm.BackgroundColor3 = INK
+gemConfirm.BackgroundTransparency = 0.05
+gemConfirm.BorderSizePixel = 0
+gemConfirm.ZIndex = 50
+gemConfirm.Active = true -- the menu under it takes no clicks
+gemConfirm.Visible = false
+Instance.new("UICorner", gemConfirm).CornerRadius = UDim.new(0, 18)
+gemConfirm.Parent = menu
+local confirmText = menuItem(gemConfirm, "ConfirmText", "", UDim2.new(0, 40, 0, 140), UDim2.new(1, -80, 0, 120), 24, true)
+confirmText.TextXAlignment = Enum.TextXAlignment.Center
+confirmText.TextWrapped = true
+local confirmYes = menuItem(gemConfirm, "ConfirmYes", "", UDim2.new(0.5, -170, 0, 290), UDim2.new(0, 160, 0, 48), 20)
+goldButton(confirmYes)
+local confirmNo = menuItem(gemConfirm, "ConfirmNo", "Cancel", UDim2.new(0.5, 10, 0, 290), UDim2.new(0, 160, 0, 48), 20)
+for _, child in { confirmText, confirmYes, confirmNo } do
+	child.ZIndex = 51
+end
+local confirmed: (() -> ())? = nil
+-- ("Skin", "GunEmber") -> "Ember"; ("Rent", "GunCrown") -> "Crown for 1 day"; ("Crate", 10) ->
+-- "10 crate pulls"; ("Vip") -> "30 days of VIP".
+local function gemThing(kind: string, arg: any): string
+	local item = typeof(arg) == "string" and Shared.cosmetic("Gun", arg)
+	if kind == "Crate" then
+		return if arg == 1 then "1 crate pull" else arg .. " crate pulls"
+	elseif kind == "Vip" then
+		return C.VipDays .. " days of VIP"
+	end
+	return (if item then item.name else tostring(arg)) .. (if kind == "Rent" then " for 1 day" else "")
+end
+-- "Buy Ember for 600 Dawn Gems?\nYou have 1300." or "Ember costs 600 Dawn Gems.\nYou have 200.";
+-- nothing for a thing gems cannot buy.
+local function askGems(kind: string, arg: any)
+	local cost = Shared.gemPrice(kind, arg)
+	if not cost then
+		return
+	end
+	local what = gemThing(kind, arg)
+	if gems() >= cost then
+		confirmText.Text = string.format("Buy %s for %d Dawn Gems?\nYou have %d.", what, cost, gems())
+		confirmYes.Text = "Yes, buy"
+		confirmed = function()
+			buyWithGems:FireServer(kind, arg)
+		end
+	else
+		confirmText.Text = string.format("%s costs %d Dawn Gems.\nYou have %d.", what, cost, gems())
+		confirmYes.Text = "Get Gems"
+		confirmed = function()
+			showTab("Shop")
+		end
+	end
+	gemConfirm.Visible = true
+end
+confirmYes.Activated:Connect(function()
+	gemConfirm.Visible = false
+	local go = confirmed
+	confirmed = nil
+	if go then
+		go()
+	end
+end)
+confirmNo.Activated:Connect(function()
+	gemConfirm.Visible = false
+	confirmed = nil
+end)
+-- M51: a gem pack's own Roblox window (Roblox shows the Robux price and charges; the receipt adds the gems).
+local function promptPack(key: string)
+	if (C.Products[key] or 0) == 0 then
+		warn("[HUD] the " .. key .. " product id is not set (Shared.C.Products)")
+		showToast("Not on sale yet", 2)
+		return
+	end
+	MarketplaceService:PromptProductPurchase(player, C.Products[key])
+end
+
+-- M30b: a gun skin's line: "Ember  Epic  Owned", "...  Locked: crate, Craft 150 or 600 Gems", "Jade  Free".
 -- M31: Shot effects too, and earned items: "Supernova  Mythic  Locked: Spark Crate".
 local SOURCE_LOCK = { spark = "Spark Crate", login = "login day 21", wheel = "wheel jackpot", hof = "Hall of Fame" }
 local function skinStatus(id: string): string
@@ -399,7 +498,7 @@ local function skinStatus(id: string): string
 	elseif item.source then
 		return string.format("%s  %s  Locked: %s", name, tier.key, SOURCE_LOCK[item.source])
 	end
-	return string.format("%s  %s  Locked: crate, Craft %d or R$%d", name, tier.key, tier.craft, tier.price)
+	return string.format("%s  %s  Locked: crate, Craft %d or %d Gems", name, tier.key, tier.craft, tier.gems)
 end
 
 -- M31: a Shot effect's streak as parts, for a ViewportFrame (which draws no Trail): the bolt
@@ -531,14 +630,41 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
--- Shop: one card per pass. The price button opens Roblox's own purchase window; an owned pass
--- reads "Owned". In Level 1 before the first checkpoint no pass is offered.
+-- Shop (M51: a scrolling list `List`): the Dawn Gem packs, VIP (for gems), one card per pass and
+-- the Crates link. A pack or pass button opens Roblox's own purchase window; an owned pass reads
+-- "Owned". In Level 1 before the first checkpoint nothing is offered.
+local shopList = scroller(pages.Shop, "List", UDim2.new(), UDim2.new(1, 0, 1, 0), 6)
 local shopButtons: { [string]: TextButton } = {}
 local passByKey: { [string]: { [string]: any } } = {}
--- M34: VIP comes first: the perks, the time left and the button (the server opens the
--- purchase window). The pass cards are 52 tall, 58 apart, below it.
-local requestVip = remotes:WaitForChild("RequestVip") :: RemoteEvent
-local vipCard = card(pages.Shop, "VipCard", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 52))
+-- M51: five pack cards in a row: the gems, the bonus, "First buy: x2!" until that pack is bought.
+local packRow = Instance.new("Frame")
+packRow.Name = "GemPacks"
+packRow.Size = UDim2.new(1, -10, 0, 104)
+packRow.BackgroundTransparency = 1
+packRow.ZIndex = 31
+packRow.LayoutOrder = 1
+packRow.Parent = shopList
+local packFirst: { [string]: TextButton } = {}
+for index, pack in Shared.GemPacks do
+	local box = card(packRow, pack.key .. "Card", UDim2.new((index - 1) / 5, 0, 0, 0), UDim2.new(0.2, -6, 1, 0))
+	local amount = menuItem(box, "Amount", pack.gems .. " Gems", UDim2.new(0, 6, 0, 6), UDim2.new(1, -12, 0, 22), 17, true)
+	amount.TextXAlignment = Enum.TextXAlignment.Center
+	amount.TextColor3 = GEM
+	local bonus = menuItem(box, "Bonus", if pack.bonus > 0 then "+" .. pack.bonus .. "% bonus" else "", UDim2.new(0, 6, 0, 30), UDim2.new(1, -12, 0, 16), 13, true)
+	bonus.TextXAlignment = Enum.TextXAlignment.Center
+	local first = menuItem(box, "First", "First buy: x2!", UDim2.new(0, 6, 0, 48), UDim2.new(1, -12, 0, 16), 13, true)
+	first.TextXAlignment = Enum.TextXAlignment.Center
+	first.TextColor3 = GOLD
+	packFirst[pack.key] = first
+	local buy = menuItem(box, pack.key, "R$" .. pack.robux, UDim2.new(0, 6, 1, -38), UDim2.new(1, -12, 0, 32), 16)
+	goldButton(buy)
+	buy.Activated:Connect(function()
+		promptPack(pack.key)
+	end)
+end
+-- M34: VIP: the perks, the time left and the button (M51: 600 gems, asked first).
+local vipCard = card(shopList, "VipCard", UDim2.new(), UDim2.new(1, -10, 0, 52))
+vipCard.LayoutOrder = 2
 local vipRim = Instance.new("UIStroke")
 vipRim.Color = GOLD
 vipRim.Thickness = 2
@@ -546,10 +672,10 @@ vipRim.Parent = vipCard
 menuItem(vipCard, "VipTitle", "VIP", UDim2.new(0, 14, 0, 4), UDim2.new(0, 50, 0, 24), 20, true).TextColor3 = GOLD
 local vipStatus = menuItem(vipCard, "VipStatus", "", UDim2.new(0, 64, 0, 4), UDim2.new(1, -240, 0, 24), 15, true)
 menuItem(vipCard, "VipInfo", "Gold VIP tag and name, and a second free spin every day.", UDim2.new(0, 14, 0, 28), UDim2.new(1, -190, 0, 20), 14, true).TextTransparency = 0.25
-local vipBuy = menuItem(vipCard, "VipBuy", "R$" .. C.VipPrice, UDim2.new(1, -166, 0, 7), UDim2.new(0, 154, 0, 38), 16)
+local vipBuy = menuItem(vipCard, "VipBuy", C.VipGems .. " Gems", UDim2.new(1, -166, 0, 7), UDim2.new(0, 154, 0, 38), 16)
 goldButton(vipBuy)
 vipBuy.Activated:Connect(function()
-	requestVip:FireServer()
+	askGems("Vip")
 end)
 local vipBadge = Instance.new("TextLabel") -- top right of the Menu while VIP
 vipBadge.Name = "VipBadge"
@@ -567,7 +693,8 @@ Instance.new("UICorner", vipBadge).CornerRadius = UDim.new(0, 8)
 vipBadge.Parent = menu
 for index, pass in Shared.Passes do
 	passByKey[pass.key] = pass
-	local row = card(pages.Shop, pass.key .. "Card", UDim2.new(0, 0, 0, index * 58 + 2), UDim2.new(1, 0, 0, 52))
+	local row = card(shopList, pass.key .. "Card", UDim2.new(), UDim2.new(1, -10, 0, 52))
+	row.LayoutOrder = 2 + index
 	menuItem(row, pass.key .. "Name", pass.name, UDim2.new(0, 14, 0, 4), UDim2.new(1, -130, 0, 24), 20, true)
 	menuItem(row, pass.key .. "Info", pass.info, UDim2.new(0, 14, 0, 28), UDim2.new(1, -130, 0, 20), 15, true).TextTransparency = 0.25
 	local buy = menuItem(row, pass.key, "R$" .. pass.price, UDim2.new(1, -106, 0, 6), UDim2.new(0, 94, 0, 40), 20)
@@ -577,24 +704,32 @@ for index, pass in Shared.Passes do
 	end)
 	shopButtons[pass.key] = buy
 end
-menuItem(pages.Shop, "SkinsLink", "Gun skins and Portal Crates  >", UDim2.new(0, 0, 0, (#Shared.Passes + 1) * 58 + 2), UDim2.new(1, 0, 0, 44), 20).Activated:Connect(function()
+local skinsLink = menuItem(shopList, "SkinsLink", "Gun skins and Portal Crates  >", UDim2.new(), UDim2.new(1, -10, 0, 44), 20)
+skinsLink.LayoutOrder = 10
+skinsLink.Activated:Connect(function()
 	showTab("Crates")
 end)
-local shopNote = menuItem(pages.Shop, "ShopNote", "The shop opens after the first checkpoint.", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 24), 16, true)
+local shopNote = menuItem(shopList, "ShopNote", "The shop opens after the first checkpoint.", UDim2.new(), UDim2.new(1, -10, 0, 24), 16, true)
+shopNote.LayoutOrder = 0
 
 local function refreshShop()
 	local early = ReplicatedStorage:GetAttribute("Phase") ~= "Lobby" -- the lobby's Shop is open (owner, 25 Nov 2026)
 		and ReplicatedStorage:GetAttribute("Level") == 1
 		and (player:GetAttribute("CheckpointOrder") or 0) == 0
-	for _, child in pages.Shop:GetChildren() do
+	for _, child in shopList:GetChildren() do
 		if child:IsA("GuiObject") then
 			child.Visible = not early
 		end
 	end
 	shopNote.Visible = early
+	gemBadge.Text = gems() .. " Gems" -- M51
+	local bought = string.split(player:GetAttribute("GemPacks") or "", ",")
+	for key, first in packFirst do
+		first.Visible = not table.find(bought, key)
+	end
 	local left = vipLeft()
 	vipStatus.Text = if left > 0 then "VIP: " .. Shared.timeLeft(left) else "30 days, no auto-renew"
-	vipBuy.Text = if left > 0 then "+30 days R$" .. C.VipPrice else "R$" .. C.VipPrice
+	vipBuy.Text = if left > 0 then "+30 days " .. C.VipGems .. " Gems" else C.VipGems .. " Gems"
 	vipBadge.Visible = left > 0
 	local owned = ownedPasses()
 	for key, button in shopButtons do
@@ -606,20 +741,23 @@ local function refreshShop()
 end
 
 -- M30 Crates: the Portal Crate card (open, Dust, the odds of each tier) and a list of every
--- crate skin with its own chance, Buy (its game pass) and Craft (Dust). Where Roblox restricts
--- paid random items (CratesAllowed false) a note replaces the Open button.
-local requestCrate = remotes:WaitForChild("RequestCrate") :: RemoteEvent
+-- crate skin with its own chance, Buy (M51: its gems) and Craft (Dust). Where Roblox restricts
+-- paid random items (CratesAllowed false) a note replaces the pull buttons.
 local craftRemote = remotes:WaitForChild("CraftSkin") :: RemoteEvent
 local crateCard = card(pages.Crates, "CrateCard", UDim2.new(0, 0, 0, 0), UDim2.new(0, 200, 1, 0))
 menuItem(crateCard, "CrateTitle", "Portal Crate", UDim2.new(0, 14, 0, 10), UDim2.new(1, -28, 0, 28), 22, true).TextColor3 = GOLD
 local crateInfo = menuItem(crateCard, "CrateInfo", "One random gun skin. A skin you already own gives Dust.", UDim2.new(0, 14, 0, 40), UDim2.new(1, -28, 0, 40), 14, true)
 crateInfo.TextWrapped = true
 crateInfo.TextYAlignment = Enum.TextYAlignment.Top
-local openCrate = menuItem(crateCard, "OpenCrate", "Open R$" .. C.CratePrice, UDim2.new(0, 14, 0, 88), UDim2.new(1, -28, 0, 48), 22)
-goldButton(openCrate)
-openCrate.Activated:Connect(function()
-	requestCrate:FireServer()
-end)
+-- M51: 1 pull or 10 (the price of 9), for gems, asked first.
+local openCrate = menuItem(crateCard, "OpenCrate", "1 pull\n" .. C.CrateGems .. " Gems", UDim2.new(0, 14, 0, 88), UDim2.new(0.5, -17, 0, 48), 14)
+local openCrate10 = menuItem(crateCard, "OpenCrate10", "10 pulls\n" .. C.Crate10Gems .. " Gems", UDim2.new(0.5, 3, 0, 88), UDim2.new(0.5, -17, 0, 48), 14)
+for count, button in { [1] = openCrate, [10] = openCrate10 } do
+	goldButton(button)
+	button.Activated:Connect(function()
+		askGems("Crate", count)
+	end)
+end
 local regionNote = menuItem(crateCard, "RegionNote", "Crates are not available where you live. Buy or craft skins instead.", UDim2.new(0, 14, 0, 84), UDim2.new(1, -28, 0, 56), 14, true)
 regionNote.TextWrapped = true
 regionNote.TextYAlignment = Enum.TextYAlignment.Top
@@ -661,10 +799,12 @@ for index, odds in Shared.crateOdds() do
 		inspect(odds.id)
 	end)
 	menuItem(row, "Chance", string.format("%s  %.2f%%", tier.key, odds.chance), UDim2.new(0, nameX, 0, 28), UDim2.new(1, -170 - nameX, 0, 18), 14, true).TextColor3 = tier.color
-	local buy = menuItem(row, "Buy", "R$" .. tier.price, UDim2.new(1, -164, 0, 8), UDim2.new(0, 76, 0, 36), 16)
+	local buy = menuItem(row, "Buy", tier.gems .. " Gems", UDim2.new(1, -164, 0, 8), UDim2.new(0, 76, 0, 36), 13)
 	local craft = menuItem(row, "Craft", "Craft " .. tier.craft, UDim2.new(1, -82, 0, 8), UDim2.new(0, 76, 0, 36), 15)
 	buy.Activated:Connect(function()
-		promptPass(odds.id)
+		if not table.find(ownedPasses(), odds.id) then
+			askGems("Skin", odds.id)
+		end
 	end)
 	craft.Activated:Connect(function()
 		if not table.find(ownedPasses(), odds.id) and (player:GetAttribute("Dust") or 0) >= tier.craft then
@@ -677,13 +817,14 @@ end
 local function refreshCrates()
 	local allowed = player:GetAttribute("CratesAllowed") == true
 	openCrate.Visible = allowed
+	openCrate10.Visible = allowed
 	regionNote.Visible = not allowed
 	local dust = player:GetAttribute("Dust") or 0
 	dustLabel.Text = "Dust: " .. dust
 	local owned = ownedPasses()
 	for id, row in skinRows do
 		local has = table.find(owned, id) ~= nil
-		row.buy.Text = if has then "Owned" else "R$" .. row.tier.price
+		row.buy.Text = if has then "Owned" else row.tier.gems .. " Gems"
 		row.buy.Active = not has
 		row.buy.AutoButtonColor = not has
 		row.craft.Visible = not has
@@ -753,7 +894,7 @@ end)
 local reelCount = 0
 -- M30b: the reel cards' camera, side-on to the gun (square card, field of view 30).
 local reelEye = CFrame.lookAt(gunCentre + Vector3.new(gunLength * 2.1, gunLength * 0.35, 0), gunCentre)
-local function playReel(id: string, duplicate: boolean, dust: number, crate: string?)
+local function playReel(id: string, duplicate: boolean, dust: number, crate: string?, pulls: number?, new: number?)
 	local won = Shared.crateItem(id)
 	if not won then
 		return
@@ -843,7 +984,10 @@ local function playReel(id: string, duplicate: boolean, dust: number, crate: str
 			return
 		end
 		local tier = Shared.rarity(won.rarity) :: { [string]: any }
-		reelResult.Text = if duplicate then string.format("Duplicate %s: +%d Dust", won.name, dust) else string.format("You got %s (%s)!", won.name, tier.key)
+		local many = (pulls or 1) > 1 -- M51: "Best of 10: Crown (Mythic)! 3 new, +45 Dust"
+		reelResult.TextSize = if many then 20 else 26
+		reelResult.Text = if many then string.format("Best of %d: %s (%s)! %d new, +%d Dust", pulls :: number, won.name, tier.key, new or 0, dust)
+			elseif duplicate then string.format("Duplicate %s: +%d Dust", won.name, dust) else string.format("You got %s (%s)!", won.name, tier.key)
 		reelResult.TextColor3 = tier.color
 		reelClose.Visible = true
 		reelInspect.Visible = true
@@ -892,10 +1036,10 @@ goldButton(getButton)
 local rentRemote = remotes:WaitForChild("RequestRent") :: RemoteEvent
 local rentLabel = menuItem(preview, "RentLabel", "Rent 1 day", UDim2.new(1, -232, 0, 8), UDim2.new(0, 220, 0, 18), 14, true)
 rentLabel.TextXAlignment = Enum.TextXAlignment.Right
-local rentRobux = menuItem(preview, "RentRobux", "", UDim2.new(1, -232, 0, 28), UDim2.new(0, 106, 0, 34), 16)
-goldButton(rentRobux)
+local rentGems = menuItem(preview, "RentGems", "", UDim2.new(1, -232, 0, 28), UDim2.new(0, 106, 0, 34), 16) -- M51
+goldButton(rentGems)
 local rentSparks = menuItem(preview, "RentSparks", "", UDim2.new(1, -118, 0, 28), UDim2.new(0, 106, 0, 34), 15)
-for _, child in { previewNote, inspectButton, getButton, rentLabel, rentRobux, rentSparks } do
+for _, child in { previewNote, inspectButton, getButton, rentLabel, rentGems, rentSparks } do
 	child.ZIndex = 32 -- over the viewport (31)
 end
 local hoverPreview: string? = nil
@@ -924,18 +1068,18 @@ local function refreshPreview()
 	getButton.Text = if not tier then "Get it" elseif afford then "Craft " .. tier.craft else "Need " .. tier.craft .. " Dust"
 	getButton.TextTransparency = if tier and not afford then 0.4 else 0
 	local price = Shared.rentPrice(id)
-	for _, child in { rentLabel, rentRobux, rentSparks } do
+	for _, child in { rentLabel, rentGems, rentSparks } do
 		child.Visible = price ~= nil and not table.find(ownedPasses(), id)
 	end
 	if price then
 		rentLabel.Text = if rentLeft(id) > 0 then "Add 1 day" else "Rent 1 day"
-		rentRobux.Text = "R$" .. price.robux
+		rentGems.Text = price.gems .. " Gems"
 		rentSparks.Text = price.sparks .. " Sparks"
 		rentSparks.TextTransparency = if (player:GetAttribute("Sparks") or 0) >= price.sparks then 0 else 0.6
 	end
 end
-rentRobux.Activated:Connect(function()
-	rentRemote:FireServer(previewId(), "Robux")
+rentGems.Activated:Connect(function()
+	askGems("Rent", previewId())
 end)
 rentSparks.Activated:Connect(function()
 	local price = Shared.rentPrice(previewId())
@@ -964,14 +1108,15 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
--- M44: what a Wardrobe strip sells: (pass key, Robux price), the Shop's or the Crates tab's own
--- pass at its price; nil for earned items (`source`), Star Shard items and the free ones.
--- FlashPetals -> ("FlashPack", 99); GunEmber -> ("GunEmber", 199); GunAurora -> nil; OutlineRose -> nil.
-local function wardrobeOffer(item: { [string]: any }): (string?, number?)
-	if item.rarity and not item.source then
-		return item.id, (Shared.rarity(item.rarity) :: any).price
+-- M44: what a Wardrobe strip sells, as (key, price text): a crate skin for its gems (M51), a pass
+-- item for its pass's Robux; nil for earned items (`source`), Star Shard items and the free ones.
+-- FlashPetals -> ("FlashPack", "R$99"); GunEmber -> ("GunEmber", "600 Gems"); GunAurora -> nil; OutlineRose -> nil.
+local function wardrobeOffer(item: { [string]: any }): (string?, string?)
+	local gemsPrice = Shared.gemPrice("Skin", item.id)
+	if gemsPrice then -- only Gun crate skins have one
+		return item.id, gemsPrice .. " Gems"
 	elseif item.pass and not item.rarity then
-		return item.pass, passByKey[item.pass].price
+		return item.pass, "R$" .. passByKey[item.pass].price
 	end
 	return nil, nil
 end
@@ -1057,7 +1202,7 @@ for row, slot in Shared.Slots do
 			end
 		end)
 		swatches[slot][item.id] = swatch
-		-- M44: the strip under the name: Worn, Equip, Buy (R$, promptPass), or why it cannot be bought.
+		-- M44: the strip under the name: Worn, Equip, Buy (R$ promptPass, M51 gems askGems), or why it cannot be bought.
 		swatch.TextYAlignment = Enum.TextYAlignment.Top
 		Instance.new("UIPadding", swatch).PaddingTop = UDim.new(0, 4)
 		local strip = menuItem(swatch, "Buy", "", UDim2.new(0, 0, 1, -20), UDim2.new(1, 0, 0, 20), 13)
@@ -1066,8 +1211,10 @@ for row, slot in Shared.Slots do
 			local key = wardrobeOffer(item)
 			if wearable(slot, item.id) then
 				equipRemote:FireServer(slot, item.id)
-			elseif key then
+			elseif key and C.Passes[key] then
 				promptPass(key)
+			elseif key then
+				askGems("Skin", key) -- M51
 			end
 		end)
 	end
@@ -1098,7 +1245,7 @@ local function refreshWardrobe()
 			local _, price = wardrobeOffer(item)
 			local live = open and item.id ~= equipped or (not open and price ~= nil)
 			strip.Text = if open then (if item.id == equipped then "Worn" else "Equip")
-				elseif price then "R$" .. price
+				elseif price then price
 				elseif item.source == "spark" then "Crate only"
 				elseif item.source == "hof" then "Hall of Fame"
 				elseif item.source then "Rewards"
@@ -1455,7 +1602,7 @@ local function refreshMenu()
 	end
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(refreshMenu)
-for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern", "EqShot", "Sparks", "Spins", "FreeSpin", "Streak", "PlaySparksLeft", "AdSpinsLeft", "VipUntil" } do
+for _, name in { "Passes", "Shards", "EqFlash", "EqOutline", "EqTrail", "EqLantern", "EqGun", "GunSkins", "Dust", "CratesAllowed", "CheckpointOrder", "HoldingLantern", "EqShot", "Sparks", "Spins", "FreeSpin", "Streak", "PlaySparksLeft", "AdSpinsLeft", "VipUntil", "Gems", "GemPacks" } do
 	player:GetAttributeChangedSignal(name):Connect(refreshMenu)
 end
 for _, name in { "Level", "Phase" } do -- the Shop opens by Level and Phase
@@ -1736,7 +1883,7 @@ local function onNotify(kind: string, data: any)
 			openMenu()
 		end
 		showTab(if data.crate == "Spark" then "Rewards" else "Crates")
-		playReel(tostring(data.id), data.duplicate == true, tonumber(data.dust) or 0, data.crate)
+		playReel(tostring(data.id), data.duplicate == true, tonumber(data.dust) or 0, data.crate, tonumber(data.pulls), tonumber(data.new))
 	elseif kind == "Sparks" then
 		showSparks(tonumber(data.amount) or 0)
 	elseif kind == "Wheel" then -- M31: the wheel turns to the server's segment
@@ -1801,6 +1948,13 @@ if RunService:IsStudio() then
 	player:GetAttributeChangedSignal("TestPreview"):Connect(function()
 		pickedPreview = player:GetAttribute("TestPreview")
 		refreshPreview()
+	end)
+	-- M51: TestAsk = "Skin GunEmber", "Crate 10", "Rent GunCrown" or "Vip" asks as that button would.
+	player:GetAttributeChangedSignal("TestAsk"):Connect(function()
+		local kind, arg = string.match(player:GetAttribute("TestAsk") or "", "^(%a+) ?(%w*)$")
+		if kind then
+			askGems(kind, tonumber(arg) or (if arg ~= "" then arg else nil))
+		end
 	end)
 	player:GetAttributeChangedSignal("TestInspect"):Connect(function()
 		local id = player:GetAttribute("TestInspect")

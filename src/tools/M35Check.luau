@@ -66,31 +66,28 @@ settle()
 report("renting again adds a day", done == true and attr("Sparks") == 0 and math.abs(left("GunCrown") - 2 * DAY) < 5,
 	string.format("%s, Sparks %d, left %.0f s", tostring(done), attr("Sparks"), left("GunCrown")))
 
--- Robux: the skin is chosen, then the tier's receipt rents it.
-local stamp = tostring(os.time()) .. "_" .. math.random(1, 1e6)
-done = rent:InvokeServer("rent", "GunGalaxy", "Robux")
-local decision = remotes.TestBuy:InvokeServer("RentLegendary", "rent_" .. stamp)
+-- M51: gems rent at once (75 for a Legendary); too few gems are refused. The gems end as they were.
+local gemsBefore = rewards:InvokeServer("gems", (player:GetAttribute("Gems") or 0) + 75) - 75
+done = rent:InvokeServer("rent", "GunGalaxy", "Gems")
 settle()
-report("RentLegendary rents the chosen GunGalaxy", done == true and string.find(decision, "PurchaseGranted") ~= nil and math.abs(left("GunGalaxy") - DAY) < 5,
-	string.format("%s, %s, left %.0f s", tostring(done), decision, left("GunGalaxy")))
-local before = player:GetAttribute("RentGunGalaxy")
-decision = remotes.TestBuy:InvokeServer("RentLegendary", "rent_" .. stamp)
+report("75 gems rent GunGalaxy for a day", done == true and attr("Gems") == gemsBefore and math.abs(left("GunGalaxy") - DAY) < 5,
+	string.format("%s, Gems %d (was %d), left %.0f s", tostring(done), attr("Gems"), gemsBefore, left("GunGalaxy")))
+rewards:InvokeServer("gems", 149)
+done = rent:InvokeServer("rent", "GunVoid", "Gems")
 settle()
-report("the same receipt again: granted, no more time", string.find(decision, "PurchaseGranted") ~= nil and player:GetAttribute("RentGunGalaxy") == before,
-	string.format("%s, %s -> %s", decision, tostring(before), tostring(player:GetAttribute("RentGunGalaxy"))))
-decision = remotes.TestBuy:InvokeServer("RentMythic", "rent2_" .. stamp)
-report("RentMythic with nothing chosen: not processed", string.find(decision, "NotProcessedYet") ~= nil, decision)
+report("149 gems: a Mythic (150) is refused", done == false and attr("Gems") == 149 and player:GetAttribute("RentGunVoid") == nil, string.format("%s, Gems %d", tostring(done), attr("Gems")))
+rewards:InvokeServer("gems", gemsBefore)
 
 -- The Wardrobe.
 player:SetAttribute("TestMenu", "Wardrobe")
 local preview = menu:WaitForChild("Wardrobe"):FindFirstChild("GunPreview", true)
 player:SetAttribute("TestPreview", "GunGalaxy")
 settle()
-report("Wardrobe: Galaxy rent buttons and Rented note", preview ~= nil and preview.RentRobux.Visible and preview.RentRobux.Text == "R$25" and preview.RentSparks.Text == "150 Sparks"
-	and string.find(preview.PreviewNote.Text, "Rented") ~= nil, if preview then preview.RentRobux.Text .. " / " .. preview.RentSparks.Text .. " / " .. preview.PreviewNote.Text else "no GunPreview")
+report("Wardrobe: Galaxy rent buttons and Rented note", preview ~= nil and preview.RentGems.Visible and preview.RentGems.Text == "75 Gems" and preview.RentSparks.Text == "150 Sparks"
+	and string.find(preview.PreviewNote.Text, "Rented") ~= nil, if preview then preview.RentGems.Text .. " / " .. preview.RentSparks.Text .. " / " .. preview.PreviewNote.Text else "no GunPreview")
 player:SetAttribute("TestPreview", "GunArctic")
 settle()
-report("Wardrobe: no rent buttons for Arctic", preview ~= nil and not preview.RentRobux.Visible and not preview.RentSparks.Visible, if preview then tostring(preview.RentRobux.Visible) else "no GunPreview")
+report("Wardrobe: no rent buttons for Arctic", preview ~= nil and not preview.RentGems.Visible and not preview.RentSparks.Visible, if preview then tostring(preview.RentGems.Visible) else "no GunPreview")
 player:SetAttribute("TestMenu", "Close")
 
 -- A crate drop of a rented skin is new, not a duplicate.

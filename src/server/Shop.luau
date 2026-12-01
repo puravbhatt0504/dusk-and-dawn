@@ -95,7 +95,13 @@ function Shop.refreshSkins(player: Player)
 	table.sort(ids)
 	player:SetAttribute("GunSkins", table.concat(ids, ","))
 	player:SetAttribute("Dust", data.dust)
-	player:SetAttribute("Gems", data.gems) -- M51
+	player:SetAttribute("Gems", data.gems) -- M51, and the packs bought before ("Pack80,Pack400")
+	local packs = {}
+	for key in data.gemPacks do
+		table.insert(packs, key)
+	end
+	table.sort(packs)
+	player:SetAttribute("GemPacks", table.concat(packs, ","))
 	for id, ends in data.rentals do -- M35 (an ended one goes in expireRentals)
 		player:SetAttribute("Rent" .. id, ends)
 	end

@@ -53,10 +53,10 @@ task.wait(0.5)
 
 -- Buy strips.
 local mythic = unowned("Mythic")
-local price = (Shared.rarity("Mythic") :: any).price
+local price = (Shared.rarity("Mythic") :: any).gems .. " Gems" -- M51
 local buy = mythic and strip(mythic.id)
 local detail = if buy then string.format("%s strip \"%s\", Active %s", mythic.id, buy.Text, tostring(buy.Active)) else "no unowned Mythic crate skin"
-report("unowned priced skin shows Buy", buy ~= nil and buy.Text == "R$" .. price and buy.Active, detail)
+report("unowned priced skin shows Buy", buy ~= nil and buy.Text == price and buy.Active, detail)
 local aurora = strip("GunAurora")
 report("earned skin: Crate only, no button", owns("GunAurora") or (aurora.Text == "Crate only" and not aurora.Active), string.format("\"%s\", Active %s", aurora.Text, tostring(aurora.Active)))
 local worn = player:GetAttribute("EqGun") or "Default"
