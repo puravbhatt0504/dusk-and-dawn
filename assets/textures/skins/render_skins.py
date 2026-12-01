@@ -1,7 +1,8 @@
 """Gun skin icons: one 512x512 transparent PNG per Gun item of src/shared/Shared.luau, rendered
 from the real meshes (assets/models/portal_gun.obj, the Mythics' mythic_<key>.obj) with the
 skin's colours and materials, a 3/4 view, the same lights, and a soft glow in the rarity's colour.
-Usage: python -I assets/textures/skins/render_skins.py [--old OUTDIR | --check [--filled]]
+Usage: python -I assets/textures/skins/render_skins.py [--only ID] [--old OUTDIR | --check [--filled]]
+  --only ID  renders just that Gun id (M46)
   (no flag)  writes assets/textures/skins/<id>.png for every Gun id
   --check    asserts every Gun id has a 512x512 RGBA <id>.png here and a Shared.SkinImages
              entry; with --filled, also that every entry is "rbxassetid://<number>"
@@ -52,6 +53,44 @@ def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
+VEC = r'Vector3\.new\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)'
+
+
+def box(centre, size):
+    """A box's (triangles [12,3,3], normals [12,3,3]), axis-aligned."""
+    c, h = np.array(centre), np.array(size) / 2
+    tris, norms = [], []
+    for axis in range(3):
+        for sign in (1, -1):
+            n = np.zeros(3)
+            n[axis] = sign
+            u, w = np.zeros(3), np.zeros(3)
+            u[(axis + 1) % 3], w[(axis + 2) % 3] = h[(axis + 1) % 3], h[(axis + 2) % 3]
+            f = c + n * h[axis]
+            quad = [f - u - w, f + u - w, f + u + w, f - u + w]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                tri = [quad[i] for i in t]
+                if np.dot(np.cross(tri[1] - tri[0], tri[2] - tri[0]), n) < 0:
+                    tri = tri[::-1]
+                tris.append(tri)
+                norms.append([n, n, n])
+    return np.array(tris), np.array(norms)
+
+
+def with_bits(objs, bits):
+    """M46: the base gun plus each bit as a box, placed as Shared.dressGun places it (off from the
+    centre of the `on` part's bounding box, size + its size * grow, mirror at -x)."""
+    out = dict(objs)
+    for i, bit in enumerate(bits):
+        verts = objs[bit["on"]][0].reshape(-1, 3)
+        lo, hi = verts.min(axis=0), verts.max(axis=0)
+        size = np.array(bit["size"]) + (hi - lo) * np.array(bit["grow"])
+        for side in ((1, -1) if bit["mirror"] else (1,)):
+            off = np.array(bit["off"]) * [side, 1, 1]
+            out["Bit%d_%d" % (i + 1, side)] = box((lo + hi) / 2 + off, size)
+    return out
+
+
 def read_shared():
     """(rarity colours {key: hex}, gun items [{id, rarity, body, bodyMaterial, accent, ...}])."""
     text = open(os.path.join(ROOT, "src", "shared", "Shared.luau"), encoding="utf-8").read()
@@ -76,6 +115,14 @@ def read_shared():
             m = re.search(key + r'Material = Enum\.Material\.(\w+)', line)
             if m:
                 item[key + "Material"] = m.group(1)
+        for part, colour, material in re.findall(r'(\w+) = \{ color = Color3\.fromHex\("(\w+)"\), material = Enum\.Material\.(\w+) \}', line):
+            item.setdefault("paint", {})[part] = (colour, material)  # M46: one part in its own colour
+        m = re.search(r'\{ on = "(\w+)", off = ' + VEC + r', size = ' + VEC + r', grow = ' + VEC
+                      + r', color = Color3\.fromHex\("(\w+)"\), material = Enum\.Material\.(\w+)(, mirror = true)?', line)
+        if m:  # M46: a small block welded on (Shared.dressGun `bits`)
+            g = m.groups()
+            item.setdefault("bits", []).append({"on": g[0], "off": [float(x) for x in g[1:4]], "size": [float(x) for x in g[4:7]],
+                                                "grow": [float(x) for x in g[7:10]], "colour": g[10], "material": g[11], "mirror": bool(g[12])})
         m = re.search(r'cycle = \{ Color3\.fromHex\("(\w+)"\).*cycleOn = "(\w+)"', line)
         if m:  # a cycling skin is drawn in its first colour
             item[m.group(2)] = m.group(1)
@@ -294,11 +341,16 @@ def looks_for(item, names, mythic):
         return [{"colour": o["colour"], "material": o["material"], "transparency": o["transparency"]} for o in mythic]
     looks = []
     for name in names:
-        colour, material = BASE[name]
+        colour, material = BASE.get(name, ("FFFFFF", "SmoothPlastic"))
         if name in BODY and "body" in item:
             colour, material = item["body"], item.get("bodyMaterial", material)
         elif name in ACCENT and "accent" in item:
             colour, material = item["accent"], item.get("accentMaterial", "Neon")
+        if name in item.get("paint", {}):
+            colour, material = item["paint"][name]
+        for i, bit in enumerate(item.get("bits", [])):
+            if name.startswith("Bit%d_" % (i + 1)):
+                colour, material = bit["colour"], bit["material"]
         looks.append({"colour": colour, "material": material, "transparency": 0.0})
     return looks
 
@@ -331,16 +383,21 @@ def main():
     rarities, items = read_shared()
     props = json.load(open(os.path.join(MODELS, "mythic_props.json"), encoding="utf-8"))
     base = read_obj(os.path.join(MODELS, "portal_gun.obj"))
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     for item in items:
+        if only and item["id"] != only:
+            continue
         mythic = props.get(item["id"])
         if mythic:
             objs = read_obj(os.path.join(MODELS, "mythic_%s.obj" % mythic["key"]))
             order = [o["name"] for o in mythic["objects"] if o["name"] in objs]
             objs = {nm: objs[nm] for nm in order}
             mythic = [o for o in mythic["objects"] if o["name"] in objs]
+        elif "bits" in item:
+            objs = with_bits(base, item["bits"])
         else:
             objs = base
-        mesh = props[item["id"]]["key"] if mythic else "base"
+        mesh = props[item["id"]]["key"] if mythic else (item["id"] if "bits" in item else "base")
         img = render(objs, looks_for(item, list(objs), mythic), rarities.get(item.get("rarity"), NEUTRAL_GLOW), mesh, old=bool(old_dir))
         img.save(os.path.join(out_dir, item["id"] + ".png"))
         print(item["id"], item.get("rarity", "-"))

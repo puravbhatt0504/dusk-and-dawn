@@ -391,6 +391,20 @@ Shared.Cosmetics = {
 		{ id = "GunDawnbreaker", name = "Dawnbreaker", rarity = "Legendary", source = "login", body = Color3.fromHex("FFF4DE"), bodyMaterial = Enum.Material.Marble, accent = Color3.fromHex("F2B53A"),
 			cycle = { Color3.fromHex("F2B53A"), Color3.fromHex("5CE1E6") }, cycleOn = "accent",
 			fx = { colors = { Color3.fromHex("FFF4D6"), Color3.fromHex("F2B53A") }, rate = 12, speed = 0.4, up = 1, size = 0.12, life = 1.2 } },
+		-- M46: the Hall of Fame reward (Shared.HallOfFame skin); never sold, crated, crafted or rented.
+		{ id = "GunSoundcheck", name = "Soundcheck", rarity = "Legendary", source = "hof", body = Color3.fromHex("F2A7BF"), bodyMaterial = Enum.Material.SmoothPlastic, accent = Color3.fromHex("FF7FA8"),
+			cycle = { Color3.fromHex("FF7FA8"), Color3.fromHex("FFE1EA") }, cycleOn = "accent",
+			fx = { colors = { Color3.fromHex("FF9CBC"), Color3.fromHex("FFE1EA") }, rate = 12, speed = 0.4, up = 1, size = 0.12, life = 1.2 },
+			shot = "SigStageLight",
+			paint = { Barrel = { color = Color3.fromHex("111216"), material = Enum.Material.Glass }, Core = { color = Color3.fromHex("FF9CBC"), material = Enum.Material.Neon } },
+			bits = {
+				{ on = "Body", off = Vector3.new(0.375, 0.02, -0.3), size = Vector3.new(0.02, 0.035, 0), grow = Vector3.new(0, 0, 0.6), color = Color3.fromHex("FFFFFF"), material = Enum.Material.SmoothPlastic, mirror = true },
+				{ on = "Body", off = Vector3.new(0.375, 0.09, -0.3), size = Vector3.new(0.02, 0.035, 0), grow = Vector3.new(0, 0, 0.6), color = Color3.fromHex("FFFFFF"), material = Enum.Material.SmoothPlastic, mirror = true },
+				{ on = "Barrel", off = Vector3.new(0.06, -0.42, 0.5), size = Vector3.new(0.02, 0.3, 0.02), grow = Vector3.new(0, 0, 0), color = Color3.fromHex("15171C"), material = Enum.Material.SmoothPlastic },
+				{ on = "Barrel", off = Vector3.new(0.06, -0.64, 0.5), size = Vector3.new(0.14, 0.14, 0.14), grow = Vector3.new(0, 0, 0), color = Color3.fromHex("FFD23F"), material = Enum.Material.SmoothPlastic },
+				{ on = "Barrel", off = Vector3.new(-0.06, -0.495, 0.36), size = Vector3.new(0.02, 0.45, 0.02), grow = Vector3.new(0, 0, 0), color = Color3.fromHex("15171C"), material = Enum.Material.SmoothPlastic },
+				{ on = "Barrel", off = Vector3.new(-0.06, -0.79, 0.36), size = Vector3.new(0.14, 0.14, 0.14), grow = Vector3.new(0, 0, 0), color = Color3.fromHex("3E8BFF"), material = Enum.Material.SmoothPlastic },
+			} },
 		{ id = "GunEclipse", name = "Eclipse", rarity = "Mythic", source = "wheel", body = Color3.fromHex("030303"), bodyMaterial = Enum.Material.ForceField, accent = Color3.fromHex("FFC21A"),
 			cycle = { Color3.fromHex("FFC21A"), Color3.fromHex("FF2E4D"), Color3.fromHex("FFFFFF") }, cycleOn = "accent",
 			fx = { colors = { Color3.fromHex("FFE9A8"), Color3.fromHex("FF2E4D") }, rate = 30, speed = 0.7, up = 0, size = 0.16, life = 1.3 } },
@@ -444,6 +458,8 @@ local EXTRAS: { [string]: { [string]: any } } = {
 		aura = { colors = { hex("FFB04A"), hex("FF3A0A") }, rate = 10, speed = 2, up = -3, size = 0.05, life = 0.5, spread = 60 } },
 	GunDawnbreaker = { glow = { color = hex("F2B53A"), brightness = 2 }, -- sunrise light, gold to sky
 		aura = { colors = { hex("FFF4D6"), hex("5CE1E6") }, rate = 8, speed = 0.3, up = 2, size = 0.1, life = 1.2 } },
+	GunSoundcheck = { glow = { color = hex("FF9CBC"), brightness = 2 }, -- M46: a soft pink stage light
+		aura = { colors = { hex("FF9CBC"), hex("FFE1EA") }, rate = 6, speed = 0.3, up = 1.5, size = 0.1, life = 1.2 } },
 	-- Mythic guns
 	GunPrism = { shot = "SigRefraction", glow = { color = hex("FFFFFF"), brightness = 2 }, -- rainbow glints, spinning
 		aura = { colors = { hex("FF6B6B"), hex("6BC1FF") }, rate = 14, speed = 0.3, up = 0, size = 0.1, life = 1, spin = 360 } },
@@ -699,6 +715,11 @@ local disc = Enum.PartType.Cylinder
 local tilted = CFrame.Angles(math.rad(50), 0, math.rad(90)) -- a ring round the bolt, tipped toward the shooter
 local behind = CFrame.new(0, 0, -0.12) * CFrame.Angles(0, math.pi / 2, 0) -- a disc facing the shooter, past the bolt
 Shared.Signature = {
+	-- M46: GunSoundcheck's shot, a soft pink stage light.
+	SigStageLight = { id = "SigStageLight", name = "Stage Light", core = hex("FFE1EA"), size = 0.4,
+		trail = { hex("FF9CBC"), hex("FFE1EA") }, life = 0.3, width = 0.35,
+		sparkle = { colors = { hex("FF9CBC"), hex("FFE1EA") }, rate = 50, size = 0.12 },
+		burst = { color = hex("FF9CBC"), size = 3 } },
 	SigRoyalDecree = { id = "SigRoyalDecree", name = "Royal Decree", core = GOLD_HI, size = 0.45,
 		trail = { hex("FFF1B8"), GOLD }, life = 0.25, width = 0.3,
 		helix = { colors = { GOLD_HI, RED }, radius = 0.55, twist = 0.7 },
@@ -788,6 +809,7 @@ Shared.SkinImages = {
 	GunStarforged = "",
 	GunSolarFlare = "",
 	GunDawnbreaker = "",
+	GunSoundcheck = "", -- M46
 	GunEclipse = "",
 }
 
@@ -883,9 +905,11 @@ local GUN_ACCENT = { Prongs = true, Rings = true, RingBack = true, RingFront = t
 function Shared.dressGun(gun: Instance, id: string?): Vector3?
 	local item = Shared.cosmetic("Gun", id or "Default") or Shared.Cosmetics.Gun[1]
 	local model = Shared.SkinModels[item.id]
-	local oldModel = gun:FindFirstChild("SkinModel")
-	if oldModel then
-		oldModel:Destroy()
+	for _, name in { "SkinModel", "SkinBits" } do
+		local old = gun:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
 	end
 	local biggest: BasePart? = nil
 	for _, p in gun:GetChildren() do
@@ -923,6 +947,10 @@ function Shared.dressGun(gun: Instance, id: string?): Vector3?
 		else
 			p.Color, p.Material = p:GetAttribute("BaseColor"), baseMaterial
 		end
+		local paint = item.paint and item.paint[p.Name] -- M46: one part in its own colour
+		if paint then
+			p.Color, p.Material = paint.color, paint.material
+		end
 		if role and item.cycle and item.cycleOn == role then -- M30b: blended by every client
 			p:SetAttribute("CycleSkin", item.id)
 			p:AddTag("GunCycle")
@@ -944,6 +972,39 @@ function Shared.dressGun(gun: Instance, id: string?): Vector3?
 		skinEmitter("SkinAura", item.aura, biggest)
 	end
 	local handle = gun:FindFirstChild("Handle")
+	-- M46: `bits` are small blocks welded on (stripes, charms): each sits at `off` studs from the
+	-- centre of the part `on`, in that part's own axes (the gun mesh: x across, y up, z back
+	-- from the muzzle), sized `size` + that part's size * `grow`; `mirror` adds one at -x.
+	-- ponytail: placed for portal_gun.obj's parts; the no-mesh fallback gun has no Body and
+	-- turns its Barrel, so bits on it land elsewhere (only seen if the mesh is missing).
+	if item.bits and handle and handle:IsA("BasePart") then
+		local folder = Instance.new("Folder")
+		folder.Name = "SkinBits"
+		for index, bit in item.bits do
+			local on = gun:FindFirstChild(bit.on)
+			if not (on and on:IsA("BasePart")) then
+				continue
+			end
+			for _, side in if bit.mirror then { 1, -1 } else { 1 } do
+				local part = Instance.new("Part")
+				part.Name = "Bit" .. index
+				part.Size = bit.size + on.Size * bit.grow
+				part.Color, part.Material = bit.color, bit.material
+				part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow, part.Massless = false, false, false, false, true
+				local rest = handle.CFrame:ToObjectSpace(on.CFrame * CFrame.new(bit.off.X * side, bit.off.Y, bit.off.Z))
+				part.Anchored = handle.Anchored
+				part.CFrame = handle.CFrame * rest
+				if not handle.Anchored then
+					local weld = Instance.new("Weld")
+					weld.Name = "SkinWeld"
+					weld.Part0, weld.Part1, weld.C0 = handle, part, rest
+					weld.Parent = part
+				end
+				part.Parent = folder
+			end
+		end
+		folder.Parent = gun
+	end
 	if not (model and handle and handle:IsA("BasePart")) then
 		return nil
 	end
@@ -1120,7 +1181,7 @@ end
 -- M46: the Hall of Fame, players who helped the game. Every grant is keyed by userId, never by
 -- name (names change). An entry with vipDays gives that many days of VIP once (hallOfFameGrant).
 Shared.HallOfFame = {
-	{ userId = 9269848466, name = "Syniodaj", note = "Found the Level 5 exit exploit", vipDays = 30 },
+	{ userId = 9269848466, name = "Syniodaj", note = "Found the Level 5 exit exploit", vipDays = 30, skin = "GunSoundcheck" },
 }
 
 -- The board's text: "Hall of Fame", then one "Name  note" line per entry.
@@ -1148,6 +1209,21 @@ function Shared.hallOfFameGrant(data: { [string]: any }, userId: number, now: nu
 	return false
 end
 
+-- M46: the Hall of Fame skin for this UserId, once: data.hofSkin records it (apart from hofVip).
+-- ({}, 9269848466) -> "GunSoundcheck", hofSkin true; again -> nil; ({}, 1413106060) -> nil.
+function Shared.hallOfFameSkin(data: { [string]: any }, userId: number): string?
+	if data.hofSkin then
+		return nil
+	end
+	for _, entry in Shared.HallOfFame do
+		if entry.userId == userId and entry.skin then
+			data.hofSkin = true
+			return entry.skin
+		end
+	end
+	return nil
+end
+
 -- 2592000 -> "30 days left", 172799 -> "47 h left", 3599 -> "60 min left", 0 -> "ended".
 function Shared.timeLeft(seconds: number): string
 	if seconds >= 172800 then
@@ -1163,7 +1239,7 @@ end
 -- M35: the one-day rent price of a Legendary or Mythic gun skin ({ robux, sparks }), or nil.
 function Shared.rentPrice(id: string): { robux: number, sparks: number }?
 	local item = Shared.cosmetic("Gun", id)
-	return item and item.rarity and Shared.C.Rent[item.rarity] or nil
+	return item and item.rarity and item.source ~= "hof" and Shared.C.Rent[item.rarity] or nil -- M46: never rent the reward
 end
 
 -- M31b: a glowing part that grows and fades out, for rings and impact bursts.
@@ -1677,6 +1753,10 @@ function Shared.selfTest()
 	hof = { vipUntil = 0 }
 	assert(not Shared.hallOfFameGrant(hof, 1413106060, 1000) and hof.vipUntil == 0 and not hof.hofVip, "hallOfFameGrant other id")
 	assert(string.find(Shared.hallOfFameText(), "^Hall of Fame\nSyniodaj  Found the Level 5 exit exploit") ~= nil, "hallOfFameText")
+	assert(Shared.firedShot("GunSoundcheck", "ShotEmber") == "SigStageLight" and #Shared.cosmetic("Gun", "GunSoundcheck").bits == 6, "Soundcheck shot and bits")
+	local hs = {}
+	assert(Shared.hallOfFameSkin(hs, 9269848466) == "GunSoundcheck" and hs.hofSkin and Shared.hallOfFameSkin(hs, 9269848466) == nil, "hallOfFameSkin once")
+	assert(Shared.hallOfFameSkin({}, 1413106060) == nil and Shared.rentPrice("GunSoundcheck") == nil, "hallOfFameSkin other id, never rented")
 	-- M34 and M35
 	assert(Shared.extendUntil(0, 1000, 86400) == 87400 and Shared.extendUntil(5000, 1000, 86400) == 91400 and Shared.extendUntil(999, 1000, 86400) == 87400, "extendUntil")
 	for seconds, text in { [2592000] = "30 days left", [172800] = "2 days left", [172799] = "47 h left", [86400] = "24 h left", [3599] = "60 min left", [1] = "1 min left", [0] = "ended", [-5] = "ended" } do
