@@ -751,6 +751,46 @@ function Shared.firedShot(gunId: string?, shotId: string?): string?
 	return if gun and gun.shot then gun.shot else shotId
 end
 
+-- M48: each Gun item's icon, rendered by assets/textures/skins/render_skins.py to
+-- assets/textures/skins/<id>.png and uploaded by the owner: "rbxassetid://<id>". While one is
+-- "", the Menu draws that skin the old way (the reel's 3D gun, a colour swatch, no picture).
+Shared.SkinImages = {
+	Default = "",
+	GunCrimson = "",
+	GunJade = "",
+	GunCobalt = "",
+	GunAmber = "",
+	GunOnyx = "",
+	GunArctic = "",
+	GunToxic = "",
+	GunSunset = "",
+	GunSakura = "",
+	GunEmber = "",
+	GunFrost = "",
+	GunGalaxy = "",
+	GunMolten = "",
+	GunPrism = "",
+	GunCarbon = "",
+	GunTiger = "",
+	GunUrban = "",
+	GunMint = "",
+	GunNeon = "",
+	GunTempered = "",
+	GunVenom = "",
+	GunCircuit = "",
+	GunWyrmfire = "",
+	GunSunfade = "",
+	GunRonin = "",
+	GunVoid = "",
+	GunCrown = "",
+	GunAurora = "",
+	GunObsidian = "",
+	GunStarforged = "",
+	GunSolarFlare = "",
+	GunDawnbreaker = "",
+	GunEclipse = "",
+}
+
 -- M30: crate tiers, most common first. `weight` is the chance in percent of the tier; `dust`
 -- what a duplicate gives; `craft` the Dust a skin of the tier costs; `price` its pass in Robux.
 Shared.Rarities = {
@@ -1576,6 +1616,11 @@ function Shared.selfTest()
 				assert(extra ~= nil, "no Legendary/Mythic extra on " .. item.id)
 			end
 		end
+	end
+	-- M48: every Gun item has an icon entry (a string: "" until uploaded, else an asset id)
+	for _, item in Shared.Cosmetics.Gun do
+		local image = Shared.SkinImages[item.id]
+		assert(image == "" or (type(image) == "string" and string.match(image, "^rbxassetid://%d+$")), "no SkinImages entry for " .. item.id)
 	end
 	-- M32
 	assert((Shared.skinPoint(Shared.SkinModels.GunCrown, 340, 62, 0) - Vector3.new(0, 1.1, -2.9875)).Magnitude < 1e-6, "skinPoint Crown muzzle")
