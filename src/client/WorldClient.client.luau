@@ -783,6 +783,56 @@ if player.Character then
 	task.spawn(watchJumps, player.Character)
 end
 
+-- M47 (players: R6 jumps look bad): Roblox's R6 Animate shows its jump pose for a fixed 0.3 s
+-- after take-off, then the fall pose. Built for Day gravity (rise 0.26 s); a Night jump rises
+-- 0.51 s, so an R6 body flails in the fall pose while still going up. For an R6 own character
+-- this client plays the same jump animation (from Animate.jump) at Movement priority, over
+-- Animate's Core tracks, while the body is in the air and rising, and stops it at the apex, where
+-- Animate's fall pose is already playing underneath. Physics untouched, R15 untouched.
+-- The Studio check M47Check turns it off with the player attribute TestR6PoseOff.
+local function r6AirPose(character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	if humanoid.RigType ~= Enum.HumanoidRigType.R6 then
+		return
+	end
+	local animate = character:WaitForChild("Animate", 5)
+	local jumpValue = animate and animate:WaitForChild("jump", 5)
+	local jumpAnim = jumpValue and jumpValue:FindFirstChildOfClass("Animation")
+	local animator = humanoid:WaitForChild("Animator", 5) :: Animator?
+	local root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	if not (jumpAnim and animator and root) then
+		return
+	end
+	local track = animator:LoadAnimation(jumpAnim)
+	track.Name = "R6Rise"
+	track.Priority = Enum.AnimationPriority.Movement
+	track.Looped = true
+	local playing = false
+	local connection
+	connection = RunService.Heartbeat:Connect(function()
+		if not character.Parent then
+			connection:Disconnect()
+			return
+		end
+		local state = humanoid:GetState()
+		local rising = (state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall)
+			and root.AssemblyLinearVelocity.Y > 0
+			and not player:GetAttribute("TestR6PoseOff")
+		if rising ~= playing then
+			playing = rising
+			if rising then
+				track:Play(0.1)
+			else
+				track:Stop(0.2)
+			end
+		end
+	end)
+end
+player.CharacterAdded:Connect(r6AirPose)
+if player.Character then
+	task.spawn(r6AirPose, player.Character)
+end
+
 -- The auto-flip clocks (PLAN.md spinClocks): each FlipClock hand turns clockwise, as seen
 -- from the dial's front, once every two phases, from where it was built. One second before
 -- a flip the hand glows, and a player inside an AutoFlip zone hears one tick.

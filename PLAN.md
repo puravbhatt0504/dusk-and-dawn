@@ -1608,6 +1608,27 @@ Fix (`GameServer` only, no rebuild): `onExit` first reads `litSeals("L<n>_Seal")
 Other levels: Level 6 had the same flaw and is fixed by the same check. Level 1's exit sits behind `DawnDoor` (`L1_Exit`, a physical door only, 18 tall), so it shares the flaw in kind but is not covered (M5Check walks into that exit without the plates; a lock there needs M5Check changed too). Levels 3 and 7 need the lantern, which the server already checks. Levels 2 and 4 have no puzzle in front of the exit.
 Check: `src/tools/M45Check.luau` (Play, 1 player, Command Bar, client) prints `done: 0 failed`. For Levels 5 and 6 each: "locked, 0 seals" (in the exit, toast "Light every seal first (0/3)", no `LevelComplete`, `Level` unchanged), "locked, 2 seals" (after `TestLatch` A and B: toast "(2/3)", no `LevelComplete`), "open, 3 seals" (after C: `SealGate_A` 10+ lower and `LevelComplete` with that level).
 
+**M47. R6 jumps** (players, Dec 2026: R6 jumps look bad). Not seen in Studio by the writer: the cause below is read from the code and from Roblox's default R6 `Animate`, and `M47Check` is how it gets seen.
+
+*Cause.* Nothing of ours plays, stops or changes an animation, a joint or the Humanoid's jump numbers; every character runs Roblox's default `Animate`. The R6 one shows its jump pose (`Animate.jump.JumpAnim`) for a fixed 0.3 s after take-off and then fades to its fall pose (`Animate.fall.FallAnim`), checked every 0.1 s. That timer is built for Day gravity (196.2, JumpPower 50: rises 0.26 s, lands at 0.51 s, so the fall pose barely shows). Night gravity is 98.1: the body rises for 0.51 s, so an R6 body switches to the stiff fall pose about 0.2 s before the apex, while still going up, and holds it for about 0.7 s. R15's `Animate` has the same timer but softer poses. Body hiding (first person), third person (`AutoRotate` off, root turned to the camera yaw) and world flips do not touch animation.
+
+*Change (`WorldClient` only, `r6AirPose(character)`, run on `CharacterAdded` and for the current character).* Returns at once unless `Humanoid.RigType == R6`, or if `Animate.jump`'s `Animation`, the `Animator` or the root is missing after 5 s. Loads that same jump `Animation` on the `Animator` as a track named `R6Rise`, priority `Movement` (over `Animate`'s Core tracks), `Looped`. Every Heartbeat: rising = state `Jumping` or `Freefall` and root `AssemblyLinearVelocity.Y > 0` and the player attribute `TestR6PoseOff` not set; rising -> `Play(0.1)`, not rising -> `Stop(0.2)` (only on a change). The loop ends when the character leaves the world. No physics, no `Animate` edit, no new asset; the track replicates, so the other player sees it.
+
+Examples: R6, Night jump from flat ground -> 0 to 0.51 s `R6Rise` (jump pose), then `FallAnim` (already started by `Animate` at about 0.3 to 0.4 s, under `R6Rise`) until landing, then idle. R6, Day jump -> `R6Rise` 0 to 0.26 s, the same pose `Animate` shows anyway; nothing looks different. R15 -> `r6AirPose` returns, nothing changes. Peak height with and without `R6Rise` equal.
+
+| Edge case | Result |
+|---|---|
+| World flip mid-jump (key or jump-flip mode) | rising is read from the velocity, so the pose follows the new gravity's apex; a flip at take-off in jump-flip mode is the new world's jump |
+| Walking off a ledge (Freefall, falling) | Y velocity <= 0: `R6Rise` never plays, `Animate` as before |
+| Third person | no interaction; the root turn sets the CFrame, not the velocity |
+| Respawn / Reset | the old loop ends with the old character; `CharacterAdded` starts a new one (R6 or not checked again) |
+| Lifted while standing (a mover, a seesaw) | state `Running`, not air: no `R6Rise` |
+| Dead mid-jump | state `Dead`: stopped |
+
+The contract line in 2.10 ("The game is R15 only") and 5.1 (Avatar type R15 only) stand; the saved place has `StarterPlayer.GameSettingsAvatar` R15. If R6 bodies reach the live game, the Avatar Settings (`PlaceAvatarRules`) published on the site allow them; the owner decides whether to keep that.
+
+Check: `src/tools/M47Check.luau` (Play, 1 player, Command Bar, client), run twice. R6 run (Edit mode first: `game.StarterPlayer.GameSettingsAvatar = Enum.GameAvatarType.R6`): on the level 0 spawn, Day then Night, one jump with `TestR6PoseOff` and one without; PASS lines: headroom, in Day/Night, Day/Night height unchanged (peak root height with and without the fix within 0.15), Day/Night jump pose at the apex (`R6Rise` playing on the last rising frame), Day/Night jump pose gone after the apex, Night fall pose while falling (`FallAnim` playing at 60 % of take-off speed down), Day/Night landing (neither track 0.5 s after `Landed`), Night jump twice the Day jump (ratio within 0.2 of 2); `done, 0 failed`. R15 run (setting back to R15): the same heights lines and Day/Night R15 untouched (`R6Rise` never played), `done, 0 failed`. Then by eye, an R6 Night jump in third person: arms up while rising, fall pose only on the way down.
+
 ---
 
 ## 8. Document index
