@@ -34,12 +34,16 @@ local function heard(kind, text, from, seconds)
 	return nil
 end
 
--- Out of the exit, then into it (a fresh touch each time).
-local function touchExit(exit)
+-- Out of the exit, into it (a fresh touch), then back to where the level started, so no stray
+-- touch lands while the next check waits (on Level 5 a walk inside the exit did, early).
+local function touchExit(exit, home)
 	player.Character:PivotTo(CFrame.new(exit.Position + Vector3.new(0, 30, 0)))
 	task.wait(0.2)
 	player.Character:PivotTo(CFrame.new(exit.Position))
 	player.Character.Humanoid:MoveTo(exit.Position + Vector3.new(0, -3, 3))
+	task.wait(1)
+	player.Character:PivotTo(home)
+	player.Character.Humanoid:MoveTo(home.Position)
 end
 
 for _, n in { 5, 6 } do
@@ -49,10 +53,11 @@ for _, n in { 5, 6 } do
 	remotes.TestGoToLevel:FireServer(n)
 	heard("Toast", Shared.sealText("", nil), #got, 5) -- the arrival is over
 	local gateY = gate.Position.Y
+	local home = player.Character:GetPivot()
 
 	-- 1. No seal lit: the exit says so and the level does not end.
 	local mark = #got
-	touchExit(exit)
+	touchExit(exit, home)
 	local toast = heard("Toast", "Light every seal first (0/3)", mark, 2)
 	task.wait(1)
 	report("L" .. n .. " locked, 0 seals", toast and not heard("LevelComplete", nil, mark, 0) and ReplicatedStorage:GetAttribute("Level") == n,
@@ -63,7 +68,7 @@ for _, n in { 5, 6 } do
 	remotes.TestLatch:FireServer("L" .. n .. "_SealB")
 	task.wait(Shared.C.ToastSeconds + 0.5)
 	mark = #got
-	touchExit(exit)
+	touchExit(exit, home)
 	toast = heard("Toast", "Light every seal first (2/3)", mark, 2)
 	task.wait(1)
 	report("L" .. n .. " locked, 2 seals", toast and not heard("LevelComplete", nil, mark, 0), "toast " .. tostring(toast ~= nil))
@@ -72,7 +77,7 @@ for _, n in { 5, 6 } do
 	remotes.TestLatch:FireServer("L" .. n .. "_SealC")
 	task.wait(3)
 	mark = #got
-	touchExit(exit)
+	touchExit(exit, home)
 	local done = heard("LevelComplete", nil, mark, 3)
 	report("L" .. n .. " open, 3 seals", done and done.level == n and gate.Position.Y < gateY - 10,
 		string.format("LevelComplete %s, gate A y %.1f -> %.1f", tostring(done and done.level), gateY, gate.Position.Y))

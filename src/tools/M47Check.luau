@@ -1,7 +1,12 @@
 -- M47Check (PLAN.md M47): the R6 air pose. Run it twice.
--- R6 run: in Edit mode, Command Bar: game.StarterPlayer.GameSettingsAvatar = Enum.GameAvatarType.R6
--- then press Play (1 player), paste the whole file into the Command Bar (it runs on the client).
--- R15 run: set it back to Enum.GameAvatarType.R15, Play, paste again.
+-- The Command Bar cannot set GameSettingsAvatar, so the R6 run swaps the body in Play:
+-- Play (1 player), client Command Bar: game.ReplicatedStorage.Remotes.TestGoToLevel:FireServer(0)
+-- then the Server Command Bar:
+--   local P = game:GetService("Players") local p = P:GetPlayers()[1] local old = p.Character
+--   local m = P:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6)
+--   m.Name = p.Name m:PivotTo(old:GetPivot()) p.Character = m m.Parent = workspace old:Destroy()
+--   m.HumanoidRootPart:SetNetworkOwner(p)
+-- then paste the whole file into the client Command Bar. R15 run: a fresh Play, Level 0, paste again.
 -- Jumps in place on the level 0 spawn, in Day and in Night, with the fix off (TestR6PoseOff) and
 -- on. Prints one PASS or FAIL line per check, then "done". About 15 s.
 local Players = game:GetService("Players")
@@ -19,9 +24,9 @@ local function report(name, ok, detail)
 	end
 	print(string.format("[M47Check] %s  %s  %s", if ok then "PASS" else "FAIL", name, detail))
 end
-local function playing(animName: string): boolean
+local function playing(animName: string): boolean -- a stopped track blending out (WeightTarget 0) does not count
 	for _, track in humanoid.Animator:GetPlayingAnimationTracks() do
-		if track.Name == animName or (track.Animation and track.Animation.Name == animName) then
+		if (track.Name == animName or (track.Animation and track.Animation.Name == animName)) and track.WeightTarget > 0 then
 			return true
 		end
 	end
