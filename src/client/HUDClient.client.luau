@@ -329,6 +329,23 @@ local function card(parent: Instance, name: string, position: UDim2, size: UDim2
 	frame.Parent = parent
 	return frame
 end
+-- M48: a gun skin's rendered icon (Shared.SkinImages) filling `parent`, or nil while its image
+-- is not uploaded ("").
+local function skinIcon(parent: GuiObject, id: string): ImageLabel?
+	local image = Shared.SkinImages[id]
+	if not image or image == "" then
+		return nil
+	end
+	local icon = Instance.new("ImageLabel")
+	icon.Name = "Icon"
+	icon.Size = UDim2.fromScale(1, 1)
+	icon.BackgroundTransparency = 1
+	icon.Image = image
+	icon.ScaleType = Enum.ScaleType.Fit
+	icon.ZIndex = parent.ZIndex
+	icon.Parent = parent
+	return icon
+end
 local function goldButton(button: TextButton)
 	button.BackgroundColor3 = GOLD
 	button.BackgroundTransparency = 0
@@ -619,14 +636,19 @@ for index, odds in Shared.crateOdds() do
 	bar.ZIndex = 32
 	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 	bar.Parent = row
-	menuItem(row, "SkinName", item.name .. "  >", UDim2.new(0, 20, 0, 4), UDim2.new(1, -190, 0, 24), 18, true)
+	local icon = skinIcon(row, odds.id) -- M48: the skin's picture left of its name
+	if icon then
+		icon.Position, icon.Size, icon.ScaleType = UDim2.new(0, 16, 0, 0), UDim2.new(0, 80, 1, 0), Enum.ScaleType.Crop
+	end
+	local nameX = if icon then 100 else 20
+	menuItem(row, "SkinName", item.name .. "  >", UDim2.new(0, nameX, 0, 4), UDim2.new(1, -170 - nameX, 0, 24), 18, true)
 	local look = menuItem(row, "Inspect", "", UDim2.new(0, 0, 0, 0), UDim2.new(1, -170, 1, 0), 14, true) -- M30b: the name opens Inspect
 	look.Active = true
 	look.ZIndex = 33
 	look.Activated:Connect(function()
 		inspect(odds.id)
 	end)
-	menuItem(row, "Chance", string.format("%s  %.2f%%", tier.key, odds.chance), UDim2.new(0, 20, 0, 28), UDim2.new(1, -190, 0, 18), 14, true).TextColor3 = tier.color
+	menuItem(row, "Chance", string.format("%s  %.2f%%", tier.key, odds.chance), UDim2.new(0, nameX, 0, 28), UDim2.new(1, -170 - nameX, 0, 18), 14, true).TextColor3 = tier.color
 	local buy = menuItem(row, "Buy", "R$" .. tier.price, UDim2.new(1, -164, 0, 8), UDim2.new(0, 76, 0, 36), 16)
 	local craft = menuItem(row, "Craft", "Craft " .. tier.craft, UDim2.new(1, -82, 0, 8), UDim2.new(0, 76, 0, 36), 15)
 	buy.Activated:Connect(function()
@@ -747,7 +769,9 @@ local function playReel(id: string, duplicate: boolean, dust: number, crate: str
 		eye.CFrame = reelEye
 		eye.Parent = face
 		face.CurrentCamera = eye
-		if gunTemplate then
+		if skinIcon(face, item.id) then -- M48: the rendered icon; the 3D gun only while it has none
+			face.CurrentCamera = nil
+		elseif gunTemplate then
 			local gunCopy = gunTemplate:Clone()
 			local isShot = Shared.cosmetic("Shot", item.id) ~= nil -- M31: a Shot card is a plain gun with its streak
 			Shared.dressGun(gunCopy, if isShot then "Default" else item.id)
@@ -981,6 +1005,15 @@ for row, slot in Shared.Slots do
 			swatch.BackgroundColor3 = color
 			swatch.TextColor3 = if color.R + color.G + color.B > 1.3 then INK else PAPER
 		end
+		local icon = slot == "Gun" and skinIcon(swatch, item.id)
+		if icon then -- M48: the skin's picture, its name over the bottom edge
+			icon.ScaleType = Enum.ScaleType.Crop
+			swatch.BackgroundColor3, swatch.Text = CARD, ""
+			local label = menuItem(swatch, "Name", short, UDim2.new(0, 4, 1, -16), UDim2.new(1, -8, 0, 14), 12, true)
+			label.TextStrokeTransparency = 0.2
+			label.Interactable = false -- clicks reach the swatch
+			label.ZIndex = swatch.ZIndex + 1
+		end
 		local tier = Shared.rarity(item.rarity)
 		if tier then
 			swatch:SetAttribute("RimColor", tier.color)
@@ -1040,6 +1073,11 @@ local function refreshWardrobe()
 			local stroke = swatch:FindFirstChildOfClass("UIStroke") :: UIStroke
 			swatch.TextTransparency = if open then 0 else 0.6
 			swatch.BackgroundTransparency = if open then 0.15 else 0.6
+			local icon, label = swatch:FindFirstChild("Icon") :: ImageLabel?, swatch:FindFirstChild("Name") :: TextButton?
+			if icon and label then -- M48
+				icon.ImageTransparency = if open then 0 else 0.55
+				label.TextTransparency = swatch.TextTransparency
+			end
 			stroke.Thickness = if item.id == equipped then 3 else 2
 			stroke.Transparency = if item.id == equipped then 0 else 0.7
 			swatch:SetAttribute("RimT", stroke.Transparency)

@@ -1,0 +1,350 @@
+"""Gun skin icons: one 512x512 transparent PNG per Gun item of src/shared/Shared.luau, rendered
+from the real meshes (assets/models/portal_gun.obj, the Mythics' mythic_<key>.obj) with the
+skin's colours and materials, a 3/4 view, the same lights, and a soft glow in the rarity's colour.
+Usage: python -I assets/textures/skins/render_skins.py [--old OUTDIR | --check [--filled]]
+  (no flag)  writes assets/textures/skins/<id>.png for every Gun id
+  --check    asserts every Gun id has a 512x512 RGBA <id>.png here and a Shared.SkinImages
+             entry; with --filled, also that every entry is "rbxassetid://<number>"
+  --old DIR  writes DIR/<id>.png the way the reel's ViewportFrame draws today (side-on, flat
+             ambient, no glow, 110 px) for the before/after mockup
+Needs numpy and Pillow. Re-run after adding a skin to Shared.Cosmetics.Gun.
+"""
+import json
+import math
+import os
+import re
+import sys
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+MODELS = os.path.join(ROOT, "assets", "models")
+SIZE, SS = 512, 2  # output size, supersampling
+
+# The base gun's parts as SetupPlace builds them from portal_gun.obj (colour, material), and the
+# roles Shared.dressGun gives them.
+BASE = {"Grip": ("2A2840", "Metal"), "Body": ("E8E2D4", "Metal"), "Shroud": ("33334A", "Metal"),
+        "Barrel": ("4A4A55", "Metal"), "Prongs": ("E07A2E", "Metal"), "Rings": ("E07A2E", "Metal"),
+        "Core": ("F2B53A", "Neon"), "Sight": ("1A1A22", "SmoothPlastic"), "Vents": ("3A3A44", "SmoothPlastic")}
+BODY = {"Body", "Shroud", "Barrel", "Grip"}
+ACCENT = {"Prongs", "Rings", "Sight"}
+# material -> (diffuse, specular, shininess, specular tinted by the colour, fresnel rim)
+MATS = {"SmoothPlastic": (1.0, 0.25, 40, False, 0.15), "Plastic": (1.0, 0.2, 30, False, 0.15),
+        "Metal": (0.75, 0.7, 60, True, 0.2), "Foil": (0.7, 0.9, 90, True, 0.25),
+        "DiamondPlate": (0.8, 0.5, 30, True, 0.2), "CorrodedMetal": (0.9, 0.3, 20, True, 0.15),
+        "Marble": (1.0, 0.45, 60, False, 0.15), "Glass": (0.6, 1.0, 120, False, 0.5),
+        "ForceField": (0.6, 1.0, 120, False, 0.6)}
+NEUTRAL_GLOW = "C8D2DC"  # the free colours have no rarity
+
+
+def hexrgb(h):
+    return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+
+
+def linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def read_shared():
+    """(rarity colours {key: hex}, gun items [{id, rarity, body, bodyMaterial, accent, ...}])."""
+    text = open(os.path.join(ROOT, "src", "shared", "Shared.luau"), encoding="utf-8").read()
+    rarities = dict(re.findall(r'\{ key = "(\w+)", weight.*?color = Color3\.fromHex\("(\w+)"\)', text))
+    block = text[text.index("\tGun = {"):text.index("\tShot = {")]
+    items = []
+    for line in block.splitlines():
+        m = re.search(r'\{ id = "(\w+)"', line)
+        if m:
+            items.append({"id": m.group(1)})
+        elif not items:
+            continue
+        item = items[-1]
+        for key in ("rarity",):
+            m = re.search(key + r' = "(\w+)"', line)
+            if m:
+                item[key] = m.group(1)
+        for key in ("body", "accent"):
+            m = re.search(r'\b' + key + r' = Color3\.fromHex\("(\w+)"\)', line)
+            if m:
+                item[key] = m.group(1)
+            m = re.search(key + r'Material = Enum\.Material\.(\w+)', line)
+            if m:
+                item[key + "Material"] = m.group(1)
+        m = re.search(r'cycle = \{ Color3\.fromHex\("(\w+)"\).*cycleOn = "(\w+)"', line)
+        if m:  # a cycling skin is drawn in its first colour
+            item[m.group(2)] = m.group(1)
+    return rarities, items
+
+
+def read_obj(path):
+    """{object name: (triangles [n,3,3], normals [n,3,3])}."""
+    v, vn, objs, name = [], [], {}, None
+    for line in open(path, encoding="utf-8"):
+        if line.startswith("v "):
+            v.append([float(x) for x in line.split()[1:4]])
+        elif line.startswith("vn "):
+            vn.append([float(x) for x in line.split()[1:4]])
+        elif line.startswith("o "):
+            name = line.split()[1]
+            objs.setdefault(name, ([], []))
+        elif line.startswith("f "):
+            idx = [p.split("/") for p in line.split()[1:]]
+            for k in range(1, len(idx) - 1):
+                tri = (idx[0], idx[k], idx[k + 1])
+                objs[name][0].append([int(t[0]) - 1 for t in tri])
+                objs[name][1].append([int(t[2]) - 1 if len(t) > 2 and t[2] else -1 for t in tri])
+    v, vn = np.array(v), np.array(vn) if vn else np.zeros((1, 3))
+    out = {}
+    for name, (f, n) in objs.items():
+        if name in ("Origin", "Muzzle") or not f:
+            continue
+        f, n = np.array(f), np.array(n)
+        tris = v[f]
+        face = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+        normals = np.where((n >= 0)[..., None], vn[np.maximum(n, 0)], face[:, None, :])
+        out[name] = (tris, normals)
+    return out
+
+
+def camera(old):
+    """Right, up and forward vectors. New: a 3/4 hero view; old: the reel's side-on eye."""
+    az, el = (math.radians(0), math.atan2(0.35, 2.1)) if old else (math.radians(28), math.radians(16))
+    eye = np.array([math.cos(el) * math.cos(az), math.sin(el), -math.cos(el) * math.sin(az)])
+    f = -eye
+    r = np.cross(f, [0, 1, 0])
+    r /= np.linalg.norm(r)
+    return r, np.cross(r, f), f
+
+
+def raster(objects, res, old):
+    """G-buffers for the opaque and the see-through layer: object index, normal (camera space)."""
+    r, u, f = camera(old)
+    allv = np.concatenate([t.reshape(-1, 3) for t, _ in objects.values()])
+    sx, sy = allv @ r, allv @ u
+    span = max(sx.max() - sx.min(), sy.max() - sy.min())
+    scale = res * (0.74 if not old else 0.86) / span
+    cx, cy = (sx.max() + sx.min()) / 2, (sy.max() + sy.min()) / 2
+    layers = []
+    for see_through in (False, True):
+        depth = np.full((res, res), np.inf)
+        index = np.full((res, res), -1)
+        normal = np.zeros((res, res, 3))
+        layers.append((depth, index, normal))
+    opaque_depth = layers[0][0]
+    # opaque objects first, so the see-through layer is tested against the finished depth
+    for oi, (name, (tris, norms)) in sorted(enumerate(objects.items()), key=lambda e: e[1][0] in see_through_names):
+        depth, index, normal = layers[1 if name in see_through_names else 0]
+        X = (tris @ r - cx) * scale + res / 2
+        Y = res / 2 - (tris @ u - cy) * scale
+        Z = tris @ f
+        N = norms @ np.stack([r, u, f], axis=1)  # camera-space normals
+        for t in range(len(tris)):
+            x, y = X[t], Y[t]
+            x0, x1 = max(int(x.min()), 0), min(int(x.max()) + 1, res - 1)
+            y0, y1 = max(int(y.min()), 0), min(int(y.max()) + 1, res - 1)
+            if x0 > x1 or y0 > y1:
+                continue
+            den = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+            if abs(den) < 1e-12:
+                continue
+            px, py = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            a = ((y[1] - y[2]) * (px - x[2]) + (x[2] - x[1]) * (py - y[2])) / den
+            b = ((y[2] - y[0]) * (px - x[2]) + (x[0] - x[2]) * (py - y[2])) / den
+            c = 1 - a - b
+            inside = (a >= 0) & (b >= 0) & (c >= 0)
+            if not inside.any():
+                continue
+            z = a * Z[t, 0] + b * Z[t, 1] + c * Z[t, 2]
+            win = depth[y0:y1 + 1, x0:x1 + 1]
+            hit = inside & (z < win)
+            if depth is not opaque_depth:
+                hit &= z < opaque_depth[y0:y1 + 1, x0:x1 + 1]
+            if not hit.any():
+                continue
+            win[hit] = z[hit]
+            index[y0:y1 + 1, x0:x1 + 1][hit] = oi
+            n = a[..., None] * N[t, 0] + b[..., None] * N[t, 1] + c[..., None] * N[t, 2]
+            normal[y0:y1 + 1, x0:x1 + 1][hit] = n[hit]
+    return layers
+
+
+see_through_names = set()
+RASTERS = {}
+
+
+def shade(layer, looks, old):
+    """Linear colour, glow (emissive) per pixel, and coverage, for one G-buffer layer."""
+    _, index, normal = layer
+    res = index.shape[0]
+    n = normal / np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-9)
+    n = np.where(n[..., 2:3] > 0, -n, n)  # face the camera (camera space: +z is forward)
+    view = np.array([0, 0, -1.0])
+    colour = np.zeros((res, res, 3))
+    glow = np.zeros((res, res, 3))
+    if old:  # ViewportFrame: Ambient (170,170,180) plus one directional light, no specular
+        light = np.array([0.55, 0.65, -0.5])
+        light /= np.linalg.norm(light)
+        lit = 0.62 + 0.5 * np.clip(n @ light, 0, 1)
+    for oi, look in enumerate(looks):
+        mask = index == oi
+        if not mask.any():
+            continue
+        base = linear(hexrgb(look["colour"]))
+        if look["material"] == "Neon":
+            colour[mask] = base * (1.0 if old else 1.15)
+            glow[mask] = base
+            continue
+        if old:
+            colour[mask] = base * lit[mask][:, None]
+            continue
+        diff_k, spec_k, shin, tinted, rim_k = MATS.get(look["material"], MATS["SmoothPlastic"])
+        nm = n[mask]
+        total = np.zeros((len(nm), 3))
+        for d, power, tint in (((-0.5, 0.75, -0.45), 1.0, (1.0, 0.97, 0.92)),  # key, upper left
+                               ((0.7, 0.2, -0.3), 0.35, (0.75, 0.85, 1.0)),  # fill, right
+                               ((0.2, 0.6, 0.8), 0.6, (1.0, 1.0, 1.0))):  # rim, behind
+            d = np.array(d) / np.linalg.norm(d)
+            ndl = np.clip(nm @ d, 0, 1)[:, None]
+            h = d - view
+            h /= np.linalg.norm(h)
+            spec = np.clip(nm @ h, 0, 1)[:, None] ** shin * spec_k * (shin + 8) / 40
+            spec_col = base if tinted else np.ones(3)
+            total += (base * diff_k * ndl + spec * spec_col) * np.array(tint) * power
+        hemi = 0.5 + 0.5 * nm[:, 1:2]  # sky above, ground below
+        ambient = base * (0.12 + 0.18 * hemi)
+        fres = (1 - np.abs(nm @ view))[:, None] ** 3 * rim_k
+        colour[mask] = total + ambient + fres * np.array([0.85, 0.9, 1.0])
+    return colour, glow, index >= 0
+
+
+def blur(arr, sigma):
+    """Separable Gaussian over the first two axes, edges padded with zeros."""
+    r = int(sigma * 3)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    for axis in (0, 1):
+        pad = [(0, 0)] * arr.ndim
+        pad[axis] = (r, r)
+        p = np.pad(arr, pad)
+        n = arr.shape[axis]
+        arr = sum(w * np.take(p, range(i, i + n), axis=axis) for i, w in enumerate(k))
+    return arr
+
+
+def render(objects, looks, glow_hex, mesh, old=False):
+    res = (110 if old else SIZE) * SS
+    names = list(objects)
+    see_through_names.clear()
+    see_through_names.update(nm for nm, lk in zip(names, looks) if lk["transparency"] > 0)
+    key = (mesh, old)  # the base gun is drawn once for all its colourways
+    if key not in RASTERS:
+        RASTERS[key] = raster(objects, res, old)
+    layers = RASTERS[key]
+    col_a, glow_a, cov_a = shade(layers[0], looks, old)
+    col_b, glow_b, cov_b = shade(layers[1], looks, old)
+    tr = np.zeros((res, res))
+    for oi, lk in enumerate(looks):
+        tr[layers[1][1] == oi] = lk["transparency"]
+    keep = np.where(cov_b, tr, 1.0)[..., None]  # how much of the layer behind shows through
+    colour = col_b * (1 - keep) + col_a * keep * cov_a[..., None]
+    glow = glow_b * (1 - keep) + glow_a * keep
+    alpha = np.where(cov_b, 1 - tr * (1 - cov_a), cov_a.astype(float))
+
+    out = res // SS
+
+    def down(arr):  # supersampled -> output size, box filter
+        return arr.reshape(out, SS, out, SS, *arr.shape[2:]).mean(axis=(1, 3))
+
+    a = down(alpha)
+    premult = down(colour * alpha[..., None])
+    g = down(glow)
+    if old:
+        rgb = srgb(premult / np.maximum(a[..., None], 1e-6))
+        return Image.fromarray(np.dstack([rgb * 255, a * 255]).round().astype(np.uint8), "RGBA")
+
+    # bloom: the Neon parts bleed light
+    bloom = blur(g, 6) * 0.9 + blur(g, 18) * 0.5
+    bloom_a = np.clip(bloom.max(axis=2), 0, 1)
+    # the backdrop: a soft round glow and a halo round the silhouette, in the rarity's colour
+    tint = linear(hexrgb(glow_hex))
+    yy, xx = np.mgrid[0:out, 0:out] / out - 0.5
+    radial = np.clip(1 - np.sqrt(xx ** 2 + (yy * 1.25) ** 2) / 0.48, 0, 1) ** 2 * 0.42
+    halo = blur(a, 22) * 0.75
+    back_a = np.clip(radial + halo, 0, 0.85)
+    # composite, premultiplied: backdrop, then bloom (added), then the gun over it
+    rgb = tint * back_a[..., None]
+    alpha_out = back_a
+    rgb = rgb + bloom
+    alpha_out = np.clip(alpha_out + bloom_a * (1 - alpha_out), 0, 1)
+    rgb = premult + rgb * (1 - a[..., None])
+    alpha_out = a + alpha_out * (1 - a)
+    rgb = rgb + g * 0.25  # neon cores read hotter
+    straight = srgb(rgb / np.maximum(alpha_out[..., None], 1e-6))
+    return Image.fromarray(np.dstack([straight * 255, alpha_out * 255]).round().astype(np.uint8), "RGBA")
+
+
+def looks_for(item, names, mythic):
+    if mythic:
+        return [{"colour": o["colour"], "material": o["material"], "transparency": o["transparency"]} for o in mythic]
+    looks = []
+    for name in names:
+        colour, material = BASE[name]
+        if name in BODY and "body" in item:
+            colour, material = item["body"], item.get("bodyMaterial", material)
+        elif name in ACCENT and "accent" in item:
+            colour, material = item["accent"], item.get("accentMaterial", "Neon")
+        looks.append({"colour": colour, "material": material, "transparency": 0.0})
+    return looks
+
+
+def check(filled):
+    _, items = read_shared()
+    text = open(os.path.join(ROOT, "src", "shared", "Shared.luau"), encoding="utf-8").read()
+    block = text[text.index("Shared.SkinImages = {"):]
+    block = block[:block.index("\n}")]
+    images = dict(re.findall(r'^\t(\w+) = "([^"]*)",', block, re.M))
+    bad = []
+    for item in items:
+        path = os.path.join(HERE, item["id"] + ".png")
+        if not os.path.exists(path) or Image.open(path).size != (SIZE, SIZE) or Image.open(path).mode != "RGBA":
+            bad.append(item["id"] + ": no 512x512 RGBA png")
+        if item["id"] not in images:
+            bad.append(item["id"] + ": no Shared.SkinImages entry")
+        elif filled and not re.fullmatch(r"rbxassetid://\d+", images[item["id"]]):
+            bad.append(item["id"] + ": SkinImages not filled")
+    print("\n".join(bad) or "ok: %d gun skins" % len(items))
+    sys.exit(1 if bad else 0)
+
+
+def main():
+    if "--check" in sys.argv:
+        check("--filled" in sys.argv)
+    old_dir = sys.argv[sys.argv.index("--old") + 1] if "--old" in sys.argv else None
+    out_dir = old_dir or HERE
+    os.makedirs(out_dir, exist_ok=True)
+    rarities, items = read_shared()
+    props = json.load(open(os.path.join(MODELS, "mythic_props.json"), encoding="utf-8"))
+    base = read_obj(os.path.join(MODELS, "portal_gun.obj"))
+    for item in items:
+        mythic = props.get(item["id"])
+        if mythic:
+            objs = read_obj(os.path.join(MODELS, "mythic_%s.obj" % mythic["key"]))
+            order = [o["name"] for o in mythic["objects"] if o["name"] in objs]
+            objs = {nm: objs[nm] for nm in order}
+            mythic = [o for o in mythic["objects"] if o["name"] in objs]
+        else:
+            objs = base
+        mesh = props[item["id"]]["key"] if mythic else "base"
+        img = render(objs, looks_for(item, list(objs), mythic), rarities.get(item.get("rarity"), NEUTRAL_GLOW), mesh, old=bool(old_dir))
+        img.save(os.path.join(out_dir, item["id"] + ".png"))
+        print(item["id"], item.get("rarity", "-"))
+
+
+if __name__ == "__main__":
+    main()
