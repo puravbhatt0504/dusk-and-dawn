@@ -65,6 +65,7 @@ FILES = [
     "src/tools/M47Check.luau",
     "src/tools/M44Check.luau",
     "src/tools/M46Check.luau",
+    "src/tools/M49Check.luau",
     "src/tools/InstallLanternMesh.luau",
 ]
 INSTALL = [  # file, service expression, class, name

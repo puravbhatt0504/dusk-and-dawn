@@ -1525,6 +1525,15 @@ function Shared.shardCount(text: any): number
 	return #string.split(text, ",")
 end
 
+-- M49: the experience's owner (a user, not a group) has every cosmetic: every pass, crate skin and
+-- shard look. Live only: in Studio the checks run as the owner and need the locks, unless the
+-- server sets the workspace attribute TestOwnsAll (M49Check). Read by Shop (the rule) and the
+-- HUD (what it shows). (game.CreatorId) -> true live, (1) -> false.
+function Shared.ownsAll(userId: number): boolean
+	return userId == game.CreatorId and game.CreatorType == Enum.CreatorType.User
+		and (not game:GetService("RunService"):IsStudio() or workspace:GetAttribute("TestOwnsAll") == true)
+end
+
 -- May someone with these passes and this many shards wear it? "Default" is always allowed.
 function Shared.canWear(slot: string, id: string, hasPass: (string) -> boolean, shards: number): boolean
 	if id == "Default" then
@@ -1799,6 +1808,7 @@ function Shared.selfTest()
 	assert(Shared.canWear("Lantern", "Default", noPass, 0) == true, "Default")
 	assert(Shared.canWear("Trail", "None", noPass, 0) == true, "no trail")
 	assert(Shared.canWear("Flash", "FlashNope", allPasses, 5) == false, "unknown id")
+	assert(not Shared.ownsAll(1), "ownsAll: not the owner") -- M49
 	assert(Shared.shardCount("") == 0 and Shared.shardCount("L1,L3") == 2 and Shared.shardCount(nil) == 0, "shardCount")
 	-- M30
 	for _, row in { { 0, "GunArctic" }, { 0.6999, "GunMint" }, { 0.70, "GunSakura" }, { 0.95, "GunWyrmfire" }, { 0.99, "GunPrism" }, { 0.9999, "GunCrown" } } do

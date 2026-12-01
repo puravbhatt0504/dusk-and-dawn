@@ -286,6 +286,18 @@ local function ownedPasses(): { string }
 	for _, id in string.split(player:GetAttribute("GunSkins") or "", ",") do
 		table.insert(owned, id)
 	end
+	if Shared.ownsAll(player.UserId) then -- M49: the owner has every pass and crate skin
+		for key in Shared.C.Passes do
+			table.insert(owned, key)
+		end
+		for _, slot in { "Gun", "Shot" } do
+			for _, item in Shared.Cosmetics[slot] do
+				if item.rarity then
+					table.insert(owned, item.id)
+				end
+			end
+		end
+	end
 	return owned
 end
 -- M35: seconds left on a rental of this skin (0 or less: none). M34: the same for VIP.
@@ -299,7 +311,7 @@ local function wearable(slot: string, id: string): boolean
 	local owned = ownedPasses()
 	return Shared.canWear(slot, id, function(passKey)
 		return table.find(owned, passKey) ~= nil or rentLeft(passKey) > 0
-	end, Shared.shardCount(player:GetAttribute("Shards")))
+	end, if Shared.ownsAll(player.UserId) then math.huge else Shared.shardCount(player:GetAttribute("Shards")))
 end
 -- M44: the one Robux purchase path of the Shop, Crates and Wardrobe buttons: the pass's own
 -- Roblox window (Roblox charges and checks; Shop.owns reads it). Owned: nothing; id 0: a toast.

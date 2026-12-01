@@ -26,6 +26,9 @@ local handlers: { skipLevel: (Player) -> boolean, grantHint: (Player) -> () }? =
 -- Does the player own this pass? Asked once per player and pass, then remembered; a failed
 -- question is not remembered, so it is asked again next time.
 function Shop.owns(player: Player, passKey: string): boolean
+	if Shared.ownsAll(player.UserId) then -- M49: the owner has every pass and crate skin
+		return true
+	end
 	local mine = owned[player]
 	if not mine then
 		mine = {}
@@ -74,7 +77,7 @@ end
 function Shop.canEquip(player: Player, slot: string, id: string): boolean
 	return Shared.canWear(slot, id, function(key)
 		return if Shared.crateItem(key) then Shop.ownsSkin(player, key) or Shop.rented(player, key) else Shop.owns(player, key)
-	end, Shared.shardCount(player:GetAttribute("Shards")))
+	end, if Shared.ownsAll(player.UserId) then math.huge else Shared.shardCount(player:GetAttribute("Shards")))
 end
 
 -- The player attributes GunSkins ("GunArctic,GunEmber", from crates and Dust) and Dust.
