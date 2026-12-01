@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shot Effect Images: Old vs New</title>
+<style>
+/* M48 Shots mockup: the Shot effect pictures in the Wardrobe Shot swatches and on the crate reel
+   (Spark Crate), old against new, at desktop and phone size. Shots are not in the Crates tab's skin
+   list (that lists the Portal Crate's guns), so there is no Crates row to show.
+   New: assets/textures/shots/<id>.png (render_skins.py --shots). Old reel card: the plain gun
+   (design/cosmetics/skin-images-old/Default.png, the reel camera) with HUDClient addStreak's two
+   trail-colour bars and the Day-gold ball, as drawn in a ViewportFrame today. */
+:root {
+  --ink: #15171c; --card: #242830; --paper: #fff8ec; --gold: #f2b53a; --muted: #9aa2b1; --line: #2f3440;
+  --ui: "Gotham", "Montserrat", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #0f1115; color: var(--paper); font-family: var(--ui); }
+.wrap { max-width: 1340px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 22px; }
+h1 { margin: 0; font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; }
+h1 span { color: var(--gold); }
+.sub { margin: 0; color: var(--muted); max-width: 90ch; line-height: 1.5; font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bar b { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-right: 4px; font-weight: 600; }
+.bar button { font: 700 13px var(--ui); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+.bar button[aria-pressed="true"] { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+section { display: grid; gap: 10px; }
+h2 { margin: 0; font-size: 18px; font-weight: 800; }
+h2 small { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 8px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1300px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.side { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.side > .tag { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.side.new > .tag { color: var(--gold); }
+.menu { width: 620px; background: rgba(21, 23, 28, .96); border-radius: 18px; padding: 16px; display: grid; gap: 8px; }
+.phone { width: 667px; height: 375px; border: 10px solid #000; border-radius: 34px; background: #2a3b4d; position: relative; overflow: hidden; }
+.phone .menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.56); }
+.phone .note { position: absolute; bottom: 6px; right: 14px; font-size: 11px; color: #c9d3de; }
+.scroll { max-width: 100%; overflow-x: auto; }
+/* Wardrobe swatch, as built after M44: 84 x 64, the top 44 the swatch, a 20 tall Buy strip */
+.slot { color: var(--gold); font-weight: 700; font-size: 17px; }
+.grid { display: grid; grid-template-columns: repeat(6, 84px); gap: 6px; }
+.sw { position: relative; width: 84px; height: 64px; border-radius: 8px; border: 2px solid rgba(242, 181, 58, .3); overflow: hidden; font-weight: 700; text-align: center; }
+.sw .face { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: grid; place-items: start center; padding-top: 4px; font-size: 14px; line-height: 1.05; }
+.sw.img .face { background-size: 84px 84px; background-position: center; }
+.sw.img .face span { position: absolute; left: 4px; right: 4px; bottom: 1px; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.sw .strip { position: absolute; left: 0; right: 0; bottom: 0; height: 20px; background: rgba(36, 40, 48, .95); font-size: 13px; display: grid; place-items: center; color: var(--muted); }
+.sw.eq { border-width: 3px; }
+/* Reel: window 588 x 130, cards 110 on a 116 step */
+.win { position: relative; width: 588px; height: 130px; background: #0c0e11; border-radius: 12px; overflow: hidden; }
+.strip-row { position: absolute; top: 10px; left: -40px; display: flex; gap: 6px; }
+.rc { position: relative; width: 110px; height: 110px; border-radius: 10px; border: 4px solid; overflow: hidden; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.rc .band { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; }
+.rc .bar1, .rc .bar2, .rc .ball { position: absolute; }
+.marker { position: absolute; left: 292px; top: 0; bottom: 0; width: 4px; background: var(--gold); }
+.result { text-align: center; font-size: 26px; font-weight: 700; padding: 6px 0 2px; }
+.sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.sheet figure { margin: 0; border-radius: 10px; padding: 6px; display: grid; gap: 4px; justify-items: center; background-color: #2a2f38; background-image: linear-gradient(45deg, #333944 25%, transparent 25%), linear-gradient(-45deg, #333944 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #333944 75%), linear-gradient(-45deg, transparent 75%, #333944 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+.sheet img { width: 100%; height: auto; aspect-ratio: 1; }
+.sheet figcaption { font-size: 12px; font-weight: 700; }
+.sheet figcaption i { font-style: normal; font-weight: 500; color: var(--muted); margin-left: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <h1>Shot effect images: <span>old vs new</span></h1>
+    <p class="sub">New: every Shot effect drawn by <code>render_skins.py --shots</code> from its own data in <code>Shared</code>: the trail colours (or its cycle), width and life, the bolt in the Day gold, and its sparkle, helix, wave, rings, arcs and burst. Same 512 x 512 frame, rarity glow and bloom as the gun skins. Old: what the game draws today. The Wardrobe shows a block in the trail's first colour; the reel shows the plain gun with two flat bars and a ball (<code>addStreak</code>), reconstructed here from the reel camera. Shots are only won from the Spark Crate, so they have no row in the Crates tab.</p>
+    <div class="bar"><b>Size</b><button data-size="desktop" aria-pressed="true">Desktop</button><button data-size="phone" aria-pressed="false">Phone (667 x 375)</button></div>
+  </header>
+  <section>
+    <h2>Wardrobe: Shot swatches <small>84 x 64; the picture fills the top 44, the name on its bottom edge, the Buy strip below</small></h2>
+    <div class="pair" id="wardrobe"></div>
+  </section>
+  <section>
+    <h2>Spark Crate reel <small>110 cards under the gold marker</small></h2>
+    <div class="pair" id="reel"></div>
+  </section>
+  <section>
+    <h2>All 12 new images <small>on a checkerboard to show the transparency</small></h2>
+    <div class="sheet" id="sheet"></div>
+  </section>
+</div>
+<script>
+const SHOTS = [["Default","Default","",["F2B53A","F2B53A"],0.24,0.35],["ShotEmber","Ember","Rare",["FFB04A","FF3A1F"],0.24,0.35],["ShotFrost","Frost","Rare",["E8FBFF","7FD4FF"],0.24,0.35],["ShotToxic","Toxic","Rare",["A8FF3E","2E7D32"],0.24,0.35],["ShotGilded","Gilded","Rare",["FFE066","C98A1A"],0.24,0.35],["ShotComet","Comet","Epic",["FFFFFF","5CE1E6"],0.4,0.35],["ShotSakura","Sakura","Epic",["FFC4DA","FF6FA8"],0.3,0.35],["ShotNeon","Neon","Epic",["FF2EA6","2EF2FF"],0.3,0.35],["ShotDragon","Dragonbreath","Legendary",["FFD24A","FF3A0A"],0.6,0.5],["ShotAurora","Aurora","Legendary",["3EFFB0","5CE1E6"],0.45,0.35],["ShotSupernova","Supernova","Mythic",["FFFFFF","FFB020"],0.7,0.6],["ShotEclipse","Eclipse","Mythic",["FFC21A","050505"],0.7,0.55]]
+  .map(([id, name, rarity, trail, width, size]) => ({ id, name, rarity, trail, width, size }));
+const BY = Object.fromEntries(SHOTS.map(s => [s.id, s]));
+const TIER = { Rare: "#4b9bff", Epic: "#36d399", Legendary: "#ffc23a", Mythic: "#ff4f7a" };
+const NEW = id => `../../assets/textures/shots/${id}.png`;
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const lerp = (a, b, t) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`; };
+const bright = hex => { const n = parseInt(hex, 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 255 > 1.3; };
+
+function wardrobeMenu(isNew) {
+  const m = el("div", "menu");
+  m.append(el("div", "slot", "Shot"));
+  const g = el("div", "grid");
+  for (const s of SHOTS) {
+    const sw = el("div", "sw" + (s.id === "ShotComet" ? " eq" : ""));
+    if (s.rarity) sw.style.borderColor = TIER[s.rarity];
+    const face = el("div", "face");
+    if (isNew) {
+      sw.classList.add("img");
+      sw.style.background = "var(--card)";
+      face.style.backgroundImage = `url(${NEW(s.id)})`;
+      face.append(el("span", "", s.name));
+    } else {
+      face.textContent = s.name;
+      if (s.id !== "Default") { sw.style.background = "#" + s.trail[0]; face.style.color = bright(s.trail[0]) ? "#15171c" : "#fff8ec"; }
+      else sw.style.background = "rgba(36,40,48,.85)";
+    }
+    sw.append(face, el("div", "strip", s.id === "ShotComet" ? "Worn" : s.rarity ? "Crate only" : "Equip"));
+    g.append(sw);
+  }
+  m.append(g);
+  return m;
+}
+// addStreak on the reel camera: gun length ~95 px across the card, centre (55, 55); two bars along
+// the gun 0.18 of its length above the centre, the near one solid, the far one at 35 % see-through;
+// the ball (size * 1.3) at the muzzle end, in the Day gold.
+function oldCard(s, c) {
+  c.style.backgroundImage = "url(skin-images-old/Default.png)";
+  const L = 95, w = Math.max(3, Math.max(0.12, s.width * 0.5) / 3.5 * L), y = 51 - 0.18 * L - w / 2;
+  const b1 = el("div", "bar1"); Object.assign(b1.style, { left: "51px", top: y + "px", width: L / 2 + "px", height: w + "px", background: "#" + s.trail[0] });
+  const b2 = el("div", "bar2"); Object.assign(b2.style, { left: 51 - L / 2 + "px", top: y + "px", width: L / 2 + "px", height: w + "px", background: "#" + s.trail[1], opacity: 0.65 });
+  const r = s.size * 1.3 / 3.5 * L;
+  const ball = el("div", "ball"); Object.assign(ball.style, { left: 51 + L / 2 - r / 2 + "px", top: y + w / 2 - r / 2 + "px", width: r + "px", height: r + "px", borderRadius: "50%", background: "#F2B53A" });
+  c.append(b2, b1, ball);
+}
+function reelMenu(isNew) {
+  const m = el("div", "menu");
+  const w = el("div", "win"), st = el("div", "strip-row");
+  for (const id of ["ShotFrost", "ShotSakura", "ShotEmber", "ShotDragon", "ShotSupernova", "ShotToxic"]) {
+    const s = BY[id], col = TIER[s.rarity];
+    const c = el("div", "rc");
+    c.style.borderColor = col;
+    c.style.backgroundColor = lerp("#242830", col, isNew ? 0.12 : 0.25);
+    if (isNew) c.style.backgroundImage = `url(${NEW(id)})`; else oldCard(s, c);
+    c.append(Object.assign(el("div", "band"), { style: `background:${col}` }));
+    st.append(c);
+  }
+  w.append(st, el("div", "marker"));
+  const res = el("div", "result", "You got Dragonbreath (Legendary)!");
+  res.style.color = TIER.Legendary;
+  m.append(w, res);
+  return m;
+}
+function fill(id, make, size) {
+  const host = document.getElementById(id);
+  host.innerHTML = "";
+  for (const isNew of [false, true]) {
+    const side = el("div", "side" + (isNew ? " new" : ""));
+    side.append(el("div", "tag", isNew ? "New" : "Old (today)"));
+    const sc = el("div", "scroll");
+    if (size === "phone") {
+      const ph = el("div", "phone");
+      ph.append(make(isNew), el("div", "note", "Menu at 0.56 scale, as it fits a 667 x 375 phone"));
+      sc.append(ph);
+    } else sc.append(make(isNew));
+    side.append(sc);
+    host.append(side);
+  }
+}
+function render(size) { fill("wardrobe", wardrobeMenu, size); fill("reel", reelMenu, size); }
+const sheet = document.getElementById("sheet");
+for (const s of SHOTS) {
+  const f = el("figure");
+  f.innerHTML = `<img src="${NEW(s.id)}" alt="${s.name} shot effect" loading="lazy"><figcaption>${s.name}<i>${s.rarity || "free"}</i></figcaption>`;
+  sheet.append(f);
+}
+document.querySelectorAll("[data-size]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-size]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  render(b.dataset.size);
+}));
+render("desktop");
+</script>
+</body>
+</html>

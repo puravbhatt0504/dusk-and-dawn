@@ -342,9 +342,9 @@ local function card(parent: Instance, name: string, position: UDim2, size: UDim2
 	return frame
 end
 -- M48: a gun skin's rendered icon (Shared.SkinImages) filling `parent`, or nil while its image
--- is not uploaded ("").
-local function skinIcon(parent: GuiObject, id: string): ImageLabel?
-	local image = Shared.SkinImages[id]
+-- is not uploaded (""). M48 Shots: a Shot's (Shared.ShotImages); `slot` "Shot" settles "Default".
+local function skinIcon(parent: GuiObject, id: string, slot: string?): ImageLabel?
+	local image = if slot == "Shot" then Shared.ShotImages[id] else Shared.SkinImages[id] or Shared.ShotImages[id]
 	if not image or image == "" then
 		return nil
 	end
@@ -1017,7 +1017,7 @@ for row, slot in Shared.Slots do
 			swatch.BackgroundColor3 = color
 			swatch.TextColor3 = if color.R + color.G + color.B > 1.3 then INK else PAPER
 		end
-		local icon = slot == "Gun" and skinIcon(swatch, item.id)
+		local icon = (slot == "Gun" or slot == "Shot") and skinIcon(swatch, item.id, slot)
 		if icon then -- M48: the skin's picture, its name over the bottom edge, both above M44's 20 tall Buy strip
 			icon.ScaleType = Enum.ScaleType.Crop
 			icon.Size = UDim2.new(1, 0, 1, -20)
