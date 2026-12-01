@@ -288,7 +288,20 @@ function Rewards.hallOfFame(player: Player, userId: number?): boolean
 	local data = Data.get(player)
 	if not data or (data._failed and not RunService:IsStudio()) then
 		return false -- could not be saved; tried again on the next join
-	elseif not Shared.hallOfFameGrant(data, userId or player.UserId, os.time()) then
+	end
+	local skin = Shared.hallOfFameSkin(data, userId or player.UserId)
+	if skin then
+		Shop.giveItem(player, skin)
+		task.delay(7, function()
+			if player.Parent then
+				notify:FireClient(player, "Toast", { text = "Hall of Fame! " .. nameOf(skin) .. " is in your Wardrobe" })
+			end
+		end)
+	end
+	if not Shared.hallOfFameGrant(data, userId or player.UserId, os.time()) then
+		if skin then
+			Data.save(player)
+		end
 		return false
 	end
 	Data.save(player)
@@ -484,7 +497,8 @@ function Rewards.init()
 				return data.vipUntil
 			elseif action == "hof" then -- M46: the Hall of Fame grant as user id `a`; `b` forgets an earlier one
 				if b then
-					data.hofVip = false
+					data.hofVip, data.hofSkin = false, false
+					data.gunSkins.GunSoundcheck = nil -- so M46Check sees the first grant again
 				end
 				return Rewards.hallOfFame(player, a), data.vipUntil
 			end

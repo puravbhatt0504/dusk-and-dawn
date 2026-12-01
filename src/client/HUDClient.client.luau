@@ -373,7 +373,7 @@ end
 
 -- M30b: a gun skin's line: "Ember  Epic  Owned", "...  Locked: crate, Craft 150 or R$199", "Jade  Free".
 -- M31: Shot effects too, and earned items: "Supernova  Mythic  Locked: Spark Crate".
-local SOURCE_LOCK = { spark = "Spark Crate", login = "login day 21", wheel = "wheel jackpot" }
+local SOURCE_LOCK = { spark = "Spark Crate", login = "login day 21", wheel = "wheel jackpot", hof = "Hall of Fame" }
 local function skinStatus(id: string): string
 	local item = (Shared.crateItem(id) or Shared.cosmetic("Gun", id)) :: { [string]: any }
 	local tier = Shared.rarity(item.rarity)
@@ -1088,6 +1088,7 @@ local function refreshWardrobe()
 			strip.Text = if open then (if item.id == equipped then "Worn" else "Equip")
 				elseif price then "R$" .. price
 				elseif item.source == "spark" then "Crate only"
+				elseif item.source == "hof" then "Hall of Fame"
 				elseif item.source then "Rewards"
 				else item.shards .. " Shards"
 			strip.Active, strip.AutoButtonColor = live, live
@@ -1096,7 +1097,7 @@ local function refreshWardrobe()
 			strip.BackgroundTransparency = if live then 0 else 0.5
 			strip.TextTransparency = if live then 0 else 0.35
 			if not open then
-				local lock = if item.source then "earned (Rewards tab)" elseif item.rarity then "crate skins (Crates tab)" elseif item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
+				local lock = if item.source == "hof" then "Hall of Fame" elseif item.source then "earned (Rewards tab)" elseif item.rarity then "crate skins (Crates tab)" elseif item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
 				if not table.find(locks, lock) then
 					table.insert(locks, lock)
 				end
