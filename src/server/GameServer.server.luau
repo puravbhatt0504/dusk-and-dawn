@@ -609,7 +609,7 @@ Portals.start({
 -- Does the team's level give the Lens? Level 0 is the Studio test course (M16 test lane).
 local function lensLevel(): boolean
 	local n = ReplicatedStorage:GetAttribute("Level")
-	return typeof(n) == "number" and (n >= C.LensLevel or n == 0)
+	return typeof(n) == "number" and (n >= C.LensLevel or n == 0 or n == C.TutorialLevel) -- M50: the tutorial too
 end
 
 -- Give or take the Lens tool to match the level (Backpack or, when equipped, the character).
@@ -1321,6 +1321,24 @@ end
 
 local completing = false -- true from the exit touch until the team has moved on
 
+-- M50: the tutorial (LevelIndex C.TutorialLevel, src/tools/BuildTutorial.luau). It plays when a
+-- group starts Solo or Duo and anyone in it has not finished or skipped it (saved tutorialDone);
+-- afterTutorial is where the team goes when it ends; a Skip needs every present player's vote.
+local afterTutorial = { n = 1, reason = "Start" }
+local skipVotes: { [Player]: boolean } = {}
+local function needsTutorial(group: { Player }): boolean
+	if not levelData[C.TutorialLevel] then
+		return false
+	end
+	for _, player in group do
+		local data = Data.get(player)
+		if data and not data._failed and data.tutorialDone ~= true then
+			return true -- a load that failed never forces it
+		end
+	end
+	return false
+end
+
 -- Makes level n the level being played and puts everyone on its Order 0 checkpoint.
 -- reason: "Start" | "Exit" | "Select" | "Skip". Returns false when level n does not exist.
 local function goToLevel(n: number, reason: string): boolean
@@ -1337,6 +1355,7 @@ local function goToLevel(n: number, reason: string): boolean
 	hazards = data.hazards
 	zones = data.zones
 	completing = false
+	table.clear(skipVotes) -- M50
 	ReplicatedStorage:SetAttribute("Phase", if reason == "Lobby" then "Lobby" else "Run") -- M29
 
 	local now = workspace:GetServerTimeNow()
@@ -1453,6 +1472,35 @@ end
 
 local lastLanternToast: { [Player]: number } = {}
 
+-- M50: the tutorial ends (its exit, or every player voted Skip): everyone present has it done
+-- (saved), a toast, and LevelCompleteDelay later the team is on afterTutorial. No Sparks, no unlock.
+local function endTutorial(text: string)
+	if completing then
+		return
+	end
+	completing = true
+	for _, player in Players:GetPlayers() do
+		local data = Data.get(player)
+		if data then
+			data.tutorialDone = true
+			task.spawn(Data.save, player)
+		end
+		player:SetAttribute("TutorialDone", true)
+	end
+	notify:FireAllClients("Toast", { text = text })
+	local go = afterTutorial
+	afterTutorial = { n = 1, reason = "Start" }
+	print(string.format("[Tutorial] ended (%s), next level %d", text, go.n))
+	task.delay(C.LevelCompleteDelay - C.RespawnFade, function()
+		if not completing or ReplicatedStorage:GetAttribute("Level") ~= C.TutorialLevel then
+			return
+		end
+		notify:FireAllClients("Respawn", {})
+		task.wait(C.RespawnFade)
+		goToLevel(go.n, go.reason)
+	end)
+end
+
 -- Either player touching the level's Exit, in a world where it exists, ends the level for
 -- the team. An exit with NeedsLantern only counts for the player holding the lantern (M7).
 -- M45: an island's exit (Levels 5 and 6) counts only once all three seals are latched, however
@@ -1471,6 +1519,9 @@ local function onExit(player: Player, exit: BasePart)
 		text = string.format("Light every seal first (%d/3)", #lit)
 	elseif exit:GetAttribute("NeedsLantern") == true and player:GetAttribute("HoldingLantern") ~= true then
 		text = "Bring the lantern"
+	elseif ReplicatedStorage:GetAttribute("Level") == C.TutorialLevel then
+		endTutorial("Tutorial done! Now the real adventure starts") -- M50
+		return
 	else
 		completeLevel()
 		return
@@ -1515,6 +1566,13 @@ local function onShard(player: Player, shard: Instance, touched: BasePart)
 		return
 	end
 	local id = shard:GetAttribute("ShardId")
+	if ReplicatedStorage:GetAttribute("Level") == C.TutorialLevel then -- M50: practice, not saved, no Sparks
+		if typeof(id) == "string" and os.clock() - (lastLanternToast[player] or -math.huge) >= C.ToastSeconds then
+			lastLanternToast[player] = os.clock()
+			notify:FireClient(player, "Shard", { id = id })
+		end
+		return
+	end
 	if typeof(id) ~= "string" or not Data.addShard(player, id) then
 		return
 	end
@@ -1549,7 +1607,7 @@ local moving = false
 -- "Moving to Level N" for MoveDelay seconds, then the fade and the move (Level Select, Skip).
 local function moveTeam(n: number, reason: string)
 	moving = true
-	notify:FireAllClients("Toast", { text = "Moving to Level " .. n })
+	notify:FireAllClients("Toast", { text = if n == C.TutorialLevel then "Moving to the tutorial" else "Moving to Level " .. n }) -- M50
 	task.delay(C.MoveDelay - C.RespawnFade, function()
 		notify:FireAllClients("Respawn", {})
 		task.wait(C.RespawnFade)
@@ -1579,6 +1637,47 @@ requestLevel.OnServerEvent:Connect(function(player, n)
 	moveTeam(n, "Select")
 end)
 
+-- M50: the tutorial's Skip button and the Menu's Tutorial card. "Skip": a vote, the tutorial ends
+-- when every present player has voted. "Play": in the lobby the next Solo or Duo start plays it;
+-- in a run the team moves there and comes back to this level afterwards.
+local tutorialRemote = Instance.new("RemoteEvent")
+tutorialRemote.Name = "Tutorial"
+tutorialRemote.Parent = remotes
+tutorialRemote.OnServerEvent:Connect(function(player, action)
+	local here = ReplicatedStorage:GetAttribute("Level")
+	if action == "Skip" then
+		if here ~= C.TutorialLevel or inLobby() or completing or moving then
+			return
+		end
+		skipVotes[player] = true
+		local votes, total = 0, 0
+		for _, other in Players:GetPlayers() do
+			total += 1
+			votes += if skipVotes[other] then 1 else 0
+		end
+		if votes >= total then
+			endTutorial("Tutorial skipped. Play it again any time from the Menu")
+		else
+			notify:FireAllClients("Toast", { text = string.format("%s wants to skip the tutorial (%d/%d)", player.DisplayName, votes, total) })
+		end
+	elseif action == "Play" then
+		if race then
+			notify:FireClient(player, "Toast", { text = "Finish the race first" })
+		elseif inLobby() then
+			local data = Data.get(player)
+			if data then
+				data.tutorialDone = false
+			end
+			player:SetAttribute("TutorialDone", false)
+			notify:FireClient(player, "Toast", { text = "The tutorial plays when you start Solo or Duo" })
+		elseif here ~= C.TutorialLevel and not moving and not completing and typeof(here) == "number" then
+			print(string.format("[Tutorial] %s replays it from level %d", player.Name, here))
+			afterTutorial = { n = here, reason = "Select" }
+			moveTeam(C.TutorialLevel, "Tutorial")
+		end
+	end
+end)
+
 ----------------------------------------------------------------------------------------
 -- Skip, hints, cosmetics, callouts (PLAN.md 2.11, 5.4, 5.9; design/monetization.md)
 ----------------------------------------------------------------------------------------
@@ -1590,6 +1689,8 @@ end)
 local function skipLevel(player: Player): boolean
 	if moving or completing or inLobby() or (race and race.state ~= "Done") then -- M43: no Skip in a race
 		return false
+	elseif ReplicatedStorage:GetAttribute("Level") == C.TutorialLevel then
+		return false -- M50: the tutorial has its own free Skip (the HUD hides this one there)
 	end
 	local n = ReplicatedStorage:GetAttribute("Level") or 1
 	ReplicatedStorage:SetAttribute("RunRanked", false)
@@ -1639,7 +1740,9 @@ requestHint.OnServerEvent:Connect(function(player)
 	if os.clock() < (hintUntil[player] or 0) then
 		return
 	end
-	if player:GetAttribute("FreeHints") == 1 then
+	if ReplicatedStorage:GetAttribute("Level") == C.TutorialLevel and not inLobby() then
+		grantHint(player) -- M50: hints are free in the tutorial
+	elseif player:GetAttribute("FreeHints") == 1 then
 		player:SetAttribute("FreeHints", 0)
 		grantHint(player)
 	elseif race and race.state ~= "Done" then
@@ -1859,6 +1962,18 @@ if RunService:IsStudio() then
 			return nil
 		end
 		return Shop.openCrate(player, r)
+	end
+	-- M50: read or set this player's saved tutorialDone (src/tools/M50Check.luau puts it back).
+	local testTutorial = Instance.new("RemoteFunction")
+	testTutorial.Name = "TestTutorial"
+	testTutorial.Parent = remotes
+	testTutorial.OnServerInvoke = function(player, value)
+		local data = Data.get(player)
+		if data and typeof(value) == "boolean" then
+			data.tutorialDone = value
+			player:SetAttribute("TutorialDone", value)
+		end
+		return data and data.tutorialDone
 	end
 	-- M41: wear any cosmetic without owning it (src/tools/M41Check.luau; passes cannot be bought in Studio).
 	local testEquip = Instance.new("RemoteEvent")
@@ -2207,11 +2322,17 @@ local function launch(group: { Player }, kind: string): string?
 		if #Players:GetPlayers() ~= #group then
 			return "In Studio, every test player must be on the pad"
 		end
-		goToLevel(1, "Start")
+		afterTutorial = { n = 1, reason = "Start" }
+		if needsTutorial(group) then -- M50
+			goToLevel(C.TutorialLevel, "Tutorial")
+		else
+			goToLevel(1, "Start")
+		end
 		return nil
 	end
 	local options = Instance.new("TeleportOptions")
 	options.ShouldReserveServer = true
+	options:SetTeleportData({ tutorial = needsTutorial(group) }) -- M50: the run server starts with the tutorial
 	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, group, options)
 	if not ok then
 		warn("[Lobby] teleport failed: " .. tostring(err))
@@ -2418,6 +2539,7 @@ local function onCharacter(player: Player, character: Model)
 end
 
 local runClockStarted = false
+local tutorialStarted = false -- M50: a run server starts its tutorial once
 
 local function onPlayer(player: Player)
 	-- The run clock starts with the first player in, not when the server starts.
@@ -2449,6 +2571,7 @@ local function onPlayer(player: Player)
 		player:SetAttribute("LevelReached", data.levelReached)
 		player:SetAttribute("Shards", shardsText(data))
 		player:SetAttribute("PvpRating", data.pvpRating) -- M43
+		player:SetAttribute("TutorialDone", data.tutorialDone == true) -- M50
 		-- The saved looks, as long as they are still allowed.
 		for _, slot in Shared.Slots do
 			local id = data.equipped[slot]
@@ -2497,6 +2620,13 @@ local function onPlayer(player: Player)
 		local teleportData = joinData and joinData.TeleportData
 		if type(teleportData) == "table" and type(teleportData.pvpRace) == "string" then
 			task.spawn(startRace, player, teleportData.pvpRace)
+		elseif type(teleportData) == "table" and teleportData.tutorial == true and not tutorialStarted then
+			-- M50: the group's first player in starts the tutorial (once per server, before anything moved)
+			tutorialStarted = true
+			if ReplicatedStorage:GetAttribute("Level") == 1 and not moving and not completing then
+				afterTutorial = { n = 1, reason = "Start" }
+				goToLevel(C.TutorialLevel, "Tutorial")
+			end
 		end
 	end
 end
@@ -2521,6 +2651,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastRespawn[player] = nil
 	lastReset[player] = nil
 	lastLanternToast[player] = nil
+	skipVotes[player] = nil -- M50
 	zoneOf[player] = nil
 	zoneSince[player] = nil
 	pairOf[player] = nil

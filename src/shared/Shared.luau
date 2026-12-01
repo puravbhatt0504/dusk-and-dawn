@@ -73,6 +73,7 @@ Shared.C = {
 
 	-- The Portal Lens (PLAN.md 2.14, M16).
 	LensLevel = 5, -- the Lens is given on this level and every later one
+	TutorialLevel = -1, -- M50: the tutorial's LevelIndex (it also gives the Lens)
 	PortalRange = 150, -- studs a shot reaches
 	PortalSize = Vector2.new(4, 7), -- width, height
 	PortalWallTilt = 17, -- degrees: a face steeper than this from vertical is a floor or ceiling
@@ -1697,6 +1698,123 @@ function Shared.hintText(level: number, order: number, mode: string): string
 	return entry or "Look closely at the other world."
 end
 
+-- M50: every control, by input kind: { short name for the Controls card, phrase for a sign }.
+-- Touch names the on-screen buttons. "-" = not on that device (the card leaves the row out).
+Shared.Keys = {
+	move = { Keyboard = { "W A S D", "use W A S D" }, Touch = { "Stick (bottom left)", "use the stick" }, Gamepad = { "Left stick", "use the left stick" } },
+	jump = { Keyboard = { "Space", "press Space" }, Touch = { "Jump button", "tap the jump button" }, Gamepad = { "A", "press A" } },
+	look = { Keyboard = { "Hold right mouse", "hold the right mouse button" }, Touch = { "Drag the screen", "drag the screen" }, Gamepad = { "Right stick", "use the right stick" } },
+	view = { Keyboard = { "V", "press V" }, Touch = { "View button", "tap View" }, Gamepad = { "R3", "press R3" } },
+	switch = { Keyboard = { "E", "press E" }, Touch = { "Switch button", "tap Switch" }, Gamepad = { "Y", "press Y" } },
+	use = { Keyboard = { "F", "press F" }, Touch = { "Tap the pop-up", "tap the pop-up button" }, Gamepad = { "X", "press X" } },
+	equip = { Keyboard = { "1", "press 1" }, Touch = { "Gun at the bottom", "tap the gun at the bottom" }, Gamepad = { "L1", "press L1" } },
+	shoot = { Keyboard = { "Click", "click" }, Touch = { "Tap the screen", "tap the screen" }, Gamepad = { "R2", "press R2" } },
+	hint = { Keyboard = { "H", "press H" }, Touch = { "Hint button", "tap Hint" }, Gamepad = { "D-pad down", "press D-pad down" } },
+	reset = { Keyboard = { "Backspace", "press Backspace" }, Touch = { "Reset button", "tap Reset" }, Gamepad = { "R1", "press R1" } },
+	menu = { Keyboard = { "M", "press M" }, Touch = { "Menu button", "tap Menu" }, Gamepad = { "D-pad up", "press D-pad up" } },
+	callout = { Keyboard = { "Q / R", "press Q or R" }, Touch = { "Switch! / Wait!", "tap Switch! or Wait!" }, Gamepad = { "D-pad left / right", "press D-pad left or right" } },
+	inspect = { Keyboard = { "F (gun out)", "press F" }, Touch = { "-", "-" }, Gamepad = { "D-pad right", "press D-pad right" } },
+}
+-- The Controls card's rows, in order: { what it does, the Keys entry }.
+Shared.ControlRows = {
+	{ "Walk", "move" },
+	{ "Jump", "jump" },
+	{ "Look around", "look" },
+	{ "Camera", "view" },
+	{ "Switch Day / Night", "switch" },
+	{ "Take, place, carry", "use" },
+	{ "Hold the portal gun", "equip" },
+	{ "Shoot a portal", "shoot" },
+	{ "Hint", "hint" },
+	{ "Back to checkpoint", "reset" },
+	{ "Menu", "menu" },
+	{ "Callouts (Duo)", "callout" },
+	{ "Look at your gun", "inspect" },
+}
+-- controlRows("Touch") -> { { "Walk", "Stick (bottom left)" }, ... } (12 rows: no inspect).
+function Shared.controlRows(kind: string): { { string } }
+	local rows = {}
+	for _, row in Shared.ControlRows do
+		local key = Shared.Keys[row[2]][kind] or Shared.Keys[row[2]].Keyboard
+		if key[1] ~= "-" then
+			table.insert(rows, { row[1], key[1] })
+		end
+	end
+	return rows
+end
+
+-- "Keyboard", "Touch" or "Gamepad" from UserInputService:GetLastInputType(). `touchOnly` is
+-- TouchEnabled and not KeyboardEnabled: the answer before any input, or for a sensor event.
+function Shared.inputKind(last: Enum.UserInputType, touchOnly: boolean): string
+	local name = last.Name
+	if name == "Touch" then
+		return "Touch"
+	elseif string.find(name, "^Gamepad") then
+		return "Gamepad"
+	elseif name == "Keyboard" or name == "TextInput" or string.find(name, "^Mouse") then
+		return "Keyboard"
+	end
+	return if touchOnly then "Touch" else "Keyboard"
+end
+
+-- The tutorial's stations by checkpoint Order (13 is the lantern pedestal). {word} is a
+-- Shared.Keys phrase for the player's device; {Word} starts it with a capital. `duo` replaces
+-- `text` in Duo.
+Shared.Tutorial = {
+	[0] = { title = "Welcome!", text = "{Move} to walk and {jump} to jump. {Look} to look around. {View} to change the camera. Hop up the step!" },
+	[1] = { title = "Two worlds", text = "There are two worlds, Day and Night. {Switch} to swap. The glass wall is only there in Day: go to Night and walk through!" },
+	[2] = { title = "Night jumps", text = "You jump much higher in Night. Go to Night and jump up the big step." },
+	[3] = {
+		title = "Danger!",
+		text = "Glowing floors hurt: blue ones in Night, gold ones in Day. Switch and they are gone! Fell or stuck? {Reset} to go back to your checkpoint.",
+	},
+	[4] = {
+		title = "Switch in the air",
+		text = "Jump off the gold block and {switch} in the air to land on the blue one. Stuck? {Hint} for a hint: it shows the other world.",
+	},
+	[5] = {
+		title = "Plates and gates",
+		text = "Stand on the gold plate and {switch}: your echo stays on it! Then run to the blue plate. Both plates pressed open the gate.",
+		duo = "One of you stands on the gold plate in Day, the other on the blue plate in Night. Both plates pressed open the gate.",
+	},
+	[6] = {
+		title = "Jump to switch",
+		text = "In this zone every jump flips the world. Start in Day and hop from stone to stone.",
+		duo = "Go one at a time! Alone in this zone, every jump flips your world. Start in Day and hop from stone to stone.",
+	},
+	[7] = { title = "The clock", text = "Here a clock flips the world every 6 seconds. Wait on the island until your bridge is there, then run!" },
+	[8] = {
+		title = "Portal gun",
+		text = "{Equip} to hold the portal gun. In Day, aim at a glass panel and {shoot}. {Switch}, then shoot the other panel. Walk into a portal!",
+	},
+	[9] = { title = "Cubes", text = "{Use} to pick up the cube. Carry it onto the gold plate and {use} again to drop it. The gate opens!" },
+	[10] = {
+		title = "Beams",
+		text = "The orange beam must reach the blue target. Put a Day portal where the beam hits, and a Night portal on the panel facing the target.",
+	},
+	[11] = { title = "Star Shards", text = "Star Shards hide in every level. Grab this one! (This one is practice: real ones are saved.)" },
+	[12] = { title = "The lantern", text = "{Use} at the stand to take the lantern, and carry it into the exit. You cannot switch while you hold it." },
+}
+Shared.Tutorial[13] = Shared.Tutorial[12]
+
+-- The sign of station k for a device and a Mode: "Two worlds\nThere are ... press E ...".
+function Shared.tutorialSign(k: number, kind: string, mode: string): string
+	local station = Shared.Tutorial[k]
+	if not station then
+		return ""
+	end
+	local text = if mode == "Duo" and station.duo then station.duo else station.text
+	text = (string.gsub(text, "{(%a+)}", function(word)
+		local key = Shared.Keys[string.lower(word)]
+		local phrase = (key[kind] or key.Keyboard)[2]
+		if string.match(word, "^%u") then
+			phrase = string.upper(string.sub(phrase, 1, 1)) .. string.sub(phrase, 2)
+		end
+		return phrase
+	end))
+	return station.title .. "\n" .. text
+end
+
 -- M40: the island seal toasts. `lit` is the lit sites in order ("" to "ABC"), `just` the
 -- one that has just lit (nil for a hint).
 local SEAL = { A = "Gold", B = "Teal", C = "Violet" }
@@ -1931,6 +2049,31 @@ function Shared.selfTest()
 	assert(Shared.raceResultText("Lost", "Left") == "You left the race", "raceResultText Lost Left")
 	assert(Shared.raceResultText("NoWinner", "TimeUp") == "Time's up. No winner", "raceResultText NoWinner")
 	assert(Shared.raceResultText("Cancelled", "NoShow") == "Your rival did not arrive. No rating change", "raceResultText Cancelled")
+
+	-- M50: the tutorial's signs and the Controls card, per device
+	assert(Shared.tutorialSign(1, "Keyboard", "Solo") == "Two worlds\n" .. string.gsub(Shared.Tutorial[1].text, "{Switch}", "Press E"), "tutorialSign 1 Keyboard")
+	assert(string.find(Shared.tutorialSign(1, "Touch", "Solo"), "Tap Switch", 1, true) and not string.find(Shared.tutorialSign(1, "Touch", "Solo"), "press E", 1, true), "tutorialSign 1 Touch")
+	assert(string.find(Shared.tutorialSign(1, "Gamepad", "Solo"), "Press Y", 1, true), "tutorialSign 1 Gamepad")
+	assert(string.sub(Shared.tutorialSign(0, "Touch", "Solo"), 1, 22) == "Welcome!\nUse the stick", "tutorialSign 0 Touch")
+	assert(Shared.tutorialSign(5, "Keyboard", "Duo") ~= Shared.tutorialSign(5, "Keyboard", "Solo"), "tutorialSign 5 Duo")
+	assert(Shared.tutorialSign(2, "Keyboard", "Duo") == Shared.tutorialSign(2, "Keyboard", "Solo"), "tutorialSign 2 Duo")
+	assert(Shared.tutorialSign(14, "Keyboard", "Solo") == "", "tutorialSign 14")
+	for k = 0, 13 do
+		for _, kind in { "Keyboard", "Touch", "Gamepad" } do
+			for _, mode in { "Solo", "Duo" } do
+				local sign = Shared.tutorialSign(k, kind, mode)
+				assert(sign ~= "" and not string.find(sign, "{", 1, true) and #sign <= 200, string.format("tutorialSign(%d, %s, %s)", k, kind, mode))
+			end
+		end
+	end
+	assert(Shared.inputKind(Enum.UserInputType.Touch, false) == "Touch", "inputKind Touch")
+	assert(Shared.inputKind(Enum.UserInputType.Gamepad1, false) == "Gamepad", "inputKind Gamepad1")
+	assert(Shared.inputKind(Enum.UserInputType.Keyboard, true) == "Keyboard", "inputKind Keyboard")
+	assert(Shared.inputKind(Enum.UserInputType.MouseMovement, false) == "Keyboard", "inputKind MouseMovement")
+	assert(Shared.inputKind(Enum.UserInputType.None, true) == "Touch", "inputKind None on a phone")
+	assert(Shared.inputKind(Enum.UserInputType.None, false) == "Keyboard", "inputKind None on a PC")
+	assert(#Shared.controlRows("Keyboard") == 13 and #Shared.controlRows("Touch") == 12, "controlRows sizes")
+	assert(Shared.controlRows("Touch")[5][2] == "Switch button" and Shared.controlRows("Keyboard")[5][2] == "E", "controlRows switch")
 
 	print("[Shared] self-test ok")
 end
