@@ -1006,10 +1006,11 @@ for row, slot in Shared.Slots do
 			swatch.TextColor3 = if color.R + color.G + color.B > 1.3 then INK else PAPER
 		end
 		local icon = slot == "Gun" and skinIcon(swatch, item.id)
-		if icon then -- M48: the skin's picture, its name over the bottom edge
+		if icon then -- M48: the skin's picture, its name over the bottom edge, both above M44's 20 tall Buy strip
 			icon.ScaleType = Enum.ScaleType.Crop
+			icon.Size = UDim2.new(1, 0, 1, -20)
 			swatch.BackgroundColor3, swatch.Text = CARD, ""
-			local label = menuItem(swatch, "Name", short, UDim2.new(0, 4, 1, -16), UDim2.new(1, -8, 0, 14), 12, true)
+			local label = menuItem(swatch, "Name", short, UDim2.new(0, 4, 1, -36), UDim2.new(1, -8, 0, 14), 12, true)
 			label.TextStrokeTransparency = 0.2
 			label.Interactable = false -- clicks reach the swatch
 			label.ZIndex = swatch.ZIndex + 1
