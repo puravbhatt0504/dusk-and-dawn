@@ -61,7 +61,15 @@ test:InvokeServer("hof", ID)
 settle()
 report("skin: second join unchanged", owns() and player:GetAttribute("GunSkins") == skinsAfter, player:GetAttribute("GunSkins"))
 test:InvokeServer("vip", -1)
-local tool = player.Backpack:FindFirstChild("Portal Gun") or (player.Character and player.Character:FindFirstChild("Portal Gun"))
+test:InvokeServer("hof", 1413106060, true) -- Studio saves are real: drop the skin and both hof flags again
+local function gun()
+	return player.Backpack:FindFirstChild("Portal Gun") or (player.Character and player.Character:FindFirstChild("Portal Gun"))
+end
+if not gun() then -- the lobby gives no gun; Level 0 does
+	ReplicatedStorage.Remotes.TestGoToLevel:FireServer(0)
+	task.wait(3)
+end
+local tool = gun()
 if tool then
 	local copy = tool:Clone()
 	Shared.dressGun(copy, "GunSoundcheck")
