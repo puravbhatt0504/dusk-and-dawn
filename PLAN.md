@@ -1629,6 +1629,34 @@ The contract line in 2.10 ("The game is R15 only") and 5.1 (Avatar type R15 only
 
 Check: `src/tools/M47Check.luau` (Play, 1 player, Command Bar, client), run twice. R6 run (Edit mode first: `game.StarterPlayer.GameSettingsAvatar = Enum.GameAvatarType.R6`): on the level 0 spawn, Day then Night, one jump with `TestR6PoseOff` and one without; PASS lines: headroom, in Day/Night, Day/Night height unchanged (peak root height with and without the fix within 0.15), Day/Night jump pose at the apex (`R6Rise` playing on the last rising frame), Day/Night jump pose gone after the apex, Night fall pose while falling (`FallAnim` playing at 60 % of take-off speed down), Day/Night landing (neither track 0.5 s after `Landed`), Night jump twice the Day jump (ratio within 0.2 of 2); `done, 0 failed`. R15 run (setting back to R15): the same heights lines and Day/Night R15 untouched (`R6Rise` never played), `done, 0 failed`. Then by eye, an R6 Night jump in third person: arms up while rising, fall pose only on the way down.
 
+**M44. Buy from the Wardrobe; the Menu fits a phone** (owner, 1 Dec 2026: skins can only be equipped in the Wardrobe, and on mobile the Menu has no reachable Close). Files: `HUDClient` only (`promptPass`, `wardrobeOffer`, `menuFit`, `openMenu`, `refreshPreview`, `getButton`, the swatch strips, `refreshWardrobe`), `check_luau.py` (the new file), the new `src/tools/M44Check.luau`. No server, `Shared` or `SetupPlace` change: every purchase goes through a path that already exists and is checked by the server or by Roblox.
+
+*Part A, Buy in the Wardrobe.* What there is to buy with (read from `Shared` and `Shop`): Robux game passes (the four Shop passes, and one pass per crate skin at its tier's `price`) and Dust (`Shop.craft`, a crate skin not earned, at its tier's `craft`). Sparks never buy a skin (only rentals, M35). Earned items (`source` spark, login or wheel) have no price anywhere; Star Shard items unlock by shards.
+- `promptPass(key)`: the one Robux path, now used by the Shop's pass buttons, the Crates tab's Buy and the Wardrobe strips. Owned (`ownedPasses`) -> nothing; `C.Passes[key]` 0 -> a warn and the toast "Not on sale yet"; else `MarketplaceService:PromptGamePassPurchase`. The client sends no price: Roblox shows and charges the pass's price, and `Shop.owns` reads ownership from `UserOwnsGamePassAsync` and `PromptGamePassPurchaseFinished`.
+- `wardrobeOffer(item)` -> `(passKey, robux)` or nil: `FlashPetals` -> `("FlashPack", 99)`; `GunEmber` -> `("GunEmber", 199)`; `GunCrown` -> `("GunCrown", 799)`; `GunAurora`, `ShotEmber`, `GunEclipse` -> nil (earned); `OutlineRose`, `Default` -> nil.
+- Every swatch is 84 x 64 (was 44): the name on top, a 20 tall strip `Buy` at the bottom. `refreshWardrobe` sets the strip: worn -> "Worn" (inert); wearable -> "Equip" (equips); not wearable with an offer -> gold "R$<price>" (`promptPass`); `source` spark -> "Crate only", login or wheel -> "Rewards", shards -> "<n> Shards" (all inert). A purchase changes `Passes` or `GunSkins`, `refreshMenu` runs, and the strip turns to "Equip" without reopening the Menu.
+- The preview's `GetButton` for a crate skin that is not earned and not owned: "Craft <craft>" when `Dust >= craft` (fires `CraftSkin`, as the Crates tab does), else "Need <craft> Dust" at TextTransparency 0.4 and inert. For an earned skin it stays "Get it" (opens Rewards). The Crates tab no longer opens from it.
+
+Edge cases:
+| Situation | Result |
+|---|---|
+| Not enough Dust | the button says "Need 60 Dust" and fires nothing; `Shop.craft` refuses anyway; Dust unchanged |
+| Not enough Robux | Roblox's own window says so; no charge |
+| Already owned | no R$ strip ("Equip" or "Worn"); `promptPass` returns; `Shop.craft` refuses |
+| A crate reel is spinning | the `Reel` (ZIndex 40, Active) covers the whole Menu, so no strip or Craft can be pressed; the crate's skin is saved before the reel plays, so a buy after it sees the skin owned |
+| Double click | Craft: the second `CraftSkin` finds it owned and is refused, one charge; R$: Roblox opens one window and a pass is bought once |
+| Pass id 0 (today all of `C.Passes`) | toast "Not on sale yet", nothing else |
+
+Proposed for the owner (not built; those skins stay "Crate only" or "Rewards" until approved): Spark Crate items craftable for Dust at 1.5 times their tier's `craft` (Rare 90, Epic 225, Legendary 600, Mythic 1500), never for Robux, so Sparks stay earned-only; the login and wheel exclusives (Dawnbreaker, both Eclipses) stay unbuyable.
+
+*Part B, the Menu on a phone.* `SetupPlace` makes the Menu 620 x 520, centred (AnchorPoint 0.5, 0.5), the HUD `IgnoreGuiInset`; Close sits at (444, 464) in the Menu, 160 x 44. On an 812 x 375 screen the Menu's top was at -72 and Close at y 392 to 436, under the screen's bottom (375); the same on 667 x 375.
+- `menuFit()` = `math.min(1, (w - 24) / 620, (h - 24) / 520)` with `(w, h)` = `hud.AbsoluteSize` (in Studio the player attribute `TestViewport`, a Vector2, stands in). 812 x 375 -> 0.675; 667 x 375 -> 0.675; 1280 x 720 -> 1; 1920 x 1080 -> 1; 600 x 900 -> 0.929.
+- `openMenu` pops from `0.92 * fit` to `fit` (was 0.92 to 1). `hud.AbsoluteSize` changing (a phone turned, a window resized) or `TestViewport` changing sets `UIScale.Scale = menuFit()`.
+- At 812 x 375 Close is then at x 497 to 605, y 325 to 355 (30 tall); at 667 x 375 x 424 to 532, same y. Every screen 644 x 544 or larger keeps scale 1, so the desktop Menu does not change.
+- M (and DPadUp) still toggle the Menu (`OpenMenu`, unchanged). Roblox gives games no back gesture (Android's back opens Roblox's own menu), so there is none to bind.
+
+Check: `src/tools/M44Check.luau` (fresh Play, 1 player, Command Bar, client) prints `done: 0 failed`. Its PASS lines: "unowned priced skin shows Buy" (an unowned Mythic crate skin's strip is "R$799" and Active); "earned skin: Crate only, no button" (`GunAurora` "Crate only", not Active); "worn skin: Worn, no Buy"; "pass item: the Shop's pass price" (`FlashPetals` "R$99", or Equip/Worn when owned); "too little Dust: refused" (that Mythic previewed: button "Need 1000 Dust"; `CraftSkin` -> not owned, Dust unchanged); "enough Dust: exactly 60 once, owned" (Dust brought to 60 or more with `TestCrate(0)`, an unowned Rare previewed: button "Craft 60"; `CraftSkin` fired twice -> owned, Dust exactly 60 less); "card switches to Equip" (its strip "Equip" with the Menu still open); "Close on screen at 812x375" and "at 667x375" (`TestViewport`, Menu reopened: Close's rect, moved from the real screen's centre to the phone's, lies inside it and is at least 28 tall); "desktop unchanged" (no `TestViewport`, a screen 644 x 544 or larger: scale 1); "M still toggles the Menu" (`OpenMenu` bound to M). `M11Check`, `M30Check`, `M31Check` and `M35Check` stay at 0 failed. The owner, on a phone: open the Menu, tap Close.
+
 ---
 
 ## 8. Document index

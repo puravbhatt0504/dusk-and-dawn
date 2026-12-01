@@ -190,12 +190,25 @@ local function refreshLevels()
 		button.TextTransparency = if open then 0 else 0.6
 	end
 end
+-- M44: the Menu (620 x 520) shrinks to fit the screen with 12 to spare on each side, never grows,
+-- so Close (bottom right) is on a phone too: 812 x 375 -> 0.675; 1280 x 720 and up -> 1.
+-- Studio only: the attribute TestViewport (a Vector2) stands in for the screen (M44Check).
+local function menuFit(): number
+	local size = if RunService:IsStudio() and typeof(player:GetAttribute("TestViewport")) == "Vector2" then player:GetAttribute("TestViewport") else hud.AbsoluteSize
+	return math.min(1, (size.X - 24) / 620, (size.Y - 24) / 520)
+end
 local function openMenu()
 	refreshLevels()
 	showTab("Levels")
 	menu.Visible = true
-	menuScale.Scale = 0.92 -- M30: a small pop in
-	TweenService:Create(menuScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local fit = menuFit()
+	menuScale.Scale = 0.92 * fit -- M30: a small pop in
+	TweenService:Create(menuScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit }):Play()
+end
+for _, signal in { hud:GetPropertyChangedSignal("AbsoluteSize"), player:GetAttributeChangedSignal("TestViewport") } do
+	signal:Connect(function() -- a phone turned, a window resized
+		menuScale.Scale = menuFit()
+	end)
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(function()
 	backdrop.Visible = menu.Visible
@@ -287,6 +300,19 @@ local function wearable(slot: string, id: string): boolean
 	return Shared.canWear(slot, id, function(passKey)
 		return table.find(owned, passKey) ~= nil or rentLeft(passKey) > 0
 	end, Shared.shardCount(player:GetAttribute("Shards")))
+end
+-- M44: the one Robux purchase path of the Shop, Crates and Wardrobe buttons: the pass's own
+-- Roblox window (Roblox charges and checks; Shop.owns reads it). Owned: nothing; id 0: a toast.
+local function promptPass(key: string)
+	if table.find(ownedPasses(), key) then
+		return
+	end
+	if (C.Passes[key] or 0) == 0 then
+		warn("[HUD] the " .. key .. " pass id is not set (Shared.C.Passes)")
+		showToast("Not on sale yet", 2)
+		return
+	end
+	MarketplaceService:PromptGamePassPurchase(player, C.Passes[key])
 end
 
 -- M30: a rounded card behind a group of menu items.
@@ -518,14 +544,7 @@ for index, pass in Shared.Passes do
 	local buy = menuItem(row, pass.key, "R$" .. pass.price, UDim2.new(1, -106, 0, 6), UDim2.new(0, 94, 0, 40), 20)
 	goldButton(buy)
 	buy.Activated:Connect(function()
-		if table.find(ownedPasses(), pass.key) then
-			return
-		end
-		if C.Passes[pass.key] == 0 then
-			warn("[HUD] the " .. pass.key .. " pass id is not set (Shared.C.Passes)")
-			return
-		end
-		MarketplaceService:PromptGamePassPurchase(player, C.Passes[pass.key])
+		promptPass(pass.key)
 	end)
 	shopButtons[pass.key] = buy
 end
@@ -611,14 +630,7 @@ for index, odds in Shared.crateOdds() do
 	local buy = menuItem(row, "Buy", "R$" .. tier.price, UDim2.new(1, -164, 0, 8), UDim2.new(0, 76, 0, 36), 16)
 	local craft = menuItem(row, "Craft", "Craft " .. tier.craft, UDim2.new(1, -82, 0, 8), UDim2.new(0, 76, 0, 36), 15)
 	buy.Activated:Connect(function()
-		if table.find(ownedPasses(), odds.id) then
-			return
-		end
-		if C.Passes[odds.id] == 0 then
-			warn("[HUD] the " .. odds.id .. " pass id is not set (Shared.C.Passes)")
-			return
-		end
-		MarketplaceService:PromptGamePassPurchase(player, C.Passes[odds.id])
+		promptPass(odds.id)
 	end)
 	craft.Activated:Connect(function()
 		if not table.find(ownedPasses(), odds.id) and (player:GetAttribute("Dust") or 0) >= tier.craft then
@@ -870,6 +882,11 @@ local function refreshPreview()
 	end
 	previewNote.Text = skinStatus(id)
 	getButton.Visible = item ~= nil and not table.find(ownedPasses(), id)
+	-- M44: a crate skin that is not earned crafts here: "Craft 60", or "Need 60 Dust" (inert).
+	local tier = item and not item.source and Shared.rarity(item.rarity)
+	local afford = tier and (player:GetAttribute("Dust") or 0) >= tier.craft
+	getButton.Text = if not tier then "Get it" elseif afford then "Craft " .. tier.craft else "Need " .. tier.craft .. " Dust"
+	getButton.TextTransparency = if tier and not afford then 0.4 else 0
 	local price = Shared.rentPrice(id)
 	for _, child in { rentLabel, rentRobux, rentSparks } do
 		child.Visible = price ~= nil and not table.find(ownedPasses(), id)
@@ -894,8 +911,16 @@ inspectButton.Activated:Connect(function()
 	inspect(previewId())
 end)
 getButton.Activated:Connect(function()
-	local item = Shared.crateItem(previewId())
-	showTab(if item and item.source then "Rewards" else "Crates") -- M31: earned items come from Rewards
+	local id = previewId()
+	local item = Shared.crateItem(id)
+	local tier = item and not item.source and Shared.rarity(item.rarity)
+	if tier then -- M44: the Crates tab's Craft remote; Shop.craft checks Dust and ownership again
+		if not table.find(ownedPasses(), id) and (player:GetAttribute("Dust") or 0) >= tier.craft then
+			craftRemote:FireServer(id)
+		end
+	elseif item then
+		showTab("Rewards") -- M31: earned items come from Rewards
+	end
 end)
 RunService.RenderStepped:Connect(function()
 	if previewModel and menu.Visible and pages.Wardrobe.Visible then
@@ -903,6 +928,17 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
+-- M44: what a Wardrobe strip sells: (pass key, Robux price), the Shop's or the Crates tab's own
+-- pass at its price; nil for earned items (`source`), Star Shard items and the free ones.
+-- FlashPetals -> ("FlashPack", 99); GunEmber -> ("GunEmber", 199); GunAurora -> nil; OutlineRose -> nil.
+local function wardrobeOffer(item: { [string]: any }): (string?, number?)
+	if item.rarity and not item.source then
+		return item.id, (Shared.rarity(item.rarity) :: any).price
+	elseif item.pass and not item.rarity then
+		return item.pass, passByKey[item.pass].price
+	end
+	return nil, nil
+end
 local swatches: { [string]: { [string]: TextButton } } = {}
 local slotNotes: { [string]: TextButton } = {}
 for row, slot in Shared.Slots do
@@ -929,7 +965,7 @@ for row, slot in Shared.Slots do
 	grid.LayoutOrder = 2
 	grid.ZIndex = 31
 	local gridLayout = Instance.new("UIGridLayout")
-	gridLayout.CellSize = UDim2.new(0, 84, 0, 44)
+	gridLayout.CellSize = UDim2.new(0, 84, 0, 64) -- M44: 44 swatch + the 20 tall strip
 	gridLayout.CellPadding = UDim2.new(0, 6, 0, 6)
 	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	gridLayout.Parent = grid
@@ -975,6 +1011,19 @@ for row, slot in Shared.Slots do
 			end
 		end)
 		swatches[slot][item.id] = swatch
+		-- M44: the strip under the name: Worn, Equip, Buy (R$, promptPass), or why it cannot be bought.
+		swatch.TextYAlignment = Enum.TextYAlignment.Top
+		Instance.new("UIPadding", swatch).PaddingTop = UDim.new(0, 4)
+		local strip = menuItem(swatch, "Buy", "", UDim2.new(0, 0, 1, -20), UDim2.new(1, 0, 0, 20), 13)
+		strip.ZIndex = 32
+		strip.Activated:Connect(function()
+			local key = wardrobeOffer(item)
+			if wearable(slot, item.id) then
+				equipRemote:FireServer(slot, item.id)
+			elseif key then
+				promptPass(key)
+			end
+		end)
 	end
 	slotNotes[slot] = menuItem(section, slot .. "Note", "", UDim2.new(), UDim2.new(1, 0, 0, 16), 14, true)
 	slotNotes[slot].LayoutOrder = 3
@@ -994,6 +1043,19 @@ local function refreshWardrobe()
 			stroke.Thickness = if item.id == equipped then 3 else 2
 			stroke.Transparency = if item.id == equipped then 0 else 0.7
 			swatch:SetAttribute("RimT", stroke.Transparency)
+			local strip = swatch:FindFirstChild("Buy") :: TextButton
+			local _, price = wardrobeOffer(item)
+			local live = open and item.id ~= equipped or (not open and price ~= nil)
+			strip.Text = if open then (if item.id == equipped then "Worn" else "Equip")
+				elseif price then "R$" .. price
+				elseif item.source == "spark" then "Crate only"
+				elseif item.source then "Rewards"
+				else item.shards .. " Shards"
+			strip.Active, strip.AutoButtonColor = live, live
+			strip.BackgroundColor3 = if price and not open then GOLD else INK
+			strip.TextColor3 = if price and not open then INK else PAPER
+			strip.BackgroundTransparency = if live then 0 else 0.5
+			strip.TextTransparency = if live then 0 else 0.35
 			if not open then
 				local lock = if item.source then "earned (Rewards tab)" elseif item.rarity then "crate skins (Crates tab)" elseif item.pass then passByKey[item.pass].name .. " pass" else item.shards .. " Star Shards"
 				if not table.find(locks, lock) then
