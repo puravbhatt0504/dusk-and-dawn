@@ -55,7 +55,8 @@ local function defaults(): { [string]: any }
 		hofSkin = false, -- M46: the Hall of Fame skin was given (Shared.hallOfFameSkin)
 		hofVip = false, -- M46: the Hall of Fame VIP was given (Shared.hallOfFameGrant)
 		rentals = {}, -- M35: gun id -> os.time() when the rental ends
-		rentPending = {}, -- M35: tier -> the gun id a Robux rental of that tier is for
+		gems = 0, -- M51: Dawn Gems, bought with Robux, spent in Shop.buyWithGems
+		gemPacks = {}, -- M51: pack key -> true once bought (the first buy of each gives double)
 		tokens = 3,
 		tipTotal = 0,
 		pvpRating = 1000, -- M43: Shared.C.PvpStartRating; Random races only

@@ -2,14 +2,13 @@
 -- Milestone M31: login track, Sparks, the Spark Crate, the wheel, ad and invite spins.
 -- Contract: PLAN.md M31. Days are UTC day numbers, os.time() // 86400.
 -- Player attributes: Sparks, Streak, FreeSpin, Spins, PlaySparksLeft, AdSpinsLeft, VipUntil (M34).
--- M34 VIP: the VIP30 receipt adds 30 days; a VIP has a gold tag over the head and a second
--- free spin each day.
+-- M34 VIP: 30 days (M51: bought with gems, Shop.buyWithGems); a VIP has a gold tag over the
+-- head and a second free spin each day.
 -- ponytail: the login reward and the free spin follow the day the player joined; someone
 -- playing across UTC midnight gets the new day on their next join.
 
 local AdService = game:GetService("AdService")
 local DataStoreService = game:GetService("DataStoreService")
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -270,7 +269,7 @@ function Rewards.adSpin(player: Player): boolean
 	return true
 end
 
--- M34: the VIP30 receipt (Shop.grant): VipDays more days of VIP, on top of any left.
+-- M34: VipDays more days of VIP, on top of any left (M51: Shop.buyWithGems "Vip").
 function Rewards.addVip(player: Player): boolean
 	local data = Data.get(player)
 	if not data or (data._failed and not RunService:IsStudio()) then
@@ -440,18 +439,6 @@ function Rewards.init()
 	Players.PlayerRemoving:Connect(function(player)
 		lastAct[player] = nil
 	end)
-	-- M34: the Shop's VIP button. The server prompts, like the crate.
-	local requestVip = remotes:WaitForChild("RequestVip") :: RemoteEvent
-	requestVip.OnServerEvent:Connect(function(player)
-		if C.Products.VIP30 ~= 0 then
-			MarketplaceService:PromptProductPurchase(player, C.Products.VIP30)
-		else
-			warn("[Rewards] the VIP30 product id is not set (Shared.C.Products.VIP30)")
-			if RunService:IsStudio() then
-				notify:FireClient(player, "Toast", { text = "VIP purchase (no product id yet)" })
-			end
-		end
-	end)
 	local function watchSpawns(player: Player)
 		player.CharacterAdded:Connect(function(character)
 			character:WaitForChild("Head", 5)
@@ -466,6 +453,17 @@ function Rewards.init()
 
 	-- Studio only: src/tools/M31Check.luau drives every reward with chosen rolls.
 	if RunService:IsStudio() then
+		local kept: { [Player]: { [string]: any } } = {} -- M51: "keep" and "restore"
+		local function copy(value: any): any
+			if type(value) ~= "table" then
+				return value
+			end
+			local out = {}
+			for k, v in value do
+				out[k] = copy(v)
+			end
+			return out
+		end
 		local test = Instance.new("RemoteFunction")
 		test.Name = "TestRewards"
 		test.Parent = remotes
@@ -502,6 +500,38 @@ function Rewards.init()
 					Shop.refreshSkins(player)
 				end
 				return Rewards.hallOfFame(player, a), data.vipUntil
+			elseif action == "gems" then -- M51: set the Dawn Gems; `b` forgets the packs bought before
+				data.gems = a
+				if b then
+					data.gemPacks = {}
+				end
+				Rewards.refresh(player)
+				return data.gems
+			elseif action == "failed" then -- M51: act as if the load failed (`a` true) or not
+				data._failed = if a then true else nil
+				return data._failed == true
+			elseif action == "keep" then -- M51: remember the saved data, so a check can put it back
+				kept[player] = copy(data)
+				return true
+			elseif action == "restore" then -- M51: the kept data back (receipts granted since stay), saved
+				local old = kept[player]
+				if not old then
+					return false
+				end
+				for key, value in old do
+					if key ~= "purchases" and string.sub(key, 1, 1) ~= "_" then
+						data[key] = copy(value)
+					end
+				end
+				data._failed = nil
+				for name in player:GetAttributes() do -- rentals made since
+					if string.sub(name, 1, 4) == "Rent" and not data.rentals[string.sub(name, 5)] then
+						player:SetAttribute(name, nil)
+					end
+				end
+				kept[player] = nil
+				Rewards.refresh(player)
+				return Data.save(player)
 			end
 			return nil
 		end

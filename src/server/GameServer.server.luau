@@ -1721,20 +1721,7 @@ equip.OnServerEvent:Connect(function(player, slot, id)
 	equipItem(player, slot, id)
 end)
 
--- M30: the Portal Crate. The server prompts, and only where paid random items are allowed.
-local requestCrate = remotes:WaitForChild("RequestCrate") :: RemoteEvent
-requestCrate.OnServerEvent:Connect(function(player)
-	if player:GetAttribute("CratesAllowed") ~= true then
-		return
-	elseif C.Products.GunCrate ~= 0 then
-		MarketplaceService:PromptProductPurchase(player, C.Products.GunCrate)
-	else
-		warn("[Shop] the GunCrate product id is not set (Shared.C.Products.GunCrate)")
-		if RunService:IsStudio() then
-			notify:FireClient(player, "Toast", { text = "Crate purchase (no product id yet)" })
-		end
-	end
-end)
+-- M30: Portal Crate pulls are bought with gems (M51: Shop.buyWithGems "Crate").
 local craftSkin = remotes:WaitForChild("CraftSkin") :: RemoteEvent
 craftSkin.OnServerEvent:Connect(function(player, id)
 	if typeof(id) == "string" and Shop.craft(player, id) then

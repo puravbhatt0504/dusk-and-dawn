@@ -5,8 +5,10 @@
 -- While an id in Shared.C.Products or Shared.C.Passes is 0 (not made on the Creator
 -- Dashboard yet) that product cannot be bought and that pass reads as not owned.
 -- The player attribute `Passes` ("FlashPack,Trails") tells the player's own Shop and
--- Wardrobe what they own. M34: the VIP30 receipt (Rewards.addVip). M35: one-day rentals of
+-- Wardrobe what they own. M34: VIP (Rewards.addVip; M51: for gems). M35: one-day rentals of
 -- Legendary and Mythic gun skins; attribute `Rent<id>` is a rental's end (os.time).
+-- M51: Dawn Gems. The pack receipts add gems; Shop.buyWithGems (remote BuyWithGems) spends them
+-- on skins, crate pulls, rentals and VIP at Shared.gemPrice. Attribute `Gems`.
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -93,6 +95,7 @@ function Shop.refreshSkins(player: Player)
 	table.sort(ids)
 	player:SetAttribute("GunSkins", table.concat(ids, ","))
 	player:SetAttribute("Dust", data.dust)
+	player:SetAttribute("Gems", data.gems) -- M51
 	for id, ends in data.rentals do -- M35 (an ended one goes in expireRentals)
 		player:SetAttribute("Rent" .. id, ends)
 	end
@@ -118,9 +121,8 @@ function Shop.giveRental(player: Player, id: string)
 	toast(player, string.format("Rented %s: %s", nameOf(id), Shared.timeLeft(data.rentals[id] - os.time())))
 end
 
--- M35: rents a Legendary or Mythic skin the player does not own. "Sparks" pays and rents at
--- once; "Robux" keeps the choice in rentPending and opens the tier's product (the receipt
--- rents it). true when done.
+-- M35: rents a Legendary or Mythic skin the player does not own, paid with "Sparks" or (M51)
+-- "Gems", and rents it at once. true when done.
 function Shop.rent(player: Player, id: string, how: string): boolean
 	local data = Data.get(player)
 	local price = Shared.rentPrice(id)
@@ -133,25 +135,17 @@ function Shop.rent(player: Player, id: string, how: string): boolean
 		end
 		data.sparks -= price.sparks
 		player:SetAttribute("Sparks", data.sparks)
-		Shop.giveRental(player, id)
-		Data.save(player)
-		return true
-	elseif how == "Robux" then
-		local tier = (Shared.cosmetic("Gun", id) :: any).rarity
-		data.rentPending[tier] = id
-		Data.save(player)
-		local product = C.Products["Rent" .. tier]
-		if product ~= 0 then
-			MarketplaceService:PromptProductPurchase(player, product)
-		else
-			warn("[Shop] the Rent" .. tier .. " product id is not set (Shared.C.Products)")
-			if RunService:IsStudio() then
-				toast(player, "Rent purchase (no product id yet)")
-			end
+	elseif how == "Gems" then
+		if data.gems < price.gems then
+			return false
 		end
-		return true
+		data.gems -= price.gems
+	else
+		return false
 	end
-	return false
+	Shop.giveRental(player, id)
+	Data.save(player)
+	return true
 end
 
 -- M35: takes out the rentals that have ended and returns their ids. A worn one the player
@@ -204,6 +198,54 @@ function Shop.openCrate(player: Player, r: number, crate: string?): (string?, bo
 	return id, duplicate, dust
 end
 
+-- M51: spends Dawn Gems. The price is always Shared.gemPrice(kind, arg), never the client's.
+-- "Skin" (a gun id): a crate skin not owned, into gunSkins. "Crate" (1 or 10): that many Portal
+-- Crate pulls where paid random items are allowed (CratesAllowed); Notify "Crate" with the
+-- rarest pull for the reel, and for 10 also `pulls`, `new` and the total `dust`. "Rent" (a gun
+-- id): Shop.rent "Gems". "Vip": 30 more days (Rewards.addVip). Refused, nothing taken: unknown
+-- kind or arg, too few gems, a skin owned, crates not allowed, VIP not saveable. true when done.
+function Shop.buyWithGems(player: Player, kind: string, arg: any): boolean
+	local data = Data.get(player)
+	local cost = Shared.gemPrice(kind, arg)
+	if not data or not cost or not handlers or data.gems < cost then
+		return false
+	elseif kind == "Rent" then
+		return Shop.rent(player, arg, "Gems")
+	elseif kind == "Skin" and Shop.ownsSkin(player, arg) then
+		return false
+	elseif kind == "Crate" and player:GetAttribute("CratesAllowed") ~= true then
+		return false
+	end
+	data.gems -= cost -- taken first, so nothing that yields below can spend it twice
+	if kind == "Vip" and not (handlers :: any).vip(player) then
+		data.gems += cost
+		Shop.refreshSkins(player)
+		return false
+	elseif kind == "Skin" then
+		data.gunSkins[arg] = true
+		toast(player, "Bought " .. nameOf(arg) .. "!")
+	elseif kind == "Crate" then
+		local shown = { id = nil :: string?, duplicate = false, dust = 0, pulls = arg, new = 0 }
+		local rank = 0
+		for _ = 1, arg do
+			local id, duplicate, dust = Shop.openCrate(player, Random.new():NextNumber())
+			local tier = table.find(Shared.Rarities, Shared.rarity((Shared.crateItem(id :: string) :: any).rarity)) or 0
+			if tier > rank then
+				rank, shown.id, shown.duplicate = tier, id, duplicate
+			end
+			shown.dust += dust
+			shown.new += if duplicate then 0 else 1
+		end
+		local notify = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Notify")
+		if notify then
+			notify:FireClient(player, "Crate", shown)
+		end
+	end
+	Shop.refreshSkins(player)
+	Data.save(player)
+	return true
+end
+
 -- Crafts a crate skin the player does not own for its tier's Dust. true when it did.
 function Shop.craft(player: Player, id: string): boolean
 	local data = Data.get(player)
@@ -236,38 +278,28 @@ function Shop.grant(userId: number, key: string?, purchaseId: string): Enum.Prod
 	if not player or not Data.get(player) or not handlers then
 		return Enum.ProductPurchaseDecision.NotProcessedYet -- Roblox offers the receipt again later
 	end
+	local pack = Shared.gemsFor(key or "", false) ~= nil -- M51: a Dawn Gem pack counts only once saved
 	if Data.hasPurchase(player, purchaseId) then
+		if pack and not Data.save(player) then
+			return Enum.ProductPurchaseDecision.NotProcessedYet -- granted here, not saved yet
+		end
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- granted before
 	end
 	local done = false
-	if key == "GunCrate" then
+	if pack then
 		local data = Data.get(player) :: any
-		if data._failed and not RunService:IsStudio() then
-			return Enum.ProductPurchaseDecision.NotProcessedYet -- the skin could not be saved
+		if data._failed then
+			return Enum.ProductPurchaseDecision.NotProcessedYet -- the gems could not be saved
 		end
-		local id, duplicate, dust = Shop.openCrate(player, Random.new():NextNumber())
-		local notify = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Notify")
-		if notify then
-			notify:FireClient(player, "Crate", { id = id, duplicate = duplicate, dust = dust })
-		end
+		local first = not data.gemPacks[key]
+		local gems = Shared.gemsFor(key :: string, first) :: number
+		data.gems += gems
+		data.gemPacks[key] = true
+		Shop.refreshSkins(player)
+		toast(player, string.format("+%d Dawn Gems%s", gems, if first then " (first buy: double!)" else ""))
 		done = true
 	elseif key == "AdSpin" then -- M31: a rewarded video ad watched to the end
 		done = (handlers :: any).adSpin(player)
-	elseif key == "VIP30" then -- M34
-		done = (handlers :: any).vip(player)
-	elseif key == "RentLegendary" or key == "RentMythic" then -- M35: the skin chosen before the prompt
-		local data = Data.get(player) :: any
-		local tier = string.sub(key, 5)
-		local id = data.rentPending[tier]
-		if not id then
-			warn("[Shop] a " .. key .. " receipt with no skin chosen for " .. player.Name)
-			return Enum.ProductPurchaseDecision.NotProcessedYet
-		elseif data._failed and not RunService:IsStudio() then
-			return Enum.ProductPurchaseDecision.NotProcessedYet -- the rental could not be saved
-		end
-		data.rentPending[tier] = nil
-		Shop.giveRental(player, id)
-		done = true
 	elseif key == "SkipLevel" then
 		done = handlers.skipLevel(player)
 	elseif key == "Hint" then
@@ -280,7 +312,9 @@ function Shop.grant(userId: number, key: string?, purchaseId: string): Enum.Prod
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	Data.addPurchase(player, purchaseId)
-	Data.save(player)
+	if not Data.save(player) and pack then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- M51: the gems stay; the retry finds the PurchaseId and saves
+	end
 	print(string.format("[Shop] granted %s to %s", tostring(key), player.Name))
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -331,6 +365,18 @@ function Shop.init(given: { skipLevel: (Player) -> boolean, grantHint: (Player) 
 		lastRent[player] = os.clock()
 		Shop.rent(player, id, how)
 	end)
+	-- M51: every gem purchase, one a second (made here, so the place needs no new SetupPlace run).
+	local lastGems: { [Player]: number } = {}
+	local buyWithGems = (remotes:FindFirstChild("BuyWithGems") or Instance.new("RemoteEvent")) :: RemoteEvent
+	buyWithGems.Name = "BuyWithGems"
+	buyWithGems.Parent = remotes
+	buyWithGems.OnServerEvent:Connect(function(player, kind, arg)
+		if typeof(kind) ~= "string" or os.clock() - (lastGems[player] or -math.huge) < 1 then
+			return
+		end
+		lastGems[player] = os.clock()
+		Shop.buyWithGems(player, kind, arg)
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(15)
@@ -342,6 +388,7 @@ function Shop.init(given: { skipLevel: (Player) -> boolean, grantHint: (Player) 
 	Players.PlayerRemoving:Connect(function(player)
 		owned[player] = nil
 		lastRent[player] = nil
+		lastGems[player] = nil
 	end)
 	-- Studio only: src/tools/M35Check.luau rents without the remote's cooldown and ends a rental now.
 	if RunService:IsStudio() then
