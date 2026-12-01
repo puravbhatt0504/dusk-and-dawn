@@ -499,6 +499,7 @@ function Rewards.init()
 				if b then
 					data.hofVip, data.hofSkin = false, false
 					data.gunSkins.GunSoundcheck = nil -- so M46Check sees the first grant again
+					Shop.refreshSkins(player)
 				end
 				return Rewards.hallOfFame(player, a), data.vipUntil
 			end

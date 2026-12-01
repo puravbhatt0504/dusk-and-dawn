@@ -43,6 +43,46 @@ report("server: granted once", given == true and math.abs(untilA - server - DAYS
 	string.format("%s then %s, left %.0f s, VipUntil %s -> %s", tostring(given), tostring(again), untilA - server, tostring(untilA), tostring(untilB)))
 test:InvokeServer("vip", -1)
 
+-- The skin (Part B): granted once with the VIP, never to another id, dressed, never sold.
+local function owns()
+	return table.find(string.split(player:GetAttribute("GunSkins") or "", ","), "GunSoundcheck") ~= nil
+end
+local function settle()
+	task.wait(0.3) -- attributes replicate
+end
+test:InvokeServer("hof", 1413106060, true)
+settle()
+report("skin: another id does not own it", not owns(), player:GetAttribute("GunSkins"))
+test:InvokeServer("hof", ID, true)
+settle()
+local skinsAfter = player:GetAttribute("GunSkins")
+report("skin: first join owns it", owns(), skinsAfter)
+test:InvokeServer("hof", ID)
+settle()
+report("skin: second join unchanged", owns() and player:GetAttribute("GunSkins") == skinsAfter, player:GetAttribute("GunSkins"))
+test:InvokeServer("vip", -1)
+local tool = player.Backpack:FindFirstChild("Portal Gun") or (player.Character and player.Character:FindFirstChild("Portal Gun"))
+if tool then
+	local copy = tool:Clone()
+	Shared.dressGun(copy, "GunSoundcheck")
+	local bits, barrel, core = copy:FindFirstChild("SkinBits"), copy:FindFirstChild("Barrel"), copy:FindFirstChild("Core")
+	local count = if bits then #bits:GetChildren() else 0
+	local barrelHex = if barrel then barrel.Color:ToHex():upper() else "none"
+	local coreHex = if core then core.Color:ToHex():upper() else "none"
+	report("skin: dressed", count == 8 and barrelHex == "111216" and barrel.Material == Enum.Material.Glass and coreHex == "FF9CBC",
+		string.format("bits %d, barrel %s, core %s", count, barrelHex, coreHex))
+	copy:Destroy()
+else
+	report("skin: dressed", false, "no Portal Gun in the Backpack or character")
+end
+local sold = Shared.rentPrice("GunSoundcheck") ~= nil
+for i = 0, 1000 do
+	for _, crate in { "Gun", "Spark" } do -- anything but "Spark" is the Gun crate
+		sold = sold or Shared.rollCrate(i / 1000, crate) == "GunSoundcheck"
+	end
+end
+report("skin: not sold", not sold, "rollCrate 0..1 both crates, rentPrice")
+
 -- The board (GameServer writes it every BoardRefresh seconds).
 local list = workspace:FindFirstChild("Boards") and workspace.Boards:FindFirstChild("HallOfFameBoard")
 list = list and list:FindFirstChild("List", true)

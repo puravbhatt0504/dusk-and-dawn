@@ -4,7 +4,7 @@ Not uploaded. After the owner approves `design/cosmetics/skin-images.html`, uplo
 Decal/Image (Creator Hub > Development Items > Decals, or Studio's Asset Manager > Bulk Import),
 then put its **image** asset id (not the decal id) in `Shared.SkinImages` in `src/shared/Shared.luau`
 as `"rbxassetid://<id>"`. Check: `python -I assets/textures/skins/render_skins.py --check --filled` prints
-`ok: 34 gun skins`.
+`ok: 35 gun skins`.
 
 | File | Skin id (`Shared.SkinImages` key) | Name | Rarity |
 |---|---|---|---|
@@ -41,4 +41,5 @@ as `"rbxassetid://<id>"`. Check: `python -I assets/textures/skins/render_skins.p
 | `assets/textures/skins/GunStarforged.png` | `GunStarforged` | Starforged | Mythic |
 | `assets/textures/skins/GunSolarFlare.png` | `GunSolarFlare` | Solar Flare | Mythic |
 | `assets/textures/skins/GunDawnbreaker.png` | `GunDawnbreaker` | Dawnbreaker | Legendary |
+| `assets/textures/skins/GunSoundcheck.png` | `GunSoundcheck` | Soundcheck | Legendary (Hall of Fame, M46) |
 | `assets/textures/skins/GunEclipse.png` | `GunEclipse` | Eclipse | Mythic |
