@@ -19,8 +19,8 @@ body { background: var(--ink); color: var(--text); font-family: var(--body); mar
 h1 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 4vw, 40px); letter-spacing: .02em; margin: 0; text-transform: uppercase; }
 h1 span { color: var(--pink); }
 .sub { color: var(--muted); margin: 0; max-width: 75ch; line-height: 1.5; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 980px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; min-width: 0; }
 .view { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(#bfe3ff, #eaf6ff 72%, #f3eee6 72%); }
 .view svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -33,6 +33,8 @@ p { margin: 0; color: var(--muted); line-height: 1.45; font-size: 14px; }
 .sw i { width: 26px; height: 26px; border-radius: 4px; border: 1px solid #0006; display: inline-block; }
 .cost { font-size: 13px; color: var(--text); }
 .cost b { color: var(--gold); font-weight: 600; }
+@keyframes sway { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { g g { animation: none !important; } }
 code { font-size: 12px; color: #cfd6e2; background: #0003; padding: 1px 4px; border-radius: 3px; }
 </style>
 <div class="wrap">
@@ -57,6 +59,10 @@ const OPTS = [
     body: "#a8dcff", dark: "#7fbbe6", cycle: ["#ff4f8b", "#fff4f8"], fx: ["#ff4f8b", "#fff4f8"], rate: 16, up: 1.4, picks: true,
     text: "Pale blue foil body with three pink guitar-pick fins along the shroud and a sound-wave ring round the muzzle. Pink and cream sparkles.",
     cost: "<b>Needs one mesh upload</b> (the fins and ring, made by a script like <code>make_mythics.py</code>), so your approval before it goes up." },
+  { name: "Soundcheck", tag: "Option D · colours + small mesh", alt: "Other names: First Gig, Stage Fright",
+    body: "#f2a7bf", dark: "#d9748f", barrel: "#111216", cycle: ["#ff7fa8", "#ffe1ea"], fx: ["#ff9cbc", "#ffe1ea"], rate: 12, up: 1, stripes: true, charms: true, glow: "#ff9cbc",
+    text: "Soft tracksuit pink with darker pink trim, a gloss-black barrel like a black electric guitar, thin white double stripes down the side like a track jacket, and two little cube charms (yellow and blue) swinging under the grip. The shot comes out in a soft pink stage-light glow.",
+    cost: "<b>Needs one mesh upload</b> (the stripes and the two charms; the black barrel and pink glow are colours). Built from plain shapes and colours only: no character, face, hair, name, logo or artwork from any show, and nowhere in the game or its store page names one." },
 ];
 const NS = "http://www.w3.org/2000/svg";
 const grid = document.getElementById("grid");
@@ -64,9 +70,9 @@ const scenes = [];
 for (const o of OPTS) {
   const card = document.createElement("article");
   card.className = "card";
-  const swatches = [o.body, ...o.cycle, ...o.fx].filter((c, i, a) => a.indexOf(c) === i);
+  const swatches = [o.body, ...(o.charms ? [o.dark, o.barrel, "#ffd23f", "#3e8bff"] : []), ...o.cycle, ...o.fx].filter((c, i, a) => a.indexOf(c) === i);
   card.innerHTML = `<div class="view"></div><div class="info"><div class="row"><h2>${o.name}</h2><span class="tag">${o.tag}</span></div>
-    <p>${o.text}</p><div class="sw">${swatches.map(c => `<i title="${c}" style="background:${c}"></i>`).join("")}</div><p class="cost">${o.cost}</p></div>`;
+    ${o.alt ? `<p class="cost">${o.alt}</p>` : ""}<p>${o.text}</p><div class="sw">${swatches.map(c => `<i title="${c}" style="background:${c}"></i>`).join("")}</div><p class="cost">${o.cost}</p></div>`;
   grid.appendChild(card);
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "-30 -60 400 250");
@@ -83,7 +89,24 @@ for (const o of OPTS) {
     p.setAttribute("stroke-width", "1.5"); p.setAttribute("stroke-linejoin", "round");
     g.appendChild(p); return p;
   };
-  add(P.Grip, o.dark); add(P.Body, o.body); add(P.Shroud, o.dark); add(P.Barrel, o.body); add(P.Sight, o.dark);
+  if (o.glow) { // the stage-light glow round the shot, at the muzzle
+    svg.insertAdjacentHTML("afterbegin", `<defs><radialGradient id="glow"><stop offset="0" stop-color="${o.glow}" stop-opacity=".9"/><stop offset="1" stop-color="${o.glow}" stop-opacity="0"/></radialGradient></defs>`);
+    const halo = document.createElementNS(NS, "circle");
+    halo.setAttribute("cx", "330"); halo.setAttribute("cy", "100"); halo.setAttribute("r", "46"); halo.setAttribute("fill", "url(#glow)");
+    svg.appendChild(halo);
+  }
+  add(P.Grip, o.dark); add(P.Body, o.body); add(P.Shroud, o.dark); add(P.Barrel, o.barrel || o.body); add(P.Sight, o.dark);
+  if (o.barrel) { const shine = add("M192 49 L256 49", "none", "#ffffff"); shine.setAttribute("stroke-width", "2.5"); shine.setAttribute("stroke-opacity", ".55"); shine.setAttribute("stroke-linecap", "round"); }
+  if (o.stripes) for (const y of [56, 62]) { const s = add(`M10 ${y} L176 ${y}`, "none", "#ffffff"); s.setAttribute("stroke-width", "2.5"); }
+  if (o.charms) {
+    for (const [x, len, c] of [[132, 22, "#ffd23f"], [146, 30, "#3e8bff"]]) {
+      const charm = document.createElementNS(NS, "g");
+      charm.innerHTML = `<line x1="${x}" y1="88" x2="${x}" y2="${88 + len}" stroke="#15171c" stroke-width="1.2"/><rect x="${x - 6}" y="${88 + len}" width="12" height="12" rx="1.5" fill="${c}" stroke="#15171c" stroke-width="1.5"/>`;
+      charm.style.transformOrigin = `${x}px 88px`;
+      charm.style.animation = `sway ${1.6 + len / 40}s ease-in-out infinite alternate`;
+      g.appendChild(charm);
+    }
+  }
   if (o.marble) {
     for (const d of ["M20 50 C60 44 90 70 150 60", "M30 78 C70 70 110 84 170 74", "M190 52 C220 60 240 50 270 58"]) add(d, "none", "#d8c9d1").setAttribute("stroke-width", "1");
   }
