@@ -1,0 +1,129 @@
+<title>Reward Skin Options</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* M46 reward skin for the player who found the Level 5 exit exploit. An original pink rock look:
+   no characters, names or designs from any existing show. No purple: pink and pale blue never
+   blend straight into each other (cream sits between them in every colour cycle, since
+   WorldClient lerps the cycle colours). */
+:root {
+  --ink: #121419; --panel: #1b1e25; --line: #2b303a; --text: #eceff4; --muted: #9aa2b1;
+  --pink: #ff4f8b; --blue: #a8dcff; --gold: #ffc23a;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Inter, system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--ink); color: var(--text); font-family: var(--body); margin: 0; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 16px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 4vw, 40px); letter-spacing: .02em; margin: 0; text-transform: uppercase; }
+h1 span { color: var(--pink); }
+.sub { color: var(--muted); margin: 0; max-width: 75ch; line-height: 1.5; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 980px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; min-width: 0; }
+.view { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(#bfe3ff, #eaf6ff 72%, #f3eee6 72%); }
+.view svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.info { padding: 12px 14px 14px; display: grid; gap: 8px; }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+h2 { font-family: var(--display); font-size: 26px; margin: 0; letter-spacing: .03em; text-transform: uppercase; }
+.tag { font-family: var(--display); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; color: var(--pink); }
+p { margin: 0; color: var(--muted); line-height: 1.45; font-size: 14px; }
+.sw { display: flex; gap: 6px; flex-wrap: wrap; }
+.sw i { width: 26px; height: 26px; border-radius: 4px; border: 1px solid #0006; display: inline-block; }
+.cost { font-size: 13px; color: var(--text); }
+.cost b { color: var(--gold); font-weight: 600; }
+code { font-size: 12px; color: #cfd6e2; background: #0003; padding: 1px 4px; border-radius: 3px; }
+</style>
+<div class="wrap">
+  <header>
+    <h1>Reward skin: <span>pick one</span></h1>
+    <p class="sub">A portal gun skin given once to the player who found the Level 5 exit exploit (UserId 9269848466). Not sold and in no crate; it shows in their Wardrobe as "Hall of Fame". An original pink rock look: pink and pale blue, sound waves and guitar picks. Side view of the standard gun; the dots are the skin's sparkles as Roblox draws them (soft dots).</p>
+  </header>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+const P = {"Grip": "M37 87 27 118 14 174 53 186 73 132 82 136 101 132 114 113 113 92 103 93 105 111 96 124 83 126 75 122 80 97ZM81 96 86 106 83 114 88 116 92 105 87 93Z", "Body": "M14 32 4 40 4 80 14 88 52 92 108 93 152 88 178 81 178 39 152 32 108 27 52 28Z", "Shroud": "M60 14 27 22 29 35 163 35 165 24 133 14Z", "Barrel": "M180 40 172 38 172 82 180 80 188 76 260 76 264 79 273 79 276 74 276 46 273 41 264 41 260 44 188 44Z", "Rings": "M200 35 197 36 196 44 196 76 197 84 200 85 203 84 204 76 204 44 203 36ZM217 36 216 76 217 84 220 85 223 84 224 76 224 44 223 36 220 35ZM237 36 236 76 237 84 240 85 243 84 244 76 244 44 243 36 240 35Z", "Prongs": "M275 28 258 39 265 49 280 39 294 35 308 37 319 43 322 39 311 30 294 24ZM264 63 262 64 259 67 259 73 276 78 294 80 311 77 322 71 320 67 308 70 294 71 280 68Z", "Core": "M144 59 64 59 64 61 144 61ZM288 52 286 60 288 68 291 70 298 73 306 70 309 68 311 60 309 52 306 50 298 47 291 50Z", "Sight": "M88 7 88 15 136 15 137 2 132 2 132 7Z", "Vents": "M24 40 20 40 20 80 24 80ZM33 40 29 40 29 80 33 80ZM43 40 39 40 39 80 43 80ZM52 40 48 40 48 80 52 80Z"};
+const OPTS = [
+  { name: "Feedback", tag: "Option A · colours only",
+    body: "#ff8db8", dark: "#d9628f", cycle: ["#ff4f8b", "#fff4f8", "#a8dcff", "#fff4f8"], fx: ["#a8dcff", "#ff4f8b"], rate: 14, up: 1,
+    text: "Glossy bubblegum body. The rings, core and vents pulse pink, cream and pale blue like the level meter on an amp. Soft pink and blue sparkles drift up off the barrel.",
+    cost: "<b>No upload.</b> One <code>Shared.Cosmetics.Gun</code> entry (body, accent, cycle, fx)." },
+  { name: "Encore", tag: "Option B · colours only",
+    body: "#fff4f8", dark: "#e3d6dd", cycle: ["#ff4f8b", "#ffb8d4"], fx: ["#ff4f8b", "#a8dcff"], rate: 24, up: 2.4, marble: true,
+    text: "Cream marble body like a stage guitar's pickguard. Hot pink neon rings that breathe in time. A bright burst of pink and pale-blue sparks, the crowd calling for one more song.",
+    cost: "<b>No upload.</b> One <code>Shared.Cosmetics.Gun</code> entry (Marble body, neon accent, cycle, fx)." },
+  { name: "Power Chord", tag: "Option C · colours + small mesh",
+    body: "#a8dcff", dark: "#7fbbe6", cycle: ["#ff4f8b", "#fff4f8"], fx: ["#ff4f8b", "#fff4f8"], rate: 16, up: 1.4, picks: true,
+    text: "Pale blue foil body with three pink guitar-pick fins along the shroud and a sound-wave ring round the muzzle. Pink and cream sparkles.",
+    cost: "<b>Needs one mesh upload</b> (the fins and ring, made by a script like <code>make_mythics.py</code>), so your approval before it goes up." },
+];
+const NS = "http://www.w3.org/2000/svg";
+const grid = document.getElementById("grid");
+const scenes = [];
+for (const o of OPTS) {
+  const card = document.createElement("article");
+  card.className = "card";
+  const swatches = [o.body, ...o.cycle, ...o.fx].filter((c, i, a) => a.indexOf(c) === i);
+  card.innerHTML = `<div class="view"></div><div class="info"><div class="row"><h2>${o.name}</h2><span class="tag">${o.tag}</span></div>
+    <p>${o.text}</p><div class="sw">${swatches.map(c => `<i title="${c}" style="background:${c}"></i>`).join("")}</div><p class="cost">${o.cost}</p></div>`;
+  grid.appendChild(card);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "-30 -60 400 250");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `${o.name} portal gun, side view`);
+  card.querySelector(".view").appendChild(svg);
+  svg.innerHTML = `<ellipse cx="160" cy="178" rx="150" ry="8" fill="#0002"/>`;
+  const g = document.createElementNS(NS, "g");
+  g.setAttribute("transform", "translate(0,40)");
+  svg.appendChild(g);
+  const add = (d, fill, stroke) => {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d); p.setAttribute("fill", fill); p.setAttribute("stroke", stroke || "#15171c");
+    p.setAttribute("stroke-width", "1.5"); p.setAttribute("stroke-linejoin", "round");
+    g.appendChild(p); return p;
+  };
+  add(P.Grip, o.dark); add(P.Body, o.body); add(P.Shroud, o.dark); add(P.Barrel, o.body); add(P.Sight, o.dark);
+  if (o.marble) {
+    for (const d of ["M20 50 C60 44 90 70 150 60", "M30 78 C70 70 110 84 170 74", "M190 52 C220 60 240 50 270 58"]) add(d, "none", "#d8c9d1").setAttribute("stroke-width", "1");
+  }
+  const accent = [add(P.Rings, o.cycle[0]), add(P.Core, o.cycle[0]), add(P.Vents, o.cycle[0]), add(P.Prongs, o.cycle[0])];
+  if (o.picks) {
+    for (const x of [62, 94, 126]) add(`M${x - 10} 16 Q${x} 22 ${x + 10} 16 Q${x + 9} 2 ${x} -8 Q${x - 9} 2 ${x - 10} 16Z`, "#ff4f8b");
+    const wave = add("M284 22 Q290 12 296 22 T308 22 T320 22 M284 98 Q290 88 296 98 T308 98 T320 98", "none", "#ff4f8b");
+    wave.setAttribute("stroke-width", "4"); wave.setAttribute("stroke-linecap", "round");
+  }
+  scenes.push({ o, svg, accent, dots: [], acc: 0 });
+}
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lerp = (a, b, t) => { const x = hex(a), y = hex(b); return "rgb(" + x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",") + ")"; };
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = now / 1000;
+  for (const s of scenes) {
+    const c = s.o.cycle, n = c.length, at = t % n, from = Math.floor(at); // one colour a second, blended as WorldClient does
+    const col = lerp(c[from], c[(from + 1) % n], at - from);
+    for (const p of s.accent) p.setAttribute("fill", col);
+    if (reduce) continue;
+    s.acc += dt * s.o.rate;
+    while (s.acc >= 1) {
+      s.acc -= 1;
+      const d = document.createElementNS(NS, "circle");
+      d.setAttribute("fill", s.o.fx[Math.random() < 0.5 ? 0 : 1]);
+      s.svg.appendChild(d);
+      s.dots.push({ el: d, x: 190 + Math.random() * 90, y: 95 + Math.random() * 30, vx: (Math.random() - 0.5) * 20, vy: -12 - s.o.up * 14 * Math.random(), life: 0, max: 0.9 + Math.random() * 0.5 });
+    }
+    s.dots = s.dots.filter(p => {
+      p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.life > p.max) { p.el.remove(); return false; }
+      const k = 1 - p.life / p.max;
+      p.el.setAttribute("cx", p.x); p.el.setAttribute("cy", p.y); p.el.setAttribute("r", 2 + 2 * k); p.el.setAttribute("opacity", k);
+      return true;
+    });
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>

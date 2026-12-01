@@ -282,6 +282,25 @@ function Rewards.addVip(player: Player): boolean
 	return true
 end
 
+-- M46: the Hall of Fame VIP (Shared.HallOfFame), once per account, on join. userId is for
+-- TestRewards only. true when given.
+function Rewards.hallOfFame(player: Player, userId: number?): boolean
+	local data = Data.get(player)
+	if not data or (data._failed and not RunService:IsStudio()) then
+		return false -- could not be saved; tried again on the next join
+	elseif not Shared.hallOfFameGrant(data, userId or player.UserId, os.time()) then
+		return false
+	end
+	Data.save(player)
+	Rewards.refresh(player)
+	task.delay(5, function() -- after the login toast
+		if player.Parent then
+			notify:FireClient(player, "Toast", { text = "Hall of Fame! VIP: " .. Shared.timeLeft(data.vipUntil - os.time()) })
+		end
+	end)
+	return true
+end
+
 -- +1 spin for an invite, at most InviteSpinsPerDay a day. true when given.
 function Rewards.inviteSpin(player: Player): boolean
 	local data = Data.get(player)
@@ -363,6 +382,7 @@ function Rewards.onLoad(player: Player, data: { [string]: any })
 		claimPending(player)
 	end
 	Rewards.login(player)
+	Rewards.hallOfFame(player) -- M46
 end
 
 local lastAct: { [Player]: number } = {}
@@ -462,6 +482,11 @@ function Rewards.init()
 				data.freeSpinDay, data.vipSpinDay, data.spins = 0, 0, 0
 				Rewards.refresh(player)
 				return data.vipUntil
+			elseif action == "hof" then -- M46: the Hall of Fame grant as user id `a`; `b` forgets an earlier one
+				if b then
+					data.hofVip = false
+				end
+				return Rewards.hallOfFame(player, a), data.vipUntil
 			end
 			return nil
 		end

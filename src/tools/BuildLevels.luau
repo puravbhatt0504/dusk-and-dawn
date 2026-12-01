@@ -1467,12 +1467,12 @@ if not boards then
 	boards.Name = "Boards"
 	boards.Parent = workspace
 end
-for index, name in { "SoloBoard", "DuoBoard", "PvpBoard" } do -- M43: PvpBoard
+for index, name in { "SoloBoard", "DuoBoard", "PvpBoard", "HallOfFameBoard" } do -- M43: PvpBoard; M46: HallOfFameBoard, west of Solo
 	local old = boards:FindFirstChild(name)
 	if old then
 		old.Parent = nil
 	end
-	local board = part(boards, LO, name, V(10, 12, 1), V(index * 12 - 8, 7, -44), if index == 3 then Color3.fromHex("2A2F38") else INDIGO, { solid = false })
+	local board = part(boards, LO, name, V(10, 12, 1), V(if index == 4 then -8 else index * 12 - 8, 7, -44), if index >= 3 then Color3.fromHex("2A2F38") else INDIGO, { solid = false })
 	board.CanQuery = false
 	board.CanTouch = false
 	local gui = Instance.new("SurfaceGui")
@@ -1482,12 +1482,12 @@ for index, name in { "SoloBoard", "DuoBoard", "PvpBoard" } do -- M43: PvpBoard
 	list.Name = "List"
 	list.Size = UDim2.fromScale(1, 1)
 	list.BackgroundTransparency = 1
-	list.TextColor3 = STAR
+	list.TextColor3 = if index == 4 then GOLD else STAR
 	list.Font = Enum.Font.FredokaOne
 	list.TextScaled = true
 	list.TextWrapped = true
 	list.TextYAlignment = Enum.TextYAlignment.Top
-	list.Text = if index == 3 then "PvP ratings" else (if index == 1 then "Solo" else "Duo") .. " best times"
+	list.Text = if index == 4 then "Hall of Fame" elseif index == 3 then "PvP ratings" else (if index == 1 then "Solo" else "Duo") .. " best times"
 	list.Parent = gui
 end
 
