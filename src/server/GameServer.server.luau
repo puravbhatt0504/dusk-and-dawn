@@ -2129,7 +2129,7 @@ local function sendToRace(player: Player, raceId: string)
 	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, options)
 	if not ok then
 		warn("[Pvp] teleport to the race failed: " .. tostring(err))
-		notify:FireClient(player, "Toast", { text = "Could not reach the race, try again" })
+		notify:FireClient(player, "Toast", { text = "Could not reach the race: " .. tostring(err) })
 	end
 end
 
@@ -2188,6 +2188,9 @@ local function launch(group: { Player }, kind: string): string?
 	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, group, options)
 	if not ok then
 		warn("[Lobby] teleport failed: " .. tostring(err))
+		for _, player in group do -- the reason on screen, so a failed start can be reported without F9
+			notify:FireClient(player, "Toast", { text = "Could not start: " .. tostring(err) })
+		end
 		return "Could not start, try again"
 	end
 	return nil
