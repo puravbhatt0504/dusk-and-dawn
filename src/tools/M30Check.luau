@@ -1,7 +1,8 @@
--- M30Check (PLAN.md M30 and M30b): press Play (1 player, a fresh Play: it grants skins), then paste the
+-- M30Check (PLAN.md M30 and M30b): press Play (1 player), then paste the
 -- whole file into the Command Bar (it runs on the client). Gun skins, crates, Dust, crafting,
 -- the reel and the restyled Menu. Prints one PASS or FAIL line per check, then "done". About
--- 25 seconds. Uses the Studio-only TestGoToLevel, TestCrate and TestBuy hooks.
+-- 25 seconds. Uses the Studio-only TestGoToLevel, TestCrate, TestBuy and TestRewards hooks:
+-- it starts with no crate skins and no Dust, and puts the saved data back at the end.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared)
@@ -49,6 +50,8 @@ end
 
 local ok, problem = pcall(Shared.selfTest)
 report("Shared.selfTest", ok, problem or "rollCrate and crateOdds examples, odds sum 100")
+remotes.TestRewards:InvokeServer("keep")
+remotes.TestRewards:InvokeServer("fresh")
 
 remotes.TestGoToLevel:FireServer(5)
 waitFor(lens, 8)
@@ -121,7 +124,8 @@ local reelOk = waitFor(function()
 	return menu.Visible and menu.Reel.Visible and (string.find(result.Text, "^You got") ~= nil or string.find(result.Text, "^Duplicate") ~= nil)
 end, 7)
 report("the reel shows the result", reelOk, "Reel " .. tostring(menu.Reel.Visible) .. ", \"" .. result.Text .. "\"")
--- M30b: every card is a gun preview, and card 34 (the result) wears the won skin.
+-- M30b: every card is a gun preview, and card 34 (the result) wears the won skin
+-- (M48: the uploaded icon when the skin has one, else the 3D gun).
 local won = nil
 for _, item in Shared.Cosmetics.Gun do
 	if item.rarity and string.find(result.Text, item.name, 1, true) then
@@ -131,13 +135,16 @@ end
 local cards, previews = 0, 0
 for _, card in menu.Reel.Window.Strip:GetChildren() do
 	cards += 1
-	previews += if card:IsA("ViewportFrame") and card:FindFirstChildOfClass("Model") then 1 else 0
+	previews += if card:IsA("ViewportFrame") and (card:FindFirstChildOfClass("Model") or card:FindFirstChild("Icon")) then 1 else 0
 end
 local winner = menu.Reel.Window.Strip:FindFirstChild("Card34")
 local winnerGun = winner and winner:FindFirstChildOfClass("Model")
-local bodyOk = won ~= nil and winnerGun ~= nil and (won.cycleOn == "body" or same(winnerGun.Barrel.Color, won.body))
+local winnerIcon = winner and winner:FindFirstChild("Icon")
+local iconOk = won ~= nil and winnerIcon ~= nil and winnerIcon.Image == Shared.SkinImages[won.id]
+local gunOk = won ~= nil and winnerGun ~= nil and (won.cycleOn == "body" or same(winnerGun.Barrel.Color, won.body))
+local bodyOk = iconOk or gunOk
 report("reel cards are gun previews", cards == 40 and previews == 40 and bodyOk,
-	string.format("%d cards, %d previews, won %s, card 34 %s", cards, previews, if won then won.id else "?", if winnerGun then tostring(winnerGun.Barrel.Color) else "no gun"))
+	string.format("%d cards, %d previews, won %s, card 34 %s", cards, previews, if won then won.id else "?", tostring(if winnerIcon then winnerIcon.Image else winnerGun)))
 menu.Reel.Visible = false
 
 player:SetAttribute("TestMenu", "Crates")
@@ -193,7 +200,10 @@ player:SetAttribute("TestMenu", "Close")
 task.wait(0.3)
 player:SetAttribute("TestMenu", "Levels")
 task.wait(0.4)
-report("Menu pops in to scale 1", menu.Visible and math.abs(menu.UIScale.Scale - 1) < 0.01 and player.PlayerGui.HUD.Backdrop.Visible,
-	string.format("Scale %.3f, Backdrop %s", menu.UIScale.Scale, tostring(player.PlayerGui.HUD.Backdrop.Visible)))
+local size = player.PlayerGui.HUD.AbsoluteSize -- M44: the Menu pops in to the scale that fits the screen
+local fit = math.min(1, (size.X - 24) / 620, (size.Y - 24) / 520)
+report("Menu pops in to its fit scale", menu.Visible and math.abs(menu.UIScale.Scale - fit) < 0.01 and player.PlayerGui.HUD.Backdrop.Visible,
+	string.format("Scale %.3f (fit %.3f), Backdrop %s", menu.UIScale.Scale, fit, tostring(player.PlayerGui.HUD.Backdrop.Visible)))
 player:SetAttribute("TestMenu", "Close")
+report("saved data put back", remotes.TestRewards:InvokeServer("restore") == true, "skins " .. skins() .. ", Dust " .. dust())
 print(string.format("[M30Check] done: %d failed", failed))

@@ -513,6 +513,10 @@ function Rewards.init()
 			elseif action == "keep" then -- M51: remember the saved data, so a check can put it back
 				kept[player] = copy(data)
 				return true
+			elseif action == "fresh" then -- no crate skins and no Dust, for the M30/M35/M44 checks (after "keep")
+				data.gunSkins, data.dust = {}, 0
+				Rewards.refresh(player)
+				return true
 			elseif action == "restore" then -- M51: the kept data back (receipts granted since stay), saved
 				local old = kept[player]
 				if not old then
@@ -524,6 +528,9 @@ function Rewards.init()
 					end
 				end
 				data._failed = nil
+				for slot, id in data.equipped do -- the looks worn before, as the load shows them
+					player:SetAttribute("Eq" .. slot, id)
+				end
 				for name in player:GetAttributes() do -- rentals made since
 					if string.sub(name, 1, 4) == "Rent" and not data.rentals[string.sub(name, 5)] then
 						player:SetAttribute(name, nil)

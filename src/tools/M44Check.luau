@@ -1,8 +1,8 @@
--- M44Check (PLAN.md M44): press Play (1 player, a fresh Play: under 1000 Dust, no Mythic crate
--- skin owned), then paste the whole file into the Command Bar (it runs on the client). The
--- Wardrobe's Buy strips and Craft button, and the Menu fitted to a phone screen. Prints one PASS
--- or FAIL line per check, then "done". About 10 seconds. Uses the Studio-only TestMenu,
--- TestPreview, TestCrate and TestViewport hooks.
+-- M44Check (PLAN.md M44): press Play (1 player), then paste the whole file into the Command Bar
+-- (it runs on the client). The Wardrobe's Buy strips and Craft button, and the Menu fitted to a
+-- phone screen. Prints one PASS or FAIL line per check, then "done". About 10 seconds. Uses the
+-- Studio-only TestMenu, TestPreview, TestCrate, TestViewport and TestRewards hooks: it starts with
+-- no crate skins and no Dust, and puts the saved data back at the end.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -48,6 +48,9 @@ end
 waitFor(function()
 	return player:GetAttribute("Dust") ~= nil
 end, 8)
+remotes.TestRewards:InvokeServer("keep")
+remotes.TestRewards:InvokeServer("fresh")
+task.wait(0.3)
 player:SetAttribute("TestMenu", "Wardrobe")
 task.wait(0.5)
 
@@ -126,5 +129,6 @@ report("desktop unchanged", real.X < 644 or real.Y < 544 or math.abs(menu.UIScal
 local info = ContextActionService:GetBoundActionInfo("OpenMenu")
 report("M still toggles the Menu", info.inputTypes ~= nil and table.find(info.inputTypes, Enum.KeyCode.M) ~= nil, "OpenMenu bound")
 player:SetAttribute("TestMenu", "Close")
+report("saved data put back", remotes.TestRewards:InvokeServer("restore") == true, "restore")
 
 print(string.format("[M44Check] done: %d failed", failed))

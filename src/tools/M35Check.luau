@@ -1,5 +1,5 @@
--- M35Check (PLAN.md M35): press Play (1 player, a fresh Play: it must not own GunCrown or
--- GunGalaxy), then paste the whole file into the Command Bar (it runs on the client). One-day
+-- M35Check (PLAN.md M35): press Play (1 player; it starts with no crate skins and no Dust and puts
+-- the saved data back at the end), then paste the whole file into the Command Bar (it runs on the client). One-day
 -- rentals with Sparks and Robux, the end of a rental, the Wardrobe's Rent buttons and a crate
 -- drop while renting. Prints one PASS or FAIL line per check, then "done". About 10 seconds.
 -- Uses the Studio-only TestRent, TestRewards, TestBuy, TestCrate, TestMenu and TestPreview hooks.
@@ -45,6 +45,9 @@ report("Shared.selfTest", ok, problem or "rentPrice, extendUntil, timeLeft")
 waitFor(function()
 	return player:GetAttribute("Streak") ~= nil
 end, 8)
+rewards:InvokeServer("keep") -- the saved data is put back at the end
+rewards:InvokeServer("fresh") -- no crate skins, no Dust
+settle()
 report("a fresh Play: GunCrown and GunGalaxy not owned", not owns("GunCrown") and not owns("GunGalaxy"), player:GetAttribute("GunSkins"))
 
 -- Sparks.
@@ -113,4 +116,5 @@ settle()
 report("an ended rental of a skin now owned stays on", type(ended) == "table" and table.find(ended, "GunCrown") ~= nil and player:GetAttribute("EqGun") == "GunCrown",
 	string.format("ended %s, EqGun %s", text(ended), tostring(player:GetAttribute("EqGun"))))
 
+report("saved data put back", rewards:InvokeServer("restore") == true, "restore")
 print(string.format("[M35Check] done: %d failed", failed))
