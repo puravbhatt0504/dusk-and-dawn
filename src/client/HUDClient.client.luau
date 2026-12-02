@@ -1844,7 +1844,7 @@ local function refreshCard()
 	local rows = Shared.controlRows(kind)
 	for i = 1, #Shared.ControlRows do
 		local row = rows[i]
-		local x, y = 24 + (i - 1) // 7 * 290, 56 + (i - 1) % 7 * 34
+		local x, y = 24 + (i - 1) // 7 * 290, 50 + (i - 1) % 7 * 32 -- the 7th row ends at 272, above Got it (284)
 		cardText("Action" .. i, if row then row[1] else "", x, y, 136, PAPER).Visible = row ~= nil
 		cardText("Key" .. i, if row then row[2] else "", x + 140, y, 140, GOLD).Visible = row ~= nil
 	end

@@ -1714,6 +1714,8 @@ Shared.Keys = {
 	menu = { Keyboard = { "M", "press M" }, Touch = { "Menu button", "tap Menu" }, Gamepad = { "D-pad up", "press D-pad up" } },
 	callout = { Keyboard = { "Q / R", "press Q or R" }, Touch = { "Switch! / Wait!", "tap Switch! or Wait!" }, Gamepad = { "D-pad left / right", "press D-pad left or right" } },
 	inspect = { Keyboard = { "F (gun out)", "press F" }, Touch = { "-", "-" }, Gamepad = { "D-pad right", "press D-pad right" } },
+	-- M53: PC only (phones and gamepads have no pointer); the phrase is a whole sentence or nothing
+	pointer = { Keyboard = { "Ctrl", "Press Ctrl to show or hide the mouse pointer. " }, Touch = { "-", "" }, Gamepad = { "-", "" } },
 }
 -- The Controls card's rows, in order: { what it does, the Keys entry }.
 Shared.ControlRows = {
@@ -1730,8 +1732,9 @@ Shared.ControlRows = {
 	{ "Menu", "menu" },
 	{ "Callouts (Duo)", "callout" },
 	{ "Look at your gun", "inspect" },
+	{ "Show / hide pointer", "pointer" }, -- M53
 }
--- controlRows("Touch") -> { { "Walk", "Stick (bottom left)" }, ... } (12 rows: no inspect).
+-- controlRows("Touch") -> { { "Walk", "Stick (bottom left)" }, ... } (12 rows: no inspect, no pointer).
 function Shared.controlRows(kind: string): { { string } }
 	local rows = {}
 	for _, row in Shared.ControlRows do
@@ -1761,7 +1764,7 @@ end
 -- Shared.Keys phrase for the player's device; {Word} starts it with a capital. `duo` replaces
 -- `text` in Duo.
 Shared.Tutorial = {
-	[0] = { title = "Welcome!", text = "{Move} to walk and {jump} to jump. {Look} to look around. {View} to change the camera. Hop up the step!" },
+	[0] = { title = "Welcome!", text = "{Move} to walk and {jump} to jump. {Look} to look around. {View} to change the camera. {pointer}Hop up the step!" },
 	[1] = { title = "Two worlds", text = "There are two worlds, Day and Night. {Switch} to swap. The glass wall is only there in Day: go to Night and walk through!" },
 	[2] = { title = "Night jumps", text = "You jump much higher in Night. Go to Night and jump up the big step." },
 	[3] = {
@@ -2072,7 +2075,10 @@ function Shared.selfTest()
 	assert(Shared.inputKind(Enum.UserInputType.MouseMovement, false) == "Keyboard", "inputKind MouseMovement")
 	assert(Shared.inputKind(Enum.UserInputType.None, true) == "Touch", "inputKind None on a phone")
 	assert(Shared.inputKind(Enum.UserInputType.None, false) == "Keyboard", "inputKind None on a PC")
-	assert(#Shared.controlRows("Keyboard") == 13 and #Shared.controlRows("Touch") == 12, "controlRows sizes")
+	assert(#Shared.controlRows("Keyboard") == 14 and #Shared.controlRows("Touch") == 12 and #Shared.controlRows("Gamepad") == 13, "controlRows sizes")
+	assert(Shared.controlRows("Keyboard")[14][2] == "Ctrl", "controlRows Ctrl (M53)")
+	assert(string.find(Shared.tutorialSign(0, "Keyboard", "Solo"), "Press Ctrl to show or hide the mouse pointer. Hop up", 1, true), "tutorialSign 0 Keyboard Ctrl")
+	assert(not string.find(Shared.tutorialSign(0, "Touch", "Solo"), "Ctrl", 1, true) and not string.find(Shared.tutorialSign(0, "Gamepad", "Solo"), "Ctrl", 1, true), "tutorialSign 0 no Ctrl off PC")
 	assert(Shared.controlRows("Touch")[5][2] == "Switch button" and Shared.controlRows("Keyboard")[5][2] == "E", "controlRows switch")
 
 	print("[Shared] self-test ok")

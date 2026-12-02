@@ -110,6 +110,11 @@ for kind, wanted in { Keyboard = "Press E", Touch = "Tap Switch", Gamepad = "Pre
 	player:SetAttribute("TestInput", kind)
 	task.wait(0.3)
 	local title = card.Title.Text
+	local ctrl = false -- M53: the PC card has the Ctrl row, the others do not
+	for _, label in card:GetChildren() do
+		ctrl = ctrl or (label:IsA("TextLabel") and label.Visible and label.Text == "Ctrl")
+	end
+	report("Ctrl row only on the PC card (" .. kind .. ")", ctrl == (kind == "Keyboard"), "Ctrl row " .. tostring(ctrl))
 	report("sign 1 and card for " .. kind, string.find(sign1.Text, wanted, 1, true) ~= nil and string.find(title, ({ Keyboard = "computer", Touch = "phone", Gamepad = "controller" })[kind], 1, true) ~= nil, title)
 end
 
