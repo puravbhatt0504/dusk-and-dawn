@@ -87,18 +87,14 @@ Shared.C = {
 
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
-	Products = { SkipLevel = 0, Hint = 0, GunCrate = 0, AdSpin = 0, -- AdSpin: granted by a rewarded video ad (M31)
-		VIP30 = 0, RentLegendary = 0, RentMythic = 0 }, -- M34 VIP, M35 rentals
-	Passes = {
-		FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0,
-		-- M30: one pass per crate skin, keyed by its id, at its tier's price (Shared.Rarities)
-		GunArctic = 0, GunToxic = 0, GunSunset = 0, GunSakura = 0, GunEmber = 0, GunFrost = 0,
-		GunGalaxy = 0, GunMolten = 0, GunPrism = 0,
-		-- M30b
-		GunCarbon = 0, GunTiger = 0, GunUrban = 0, GunMint = 0, GunNeon = 0, GunTempered = 0, GunVenom = 0,
-		GunCircuit = 0, GunWyrmfire = 0, GunSunfade = 0, GunRonin = 0, GunVoid = 0, GunCrown = 0,
-	},
-	CratePrice = 49, -- Robux, the GunCrate product (M30)
+	Products = { SkipLevel = 0, Hint = 0, AdSpin = 0, -- AdSpin: granted by a rewarded video ad (M31)
+		-- M51: the Dawn Gem packs (Shared.GemPacks). They replace the GunCrate, VIP30 and Rent
+		-- products and the 22 per-skin passes: skins, crate pulls, rentals and VIP cost gems.
+		Pack80 = 0, Pack400 = 0, Pack800 = 0, Pack1700 = 0, Pack4500 = 0 },
+	Passes = { FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0 }, -- stay Robux passes (M51)
+	-- M51: Dawn Gems, bought with Robux (3 a Robux), spent on the server (Shared.gemPrice).
+	CrateGems = 160, -- one Portal Crate pull
+	Crate10Gems = 1440, -- ten pulls for the price of nine
 	-- M31: Sparks (earned only, never sold), the Spark Crate, the login track and the wheel.
 	DailySparks = 40,
 	SparkCrateCost = 120, -- 3 days of logins
@@ -108,11 +104,11 @@ Shared.C = {
 	AdSpinsPerDay = 5,
 	InviteSpinsPerDay = 5,
 	StreakDays = 21,
-	-- M34: VIP, 30 days for 199 Robux (the VIP30 product); buying again adds 30 days.
-	VipPrice = 199,
+	-- M34: VIP, 30 days (M51: for 600 gems); buying again adds 30 days.
+	VipGems = 600,
 	VipDays = 30,
-	-- M35: one-day rentals of Legendary and Mythic gun skins, for Robux or Sparks.
-	Rent = { Legendary = { robux = 25, sparks = 150 }, Mythic = { robux = 49, sparks = 400 } },
+	-- M35: one-day rentals of Legendary and Mythic gun skins, for gems (M51) or Sparks.
+	Rent = { Legendary = { gems = 75, sparks = 150 }, Mythic = { gems = 150, sparks = 400 } },
 	RentSeconds = 86400,
 
 	-- One lighting preset per world (PLAN.md 3.6). ClockTime and the sky change at once;
@@ -814,12 +810,12 @@ Shared.SkinImages = {
 }
 
 -- M30: crate tiers, most common first. `weight` is the chance in percent of the tier; `dust`
--- what a duplicate gives; `craft` the Dust a skin of the tier costs; `price` its pass in Robux.
+-- what a duplicate gives; `craft` the Dust a skin of the tier costs; `gems` its price (M51).
 Shared.Rarities = {
-	{ key = "Rare", weight = 70, dust = 10, craft = 60, price = 99, color = Color3.fromHex("4B9BFF") },
-	{ key = "Epic", weight = 22, dust = 25, craft = 150, price = 199, color = Color3.fromHex("36D399") }, -- emerald, not purple (M30b)
-	{ key = "Legendary", weight = 7, dust = 60, craft = 400, price = 399, color = Color3.fromHex("FFC23A") },
-	{ key = "Mythic", weight = 1, dust = 150, craft = 1000, price = 799, color = Color3.fromHex("FF4F7A") },
+	{ key = "Rare", weight = 70, dust = 10, craft = 60, gems = 300, color = Color3.fromHex("4B9BFF") },
+	{ key = "Epic", weight = 22, dust = 25, craft = 150, gems = 600, color = Color3.fromHex("36D399") }, -- emerald, not purple (M30b)
+	{ key = "Legendary", weight = 7, dust = 60, craft = 400, gems = 1200, color = Color3.fromHex("FFC23A") },
+	{ key = "Mythic", weight = 1, dust = 150, craft = 1000, gems = 2400, color = Color3.fromHex("FF4F7A") },
 }
 function Shared.rarity(key: string?): { [string]: any }?
 	for _, tier in Shared.Rarities do
@@ -1236,10 +1232,48 @@ function Shared.timeLeft(seconds: number): string
 	return "ended"
 end
 
--- M35: the one-day rent price of a Legendary or Mythic gun skin ({ robux, sparks }), or nil.
-function Shared.rentPrice(id: string): { robux: number, sparks: number }?
+-- M35: the one-day rent price of a Legendary or Mythic gun skin ({ gems, sparks }), or nil.
+function Shared.rentPrice(id: string): { gems: number, sparks: number }?
 	local item = Shared.cosmetic("Gun", id)
 	return item and item.rarity and item.source ~= "hof" and Shared.C.Rent[item.rarity] or nil -- M46: never rent the reward
+end
+
+-- M51: the Dawn Gem packs (developer products, Shop order). `bonus` is the extra over 3 gems a
+-- Robux, in percent, as shown. The first buy of each pack gives double (Data.gemPacks).
+Shared.GemPacks = {
+	{ key = "Pack80", robux = 80, gems = 240, bonus = 0 },
+	{ key = "Pack400", robux = 400, gems = 1300, bonus = 8 },
+	{ key = "Pack800", robux = 800, gems = 2700, bonus = 12 },
+	{ key = "Pack1700", robux = 1700, gems = 6000, bonus = 18 },
+	{ key = "Pack4500", robux = 4500, gems = 16800, bonus = 24 },
+}
+-- The gems a pack's receipt gives: ("Pack400", false) -> 1300; ("Pack400", true) -> 2600; ("Hint", _) -> nil.
+function Shared.gemsFor(key: string, firstBuy: boolean): number?
+	for _, pack in Shared.GemPacks do
+		if pack.key == key then
+			return if firstBuy then pack.gems * 2 else pack.gems
+		end
+	end
+	return nil
+end
+-- The gem price of one thing, or nil when gems cannot buy it. The server charges this; the HUD
+-- shows it. ("Skin", "GunEmber") -> 600: a crate skin with no `source` (earned, Hall of Fame and
+-- free ones -> nil); ("Crate", 1) -> 160, ("Crate", 10) -> 1440, other counts -> nil;
+-- ("Rent", "GunCrown") -> 150 (rentPrice); ("Vip") -> 600.
+function Shared.gemPrice(kind: string, arg: any): number?
+	if kind == "Skin" then
+		local item = typeof(arg) == "string" and Shared.cosmetic("Gun", arg)
+		local tier = item and not item.source and Shared.rarity(item.rarity)
+		return tier and tier.gems or nil
+	elseif kind == "Crate" then
+		return if arg == 1 then Shared.C.CrateGems elseif arg == 10 then Shared.C.Crate10Gems else nil
+	elseif kind == "Rent" then
+		local price = typeof(arg) == "string" and Shared.rentPrice(arg)
+		return price and price.gems or nil
+	elseif kind == "Vip" then
+		return Shared.C.VipGems
+	end
+	return nil
 end
 
 -- M31b: a glowing part that grows and fades out, for rings and impact bursts.
@@ -1772,8 +1806,25 @@ function Shared.selfTest()
 		assert(Shared.timeLeft(seconds) == text, "timeLeft(" .. seconds .. ") = " .. Shared.timeLeft(seconds))
 	end
 	local crown, galaxy = Shared.rentPrice("GunCrown"), Shared.rentPrice("GunGalaxy")
-	assert(crown and crown.robux == 49 and crown.sparks == 400 and galaxy and galaxy.robux == 25 and galaxy.sparks == 150, "rentPrice Mythic and Legendary")
+	assert(crown and crown.gems == 150 and crown.sparks == 400 and galaxy and galaxy.gems == 75 and galaxy.sparks == 150, "rentPrice Mythic and Legendary")
 	assert(Shared.rentPrice("GunArctic") == nil and Shared.rentPrice("ShotSupernova") == nil and Shared.rentPrice("Nope") == nil, "rentPrice nil")
+	-- M51: Dawn Gems
+	for _, row in { { "Pack80", false, 240 }, { "Pack80", true, 480 }, { "Pack400", false, 1300 }, { "Pack400", true, 2600 }, { "Pack800", true, 5400 }, { "Pack1700", false, 6000 }, { "Pack4500", true, 33600 } } do
+		assert(Shared.gemsFor(row[1], row[2]) == row[3], "gemsFor(" .. row[1] .. ", " .. tostring(row[2]) .. ")")
+	end
+	assert(Shared.gemsFor("Hint", true) == nil and Shared.gemsFor("Nope", false) == nil, "gemsFor not a pack")
+	for _, pack in Shared.GemPacks do -- the bonus shown is the real one, rounded to within a point
+		local real = (pack.gems / (pack.robux * 3) - 1) * 100
+		assert(math.abs(pack.bonus - real) < 1, "bonus of " .. pack.key)
+		assert(Shared.C.Products[pack.key] ~= nil, "no product key for " .. pack.key)
+	end
+	for _, row in { { "Skin", "GunArctic", 300 }, { "Skin", "GunEmber", 600 }, { "Skin", "GunGalaxy", 1200 }, { "Skin", "GunCrown", 2400 }, { "Crate", 1, 160 }, { "Crate", 10, 1440 }, { "Rent", "GunGalaxy", 75 }, { "Rent", "GunCrown", 150 }, { "Vip", nil, 600 } } do
+		assert(Shared.gemPrice(row[1], row[2]) == row[3], "gemPrice(" .. row[1] .. ", " .. tostring(row[2]) .. ")")
+	end
+	for _, row in { { "Skin", "GunAurora" }, { "Skin", "GunJade" }, { "Skin", "GunSoundcheck" }, { "Skin", "ShotEmber" }, { "Skin", "Nope" }, { "Skin", 5 }, { "Crate", 2 }, { "Crate", "1" }, { "Crate", 10.5 }, { "Rent", "GunArctic" }, { "Rent", 7 }, { "Nope", "GunCrown" } } do
+		assert(Shared.gemPrice(row[1], row[2]) == nil, "gemPrice(" .. row[1] .. ", " .. tostring(row[2]) .. ") is nil")
+	end
+	assert(Shared.C.Crate10Gems == Shared.C.CrateGems * 9, "ten pulls for the price of nine")
 	assert(Shared.hintText(1, 0, "Solo") == "Press E. Night jumps go higher. Climb the big stone step.", "hintText(1,0)")
 	assert(Shared.hintText(4, 1, "Duo") == "Pick different lanes. Jump, then press E at take-off.", "hintText(4,1,Duo)")
 	assert(Shared.hintText(4, 1, "Solo") == "Jump toward the lamp whose colour is NOT the stone you stand on.", "hintText(4,1,Solo)")

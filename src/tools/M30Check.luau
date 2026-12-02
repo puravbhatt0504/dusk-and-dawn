@@ -106,15 +106,15 @@ report("Sakura SkinFx on the tool and the view", sakura == "GunSakura" and fxOk,
 	string.format("rolled %s, tool fx %d, view fx %s", tostring(sakura), if lens() then fxCount(lens().Barrel) else -1, if view and view:FindFirstChild("Barrel") then fxCount(view.Barrel) else "no view"))
 humanoid:UnequipTools()
 
-local stamp = tostring(os.time()) .. "_" .. math.random(1, 1e6)
+-- M51: one pull for 160 gems (the gems are put back to what they were).
+local gemsBefore = remotes.TestRewards:InvokeServer("gems", (player:GetAttribute("Gems") or 0) + 160) - 160
 local before = skins() .. "|" .. dust()
-local first = remotes.TestBuy:InvokeServer("GunCrate", "crate_" .. stamp)
-task.wait(0.5)
-local mid = skins() .. "|" .. dust()
-local second = remotes.TestBuy:InvokeServer("GunCrate", "crate_" .. stamp)
-task.wait(0.5)
-report("crate receipt granted once", string.find(first, "PurchaseGranted") ~= nil and string.find(second, "PurchaseGranted") ~= nil and mid ~= before and skins() .. "|" .. dust() == mid,
-	string.format("%s / %s; %s -> %s -> %s", first, second, before, mid, skins() .. "|" .. dust()))
+remotes.BuyWithGems:FireServer("Crate", 1)
+waitFor(function()
+	return player:GetAttribute("Gems") == gemsBefore
+end, 3)
+report("one crate pull for 160 gems", player:GetAttribute("Gems") == gemsBefore and skins() .. "|" .. dust() ~= before,
+	string.format("Gems %s (was %d); %s -> %s", tostring(player:GetAttribute("Gems")), gemsBefore, before, skins() .. "|" .. dust()))
 
 local result = menu.Reel.Result
 local reelOk = waitFor(function()

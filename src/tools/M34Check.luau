@@ -1,7 +1,7 @@
 -- M34Check (PLAN.md M34): press Play (1 player), then paste the whole file into the Command Bar
--- (it runs on the client). VIP: the VIP30 receipt (stacking, granted once), the tag, the
--- second free spin and the Shop's VIP card. Prints one PASS or FAIL line per check, then
--- "done". About 10 seconds. Uses the Studio-only TestRewards, TestBuy, TestGoToLevel and TestMenu hooks.
+-- (it runs on the client). VIP: bought with 600 gems (M51; stacking), the tag, the second free
+-- spin and the Shop's VIP card. Prints one PASS or FAIL line per check, then "done". About 12
+-- seconds. Uses the Studio-only TestRewards, TestGoToLevel and TestMenu hooks; the gems end as they were.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(ReplicatedStorage.Shared)
@@ -54,25 +54,30 @@ local second = test:InvokeServer("spin", 0)
 report("not VIP: no tag, one free spin", left() <= 0 and tag() == nil and first ~= nil and second == nil,
 	string.format("left %d s, tag %s, spins %s then %s", left(), tostring(tag() ~= nil), tostring(first), tostring(second)))
 
--- The receipt: 30 days, granted once per PurchaseId, stacking.
-local stamp = tostring(os.time()) .. "_" .. math.random(1, 1e6)
-local decision = remotes.TestBuy:InvokeServer("VIP30", "vip_" .. stamp)
+-- M51: 600 gems buy 30 days, stacking (one gem purchase a second).
+local gemsBefore = test:InvokeServer("gems", (player:GetAttribute("Gems") or 0) + 2 * Shared.C.VipGems) - 2 * Shared.C.VipGems
+remotes.BuyWithGems:FireServer("Vip")
+waitFor(function()
+	return left() > 0
+end, 3)
 settle()
 waitFor(tag, 2)
-report("VIP30: 30 days, the tag, no Roblox name", string.find(decision, "PurchaseGranted") ~= nil and math.abs(left() - 30 * DAY) < 5 and tag() ~= nil
-	and displayType() == Enum.HumanoidDisplayDistanceType.None, string.format("%s, left %.0f s, tag %s, name %s", decision, left(), tostring(tag() ~= nil), tostring(displayType())))
+local gemsNow = player:GetAttribute("Gems")
+report("VIP for 600 gems: 30 days, the tag, no Roblox name", gemsNow == gemsBefore + Shared.C.VipGems and math.abs(left() - 30 * DAY) < 5 and tag() ~= nil
+	and displayType() == Enum.HumanoidDisplayDistanceType.None, string.format("Gems %s, left %.0f s, tag %s, name %s", tostring(gemsNow), left(), tostring(tag() ~= nil), tostring(displayType())))
 local name = tag() and tag():FindFirstChild("Name")
 local shown = if name then name.Text else "no Name label"
 report("the tag reads VIP over the display name", tag() ~= nil and tag().Badge.Text == "VIP" and name ~= nil and name.Text == player.DisplayName, shown)
-local before = player:GetAttribute("VipUntil")
-decision = remotes.TestBuy:InvokeServer("VIP30", "vip_" .. stamp)
-settle()
-report("the same receipt again: granted, no more time", string.find(decision, "PurchaseGranted") ~= nil and player:GetAttribute("VipUntil") == before,
-	string.format("%s, VipUntil %s -> %s", decision, tostring(before), tostring(player:GetAttribute("VipUntil"))))
-decision = remotes.TestBuy:InvokeServer("VIP30", "vip2_" .. stamp)
-settle()
-report("a second VIP30 adds 30 days", string.find(decision, "PurchaseGranted") ~= nil and math.abs(left() - 60 * DAY) < 5,
-	string.format("%s, left %.0f s", decision, left()))
+task.wait(1.1)
+remotes.BuyWithGems:FireServer("Vip")
+waitFor(function()
+	return left() > 45 * DAY
+end, 3)
+report("a second VIP adds 30 days", player:GetAttribute("Gems") == gemsBefore and math.abs(left() - 60 * DAY) < 5,
+	string.format("Gems %s, left %.0f s", tostring(player:GetAttribute("Gems")), left()))
+remotes.BuyWithGems:FireServer("Vip") -- no gems left (and too soon): refused
+task.wait(0.5)
+report("no gems: refused", player:GetAttribute("Gems") == gemsBefore and math.abs(left() - 60 * DAY) < 5, string.format("left %.0f s", left()))
 
 -- VIP: two free spins a day.
 test:InvokeServer("vip", 30 * DAY)
@@ -88,25 +93,25 @@ report("VIP: two free spins, then refused", a ~= nil and b ~= nil and c == nil a
 
 -- The Shop's VIP card and the Menu badge, in the lobby (the lobby's Shop is open).
 player:SetAttribute("TestMenu", "Shop")
-local shop = menu:WaitForChild("Shop")
+local shop = menu:WaitForChild("Shop"):WaitForChild("List") -- M51: the Shop scrolls
 local card = shop:FindFirstChild("VipCard")
 waitFor(function()
 	return card ~= nil and string.find(card.VipStatus.Text, "days left") ~= nil
 end, 2)
-report("Shop in the lobby: VIP card while VIP", ReplicatedStorage:GetAttribute("Phase") == "Lobby" and card ~= nil and card.Visible and string.find(card.VipStatus.Text, "days left") ~= nil and card.VipBuy.Text == "+30 days R$199"
+report("Shop in the lobby: VIP card while VIP", ReplicatedStorage:GetAttribute("Phase") == "Lobby" and card ~= nil and card.Visible and string.find(card.VipStatus.Text, "days left") ~= nil and card.VipBuy.Text == "+30 days 600 Gems"
 	and menu.VipBadge.Visible, if card then card.VipStatus.Text .. " / " .. card.VipBuy.Text .. " / badge " .. tostring(menu.VipBadge.Visible) else "no VipCard")
 test:InvokeServer("vip", -1)
 settle()
 waitFor(function()
-	return card ~= nil and card.VipBuy.Text == "R$199"
+	return card ~= nil and card.VipBuy.Text == "600 Gems"
 end, 2)
-report("VIP ended: R$199, no badge, no tag", card ~= nil and card.VipBuy.Text == "R$199" and not menu.VipBadge.Visible and tag() == nil
+report("VIP ended: 600 Gems, no badge, no tag", card ~= nil and card.VipBuy.Text == "600 Gems" and not menu.VipBadge.Visible and tag() == nil
 	and displayType() == Enum.HumanoidDisplayDistanceType.Viewer, if card then card.VipBuy.Text .. " / badge " .. tostring(menu.VipBadge.Visible) .. " / tag " .. tostring(tag() ~= nil) else "no VipCard")
 local passTop = shop:FindFirstChild("LanternSkinsCard")
 local link = shop:FindFirstChild("SkinsLink")
-local page = shop.AbsoluteSize.Y / menu.UIScale.Scale
-local bottom = if link then link.Position.Y.Offset + link.Size.Y.Offset else -1
-report("the Shop fits its page", passTop ~= nil and link ~= nil and bottom <= page + 1, string.format("link ends at %d, page %d", bottom, math.floor(page)))
+local bottom = if link then link.AbsolutePosition.Y + link.AbsoluteSize.Y - shop.AbsolutePosition.Y + shop.CanvasPosition.Y else -1
+report("the Shop scrolls down to the Crates link", passTop ~= nil and link ~= nil and bottom <= shop.AbsoluteCanvasSize.Y + 1,
+	string.format("link ends at %d, canvas %d", bottom, shop.AbsoluteCanvasSize.Y))
 player:SetAttribute("TestMenu", "Close")
 
 -- Level 1 before the first checkpoint: the Shop stays closed.

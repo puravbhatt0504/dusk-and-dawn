@@ -823,8 +823,7 @@ Check: a run with a Skip shows "Unranked" and does not change `Data.top("Solo", 
 |---|---|---|---|
 | `SkipLevel` | developer product | 35 | team goes to the next level; run unranked |
 | `Hint` | developer product | 10 | 10 s view of the other world; first hint per level free |
-| `VIP30` | developer product | 199 | 30 days of VIP: gold tag and name, a second free daily spin; buying again adds 30 days (M34) |
-| `RentLegendary` / `RentMythic` | developer products | 25 / 49 | 1 day of the chosen Legendary or Mythic gun skin; also 150 / 400 Sparks (M35) |
+| `Pack80` / `Pack400` / `Pack800` / `Pack1700` / `Pack4500` | developer products | 80 / 400 / 800 / 1700 / 4500 | 240 / 1300 / 2700 / 6000 / 16800 Dawn Gems; the first buy of each pack gives double (M51). Gems buy gun skins, Portal Crate pulls, rentals and VIP; they replace the M30 `GunCrate` product and per-skin passes, the M34 `VIP30` and the M35 `RentLegendary` / `RentMythic` products, which are not made |
 | `FlashPack` | game pass | 99 | extra switch flash styles |
 | `OutlineTints` | game pass | 50 | inner tint colour inside your Highlight (FillTransparency 0.8). The outline itself stays gold/blue because it tells players which world you are in |
 | `Trails` | game pass | 79 | movement trails |
@@ -1693,6 +1692,66 @@ Files: `Shared` (`ownsAll`, a selfTest assert), `Shop` (`owns`, `canEquip`), `HU
 - `HUDClient`: `ownedPasses()` adds every `C.Passes` key and every `rarity` item of Gun and Shot; `wearable` counts shards as `math.huge`. Display only; the server decides.
 - Edge cases: a group-owned experience gives nobody everything; a client setting `TestOwnsAll` changes only its own display (attributes do not replicate up), and live the attribute is ignored. Includes GunSoundcheck (the Hall of Fame skin). VIP, Sparks, Dust and shards themselves are not given.
 Check: `src/tools/M49Check.luau` (Play as the owner, Server Command Bar `workspace:SetAttribute("TestOwnsAll", true)`, then the client Command Bar): PASS lines owner TestOwnsAll set, someone else, Studio without the attribute off, server every item equips (every item of every slot, `Eq<Slot>` follows within 1 s), Wardrobe every card Equip or Worn, looks put back; `done: 0 failed`. Live: the owner's Wardrobe shows Equip on every card.
+
+**M51. Dawn Gems** (owner, 1 Dec 2026: a currency players buy with Robux and spend on skins, crate pulls, rentals and VIP; everything paid in Robux directly before is paid in gems; picked: the name "Dawn Gems" (Star Shards stay the hidden one-per-level collectible), Roblox-scale prices with gacha structure, 3 gems a Robux, a pull 160 gems). Supersedes the Robux paths of M30 (the `GunCrate` product, the 22 per-skin passes), M34 (`VIP30`) and M35 (`RentLegendary`, `RentMythic`, `rentPending`); none of those ids was ever made, so nobody owns one. Kept as they are: Sparks (earned, never sold), the Spark Crate, Dust and crafting, the M49 owner rule, `SkipLevel` and `Hint` (Robux products, not on the owner's list). **Decision: the four cosmetic passes (FlashPack, OutlineTints, Trails, LanternSkins) stay Robux game passes**: they are permanent account unlocks Roblox already tracks, the M44 `promptPass` path and `Shop.owns` keep working unchanged, and moving them would add a second ownership store for no player gain.
+Files: `Shared` (`C.Products`, `C.Passes`, `C.CrateGems`, `C.Crate10Gems`, `C.VipGems`, `C.Rent`, `Rarities`, `GemPacks`, `gemsFor`, `gemPrice`, selfTest), `Data` (defaults `gems`, `gemPacks`; `rentPending` gone), `Shop` (`refreshSkins`, `rent`, `buyWithGems`, `grant`, `init`), `Rewards` (the `RequestVip` prompt gone; `TestRewards` actions `gems`, `failed`, `keep`, `restore`), `GameServer` (the `RequestCrate` prompt gone), `HUDClient` (gem badge, `GemConfirm`, `askGems`, `promptPack`, the Shop list, Crates pull buttons, Buy and Rent buttons, `wardrobeOffer`, the reel text, `TestAsk`), `M30Check`, `M34Check`, `M35Check`, `M44Check` (their Robux lines now use gems), the new `src/tools/M51Check.luau`, `check_luau.py`. No `SetupPlace` change: the one new remote is made by `Shop.init`.
+
+*Prices* (`Shared`; the server charges `gemPrice`, the HUD shows the same function):
+| Thing | Was | Now |
+|---|---|---|
+| Rare / Epic / Legendary / Mythic skin (`Rarities[i].gems`, replaces `price`) | 99 / 199 / 399 / 799 R$ pass | 300 / 600 / 1200 / 2400 gems |
+| Portal Crate pull (`C.CrateGems`) / 10 pulls (`C.Crate10Gems`, the price of 9) | 49 R$ | 160 / 1440 gems |
+| 1-day rental Legendary / Mythic (`C.Rent[tier].gems`; `sparks` 150 / 400 unchanged) | 25 / 49 R$ | 75 / 150 gems |
+| 30 days of VIP (`C.VipGems`; `C.VipDays` 30) | 199 R$ | 600 gems |
+
+- `Shared.GemPacks` (Shop order): `{ key, robux, gems, bonus }` = Pack80 80 240 0; Pack400 400 1300 8; Pack800 800 2700 12; Pack1700 1700 6000 18; Pack4500 4500 16800 24. `bonus` is the shown percent over 3 gems a Robux (true value within 1 point: 8.3, 12.5, 17.6, 24.4).
+- `Shared.gemsFor(key, firstBuy)` -> gems of that pack, doubled when `firstBuy`; nil for any other key. `("Pack400", false)` -> 1300; `("Pack400", true)` -> 2600; `("Pack80", true)` -> 480; `("Pack4500", true)` -> 33600; `("Hint", true)` -> nil.
+- `Shared.gemPrice(kind, arg)` -> gems or nil (nil = gems cannot buy it). `("Skin", "GunArctic")` -> 300; `("Skin", "GunCrown")` -> 2400; `("Skin", "GunAurora")` (earned), `("Skin", "GunJade")` (free), `("Skin", "GunSoundcheck")` (Hall of Fame), `("Skin", "ShotEmber")`, `("Skin", 5)` -> nil; `("Crate", 1)` -> 160; `("Crate", 10)` -> 1440; `("Crate", 2)`, `("Crate", "1")`, `("Crate", 10.5)` -> nil; `("Rent", "GunGalaxy")` -> 75; `("Rent", "GunCrown")` -> 150; `("Rent", "GunArctic")` -> nil; `("Vip")` -> 600; `("Nope", x)` -> nil.
+
+*Saved* (5.7): `gems = 0`; `gemPacks = {}` (pack key -> true once bought). Player attributes (set by `Shop.refreshSkins`): `Gems` (number), `GemPacks` ("Pack400,Pack80", sorted).
+
+*Buying gems* (`Shop.grant`, `ProcessReceipt`), for a pack key:
+1. A PurchaseId in `purchases` already (`Data.hasPurchase`): `Data.save`; saved -> `PurchaseGranted` (granted before), not saved -> `NotProcessedYet`.
+2. The load failed (`_failed`, in Studio too): `NotProcessedYet`, nothing given.
+3. Else `gems += gemsFor(key, not gemPacks[key])`, `gemPacks[key] = true`, attributes, toast "+2600 Dawn Gems (first buy: double!)" or "+1300 Dawn Gems", `Data.addPurchase`, then `Data.save`: saved -> `PurchaseGranted`; not saved -> `NotProcessedYet` (the gems stay in this session; Roblox's retry finds the PurchaseId, step 1, and saves; if the server dies first nothing was saved, so the retry grants once on the next join).
+Other keys (`SkipLevel`, `Hint`, `AdSpin`) are unchanged. A receipt for `GunCrate`, `VIP30` or `Rent*` is now an unknown product: warning, `NotProcessedYet`.
+
+*Spending gems*: the client sends only `BuyWithGems(kind, arg)` (RemoteEvent made in `Shop.init`; one request a second per player, `typeof(kind) == "string"`). `Shop.buyWithGems(player, kind, arg)` -> true when done; it never reads a price from the client.
+- Refused, nothing taken: no data, `gemPrice` nil, `gems < price`; `"Skin"` already owned (`ownsSkin`, so the M49 owner too); `"Crate"` with `CratesAllowed ~= true` (server-set, the PolicyService gate of M30 stays: gem crates are still paid random items); `"Vip"` when `Rewards.addVip` refuses (a failed load outside Studio; the gems go back).
+- `"Skin"`: into `gunSkins`, toast "Bought Ember!". `"Crate"` (1 or 10): that many `openCrate` rolls (duplicates give Dust as before), then `Notify "Crate" { id, duplicate, dust, pulls, new }`: `id` the rarest pull (first of equals), `dust` the total, `new` the count of new skins. `"Rent"`: `Shop.rent(player, id, "Gems")`: refused when owned or `gems < C.Rent[tier].gems`, else gems taken and `giveRental` at once. `"Vip"`: `Rewards.addVip` (30 days on top). The gems are taken before anything that can yield, then `refreshSkins` and `Data.save`.
+- `RequestRent(id, "Sparks" | "Gems")` stays; `"Robux"` is refused.
+
+*HUD*: every place shows the gem price before buying, and nothing is spent without a second press.
+- `GemBadge` at the Menu's top right (cyan 5CE1E6, left of `VipBadge`): "<n> Gems".
+- `askGems(kind, arg)`: `GemConfirm` (covers the Menu, ZIndex 50) says "Buy Ember for 600 Dawn Gems?\nYou have 1300." with "Yes, buy" (fires `BuyWithGems`) and "Cancel"; with too few gems "Ember costs 600 Dawn Gems.\nYou have 200." and "Get Gems" (opens the Shop tab). Names: Skin "Ember", Rent "Crown for 1 day", Crate "1 crate pull" / "10 crate pulls", Vip "30 days of VIP".
+- Shop tab: a scrolling `List` (packs, VipCard, the 4 pass cards, SkinsLink, ShopNote; `refreshShop` hides all but ShopNote in Level 1 before the first checkpoint). `GemPacks` row: 5 cards "<gems> Gems", "+<bonus>% bonus" (blank for Pack80), gold "First buy: x2!" until that pack is in `GemPacks`, and a gold "R$<robux>" button (`promptPack`: id 0 -> toast "Not on sale yet", else Roblox's own window). `VipBuy` "600 Gems" / "+30 days 600 Gems" -> `askGems("Vip")`.
+- Crates tab: `OpenCrate` "1 pull\n160 Gems" and `OpenCrate10` "10 pulls\n1440 Gems" -> `askGems("Crate", n)`, both hidden with `RegionNote` shown when not `CratesAllowed`; the odds stay on the card and per skin. A skin row's `Buy` "<gems> Gems" -> `askGems("Skin", id)`. The reel of a 10-pull lands on the rarest and reads "Best of 10: Crown (Mythic)! 3 new, +45 Dust" (text size 20).
+- Wardrobe: a crate skin's strip "<gems> Gems" (`wardrobeOffer` -> `("GunEmber", "600 Gems")`, `("FlashPack", "R$99")` for pass items) -> `askGems`; pass items keep `promptPass`. `RentGems` "75 Gems" (was `RentRobux`) -> `askGems("Rent", id)`; `RentSparks` unchanged. Lock line "Locked: crate, Craft 150 or 600 Gems".
+- Studio hook `TestAsk` = "Skin GunEmber", "Crate 10", "Rent GunCrown" or "Vip" calls `askGems` as that button would.
+
+Edge cases:
+| Situation | Result |
+|---|---|
+| Client fires a made-up price, kind or count | the price is `gemPrice` on the server; unknown -> refused, nothing taken |
+| Two quick presses | one request a second; the second also finds the skin owned or the gems gone |
+| Roblox reports a pack receipt twice | `purchases` has its PurchaseId: granted once |
+| The save after a pack fails | `NotProcessedYet`; the retry saves (or, after a crash, grants on the next join) |
+| The load failed | packs refused (`NotProcessedYet`); the default data has 0 gems, so nothing can be spent |
+| Restricted region (`CratesAllowed` false) | no pull buttons; `BuyWithGems("Crate", n)` refused; skins still buy and craft |
+| The owner (M49) | every skin reads owned, so a skin buy is refused (no gems taken); pulls, rentals and VIP work as for anyone |
+| A rented skin bought | allowed (renting is not owning); the rental keeps running |
+
+Check: `Shared.selfTest` asserts the `gemsFor`, `gemPrice` and bonus examples above and `Crate10Gems == 9 * CrateGems`. `python -I src/tools/check_luau.py . <outdir>` prints OK for every file. `src/tools/M51Check.luau` (Play, 1 player, Studio API access on, client Command Bar; about 50 s) keeps the saved data at the start (`TestRewards "keep"`) and puts it back at the end (`"restore"`: every saved field but `purchases`, then saved; it re-equips the gun worn before) and prints `done: 0 failed`. Its PASS lines: "Shared.selfTest"; "kept the saved data"; "first Pack400: 2600 gems" (from 0 with packs forgotten; `GemPacks` has Pack400); "the same receipt again: granted, no more gems"; "second Pack400: 1300 more" (3900); "first Pack80: 480" (4380); "a failed load: not processed, no gems"; "Shop: packs, prices, first-buy tags" (Pack400 "R$400", "1300 Gems", no first tag; Pack1700 "+18% bonus" with it; badge "4380 Gems"); "confirm: price and balance, nothing spent"; "confirm: too few gems says so"; "Rare skin for 300 gems" (4080); "an owned skin again: refused"; "forged requests refused" (GunAurora, GunJade, 3 pulls, -10 pulls, a Rare rental, kind "Gems"); "10 pulls for 1440 gems" (2640, skins or Dust changed, the reel "Best of 10"); "159 gems: one pull (160) refused"; "Mythic rental for 150 gems" (1 day within 5 s); "VIP for 600 gems: 30 more days"; "no gems: VIP refused"; "saved data put back" (Gems, GunSkins, Dust, VipUntil, no new `Rent<id>`, EqGun). `M30Check`, `M34Check`, `M35Check` and `M44Check` stay at 0 failed with their gem lines (each sets its own gems and ends with the gems it started with). Seen by eye: the pack row, the badge, the confirm box and the 10-pull reel on a 1280 x 720 screen and at 812 x 375 (`TestViewport`).
+
+Not done (the owner, on Creator Hub, Monetization -> Developer Products; then the ids in `Shared.C.Products`): create these 5 developer products. Until an id is set its button toasts "Not on sale yet".
+| Product name | Key in `Shared.C.Products` | Price |
+|---|---|---|
+| 240 Dawn Gems | `Pack80` | 80 R$ |
+| 1300 Dawn Gems | `Pack400` | 400 R$ |
+| 2700 Dawn Gems | `Pack800` | 800 R$ |
+| 6000 Dawn Gems | `Pack1700` | 1700 R$ |
+| 16800 Dawn Gems | `Pack4500` | 4500 R$ |
+Do not create the `GunCrate`, `VIP30`, `RentLegendary` or `RentMythic` products or the per-skin passes. The four cosmetic passes (FlashPack 99, OutlineTints 50, Trails 79, LanternSkins 129) are still to be made as before. The store description and design/monetization.md should mention Dawn Gems and the crate odds; not changed here.
 
 **M52. Spin from the lobby wheel** (owner, 2 Dec 2026: "let users spin the wheel from lobby"). Files: `HUDClient` only (the block that draws `LobbyWheel` on `WheelScreen`).
 - A client-made `ProximityPrompt` `SpinPrompt` on `LobbyDecor.SpinWheel.WheelBase`: ActionText "Spin", ObjectText "Daily Spin", F / gamepad X / a tap, HoldDuration 0, range 12, no line of sight. Triggered -> `openMenu()`, `showTab("Rewards")`, then `spinNow()`, the Spin button's own handler: it fires `SpinWheel` when `FreeSpin` is true or `Spins` > 0 and the wheel is not already turning (owner, 2 Dec 2026: "Spin straight away"). The server decides as before.
