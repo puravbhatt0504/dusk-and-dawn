@@ -133,12 +133,28 @@ local function updateTimer()
 end
 RunService.RenderStepped:Connect(updateTimer)
 -- The system pointer shows only while the Menu or the Finish screen frees the mouse (M19);
--- in play the Crosshair is the aim.
+-- in play the Crosshair is the aim. M53: Ctrl turns the pointer on and off in play too; a
+-- visible Modal button is what lets first person give the mouse up (as the Menu's Close does).
+local pointerFree = Instance.new("TextButton")
+pointerFree.Name = "PointerFree"
+pointerFree.Size = UDim2.new(0, 0, 0, 0)
+pointerFree.BackgroundTransparency = 1
+pointerFree.Text = ""
+pointerFree.Modal = true
+pointerFree.Visible = false
+pointerFree.Parent = hud
+ContextActionService:BindAction("FreePointer", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		pointerFree.Visible = not pointerFree.Visible
+	end
+	return Enum.ContextActionResult.Pass
+end, false, Enum.KeyCode.LeftControl, Enum.KeyCode.RightControl)
 local controlsCard: Frame? = nil -- M50: made with the tutorial code below
 RunService.RenderStepped:Connect(function()
 	UserInputService.MouseIconEnabled = menu.Visible
 		or finish.Visible
 		or pvpResult.Visible
+		or pointerFree.Visible
 		or player:GetAttribute("Inspecting") == true
 		or (controlsCard ~= nil and controlsCard.Visible)
 end)
@@ -1203,6 +1219,7 @@ hub.Parent = wheel
 -- M37: the lobby's Spin Wheel shows a copy of this wheel on LobbyDecor's WheelScreen, and the
 -- LobbySpin models (the fountain disc, the armory guns) turn here, the same on every screen.
 local lobbyWheel: Frame? = nil
+local spinNow: (() -> ())? = nil -- set below, with the Spin button
 task.spawn(function()
 	local decor = workspace:WaitForChild("LobbyDecor", 30)
 	local screen = decor and decor:FindFirstChild("WheelScreen", true)
@@ -1220,6 +1237,27 @@ task.spawn(function()
 	copy.Parent = gui
 	gui.Parent = screen
 	lobbyWheel = copy
+	-- The lobby wheel opens the Rewards tab and spins at once when a spin is left (F, gamepad X, or a tap).
+	local base = screen.Parent:FindFirstChild("WheelBase")
+	if base then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "SpinPrompt"
+		prompt.ActionText = "Spin"
+		prompt.ObjectText = "Daily Spin"
+		prompt.KeyboardKeyCode = Enum.KeyCode.F
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = base
+		prompt.Triggered:Connect(function()
+			openMenu()
+			showTab("Rewards")
+			if spinNow then
+				spinNow()
+			end
+		end)
+	end
 end)
 RunService.RenderStepped:Connect(function()
 	local t = workspace:GetServerTimeNow()
@@ -1292,11 +1330,12 @@ local function spinTo(prize: { [string]: any })
 	end)
 	tween:Play()
 end
-spinButton.Activated:Connect(function()
+spinNow = function()
 	if not spinning and (player:GetAttribute("FreeSpin") == true or (player:GetAttribute("Spins") or 0) > 0) then
 		spinRemote:FireServer()
 	end
-end)
+end
+spinButton.Activated:Connect(spinNow)
 adButton.Activated:Connect(function()
 	watchAdRemote:FireServer() -- the server checks the cap, the region and the product id
 end)
