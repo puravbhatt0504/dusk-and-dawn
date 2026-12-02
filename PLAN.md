@@ -1836,6 +1836,17 @@ Check (Play, client Command Bar): `local p = workspace.LobbyDecor.SpinWheel.Whee
 - Edge cases: Ctrl while typing in chat -> nothing (ContextActionService skips focused TextBoxes). Ctrl with the Menu open -> the pointer stays free either way; after Close it is free only if Ctrl left it on. A click on the world while free still fires the held gun (toward the crosshair), as before. Phones and gamepads have no pointer; no button is added.
 Check (Play, PC): Ctrl -> `game.Players.LocalPlayer.PlayerGui.HUD.PointerFree.Visible` true, `UserInputService.MouseIconEnabled` true, the pointer shows and moves freely and the camera does not turn (the Modal button frees it; the `MouseBehavior` property itself stays LockCenter); Ctrl again -> false, false, no pointer, and the camera turns with the mouse. Seen in Studio 2 Dec 2026: true/true with the pointer following the mouse, then false/false.
 
+**M54. Levels 8 to 10** (owner, 2 Dec 2026: "approve level 8-10 mockups"). Status: APPROVED, NOT BUILT. The contracts are `design/levels/level-8-mirage-mesas.md`, `level-9-cinder-isles.md` and `level-10-dawnspire.md` (each part's size, position and world, the hints, the solve times and the Done checks); the page `design/levels/levels-8-10-wireframes.html` draws them, and where they differ the contracts win. The owner took every suggested answer of the page's section 5:
+1. Level 8 layout 8-A (open canyon island). 2. Level 9 layout 9-A (caldera ring). 3. Level 10 layout 10-A (two plains, the clock bridge and the lantern).
+4. Both new mechanics are allowed, an exception to pillar 5: mirrors in Level 8 (the laser code bounces a beam off a `Mirror` of its own world; a plate can turn one 90 degrees) and ember plates in Level 9 (a plate with `HoldTime` stays on that many seconds after you step off).
+5. Site C is "ember" (orange) on Levels 8 to 10, never violet: `sealText("C","C")` on level 8 -> "Ember seal lit! 1 of 3. ...".
+6. Level 10's clock bridge may be the only link between its two halves (waives the island rule of one route per world).
+7. Level 10's pedestals use Orders 10 and up, and "no normal checkpoints after the first pedestal" is waived on islands.
+8. Level origins x = 5000, 5700, 6400 (Level 7 reaches absolute x 4659).
+9. The sealed exit vault goes on Levels 5 and 6 too, as its own follow-up task (it closes the Level 5 early exit).
+Also changes: the level-count limit (1 to 7 today -> 1 to 10), Level Select and the Menu cards, the PvP random-level pool (2 to 7 -> 2 to 10); the run's sunrise moves to Level 10 by itself (the run ends on the highest level).
+Done when each level's check script prints 0 failed: the vault's 26 rays from the Dawn Gate all hit a vault part or a gate with no seal lit and none hits a gate down the passage after the third; each site opens only its own gate, in all 6 orders; each timed site works just in time and fails too late; the part and signal counts match the contract.
+
 ---
 
 ## 8. Document index

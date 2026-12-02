@@ -238,3 +238,4 @@ Day: warm canyon, Sand and Sandstone, terracotta buttes, dry shrubs and cacti-li
 ## Change log
 
 - 1 Dec 2026: written as a wireframe (no build), with the wireframe page `levels-8-10-wireframes.html`.
+- 2 Dec 2026: approved by the owner with every suggested answer of the wireframe page (layouts 8-A, 9-A, 10-A; mirrors and ember plates allowed; site C is ember; origins 5000, 5700, 6400): PLAN.md M54.

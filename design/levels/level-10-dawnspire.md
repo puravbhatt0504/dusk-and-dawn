@@ -199,3 +199,4 @@ Day: pale granite terraces and cobbled paths in a gold dawn haze; the clock face
 ## Change log
 
 - 1 Dec 2026: written as a wireframe (no build).
+- 2 Dec 2026: approved by the owner with every suggested answer of the wireframe page (layouts 8-A, 9-A, 10-A; mirrors and ember plates allowed; site C is ember; origins 5000, 5700, 6400): PLAN.md M54.

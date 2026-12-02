@@ -197,3 +197,4 @@ Day: black cinder shelves under a hazy gold sky, a cooled crust caldera with ste
 ## Change log
 
 - 1 Dec 2026: written as a wireframe (no build).
+- 2 Dec 2026: approved by the owner with every suggested answer of the wireframe page (layouts 8-A, 9-A, 10-A; mirrors and ember plates allowed; site C is ember; origins 5000, 5700, 6400): PLAN.md M54.
