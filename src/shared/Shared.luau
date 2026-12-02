@@ -87,11 +87,12 @@ Shared.C = {
 
 	-- Developer product and game pass ids (PLAN.md 5.9). 0 until they are made on the Creator
 	-- Dashboard; while an id is 0 nothing can be bought and that pass reads as not owned.
-	Products = { SkipLevel = 0, Hint = 0, AdSpin = 0, -- AdSpin: granted by a rewarded video ad (M31)
+	-- Made on the Creator Dashboard 2 Dec 2026, Managed pricing off (fixed prices as in PLAN.md 5.9).
+	Products = { SkipLevel = 3738325274, Hint = 3738325429, AdSpin = 3738325558, -- AdSpin: granted by a rewarded video ad (M31), R$5 if bought
 		-- M51: the Dawn Gem packs (Shared.GemPacks). They replace the GunCrate, VIP30 and Rent
 		-- products and the 22 per-skin passes: skins, crate pulls, rentals and VIP cost gems.
-		Pack80 = 0, Pack400 = 0, Pack800 = 0, Pack1700 = 0, Pack4500 = 0 },
-	Passes = { FlashPack = 0, OutlineTints = 0, Trails = 0, LanternSkins = 0 }, -- stay Robux passes (M51)
+		Pack80 = 3738325696, Pack400 = 3738325775, Pack800 = 3738325824, Pack1700 = 3738325881, Pack4500 = 3738325947 },
+	Passes = { FlashPack = 2104583000, OutlineTints = 2108752351, Trails = 2104462989, LanternSkins = 2108668360 }, -- stay Robux passes (M51)
 	-- M51: Dawn Gems, bought with Robux (3 a Robux), spent on the server (Shared.gemPrice).
 	CrateGems = 160, -- one Portal Crate pull
 	Crate10Gems = 1440, -- ten pulls for the price of nine
