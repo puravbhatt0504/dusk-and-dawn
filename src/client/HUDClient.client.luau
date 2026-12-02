@@ -1406,6 +1406,48 @@ task.spawn(function()
 		end)
 	end
 end)
+-- Owner, 2 Dec 2026 ("let players buy skins in lobby and from showcase in lobby"): each Mythic
+-- Armory gun opens the Wardrobe with that gun in the preview (its Rent and Craft buttons), and the
+-- armory sign opens the Wardrobe to browse and buy any skin. The buying itself is the Wardrobe's.
+local function lobbyPrompt(parent: Instance, action: string, object: string, key: Enum.KeyCode, pad: Enum.KeyCode, skin: string?)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "ShopPrompt"
+	prompt.ActionText = action
+	prompt.ObjectText = object
+	prompt.KeyboardKeyCode = key
+	prompt.GamepadKeyCode = pad
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = parent
+	prompt.Triggered:Connect(function()
+		openMenu()
+		showTab("Wardrobe")
+		pickedPreview = skin or pickedPreview
+		wardrobeList.CanvasPosition = Vector2.zero -- the preview is at the top
+		refreshWardrobe()
+	end)
+	return prompt
+end
+task.spawn(function()
+	local decor = workspace:WaitForChild("LobbyDecor", 30)
+	local armory = decor and decor:FindFirstChild("MythicArmory")
+	if not armory then
+		return
+	end
+	for _, gun in armory:GetChildren() do
+		local id = string.match(gun.Name, "^ArmoryGun_(.+)$")
+		local handle = id and gun:FindFirstChildWhichIsA("BasePart", true)
+		if handle then
+			local item = Shared.crateItem(id)
+			lobbyPrompt(handle, "Rent or craft", item and item.name or id, Enum.KeyCode.F, Enum.KeyCode.ButtonX, id)
+		end
+	end
+	local sign = armory:FindFirstChild("ArmorySign")
+	if sign then
+		lobbyPrompt(sign, "Browse skins", "Wardrobe", Enum.KeyCode.G, Enum.KeyCode.DPadUp).UIOffset = Vector2.new(0, 90) -- under the sign's text
+	end
+end)
 RunService.RenderStepped:Connect(function()
 	local t = workspace:GetServerTimeNow()
 	for _, model in CollectionService:GetTagged("LobbySpin") do

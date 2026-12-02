@@ -71,6 +71,7 @@ FILES = [
     "src/tools/BuildTutorial.luau",
     "src/tools/M50Check.luau",
     "src/tools/M54Check.luau",
+    "src/tools/M55Check.luau",
 ]
 INSTALL = [  # file, service expression, class, name
     ("src/shared/Shared.luau", 'game:GetService("ReplicatedStorage")', "ModuleScript", "Shared"),

@@ -1847,6 +1847,12 @@ Check (Play, PC): Ctrl -> `game.Players.LocalPlayer.PlayerGui.HUD.PointerFree.Vi
 Also changes: the level-count limit (1 to 7 today -> 1 to 10), Level Select and the Menu cards, the PvP random-level pool (2 to 7 -> 2 to 10); the run's sunrise moves to Level 10 by itself (the run ends on the highest level).
 Done when each level's check script prints 0 failed: the vault's 26 rays from the Dawn Gate all hit a vault part or a gate with no seal lit and none hits a gate down the passage after the third; each site opens only its own gate, in all 6 orders; each timed site works just in time and fails too late; the part and signal counts match the contract.
 
+**M55. Buy skins in the lobby** (owner, 2 Dec 2026: "let players buy skins in lobby and from showcase in lobby"). DONE 2 Dec 2026. Files: `HUDClient` (`lobbyPrompt`, after the Spin prompt), `BuildLobbyDecor` (sign subtitle), `src/tools/M55Check.luau`.
+- Client-made `ProximityPrompt`s named `ShopPrompt` (HoldDuration 0, range 10, no line of sight): one on each `LobbyDecor.MythicArmory.ArmoryGun_<id>` ("Rent or craft", ObjectText the gun's crate name, F / gamepad X) opens the Menu on the Wardrobe with that gun in the preview (its Rent and Craft buttons); one on `ArmorySign` ("Browse skins", ObjectText "Wardrobe", G / DPadUp, `UIOffset` (0, 90) so it sits under the sign text) opens the Wardrobe. Buying is the Wardrobe's own, so prices and checks stay server-side. Sign subtitle: "F at a gun: rent it. G: browse all skins".
+- Edge cases: no `LobbyDecor` or `MythicArmory` within 30 s -> no prompts, no error. A gun with no BasePart -> skipped.
+- ponytail: a Command Bar script cannot fire a ProximityPrompt (InputHoldBegin does nothing there), so the press is a hand test.
+Check: M55Check in Play (client) -> "six armory guns 6 guns, 6 with a prompt", "sign browses skins Browse skins G", "done: 0 failed" (2 Dec 2026). By hand: F at the Crown gun opened the Wardrobe previewing Crown with "Rent 1 day 150 Gems / 400 Sparks"; G at the sign opened the Wardrobe.
+
 ---
 
 ## 8. Document index

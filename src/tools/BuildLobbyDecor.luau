@@ -227,7 +227,7 @@ end
 part(armory, "BackWall", V(1, 4, 25), A * CF(-4.6, 2, 0), SLATE, M.Slate, true)
 part(armory, "Roof", V(12, 0.9, 27), A * CF(0, 9.4, 0), SLATE, M.Slate)
 part(armory, "RoofTrim", V(0.15, 0.3, 27), A * CF(6.05, 9.4, 0), GOLD, M.Neon)
-board(armory, "ArmorySign", V(0.4, 2.2, 12), A * CF(6.15, 7.8, 0), Enum.NormalId.Right, "MYTHIC ARMORY", "Rent one for a day: Menu > Wardrobe", HEX("FFD24A"))
+board(armory, "ArmorySign", V(0.4, 2.2, 12), A * CF(6.15, 7.8, 0), Enum.NormalId.Right, "MYTHIC ARMORY", "F at a gun: rent it. G: browse all skins", HEX("FFD24A"))
 local template = ReplicatedStorage:FindFirstChild("GunPreview") :: Model?
 local Shared
 do -- a fresh copy, so the Command Bar never runs a cached old Shared
