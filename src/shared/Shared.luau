@@ -808,6 +808,22 @@ Shared.SkinImages = {
 	GunSoundcheck = "rbxassetid://100701707381959", -- M46
 	GunEclipse = "rbxassetid://128805361534448",
 }
+-- M48 Shots: each Shot item's icon, drawn by render_skins.py --shots to
+-- assets/textures/shots/<id>.png. A table of its own: the Shot and Gun lists both have "Default".
+Shared.ShotImages = {
+	Default = "",
+	ShotEmber = "",
+	ShotFrost = "",
+	ShotToxic = "",
+	ShotGilded = "",
+	ShotComet = "",
+	ShotSakura = "",
+	ShotNeon = "",
+	ShotDragon = "",
+	ShotAurora = "",
+	ShotSupernova = "",
+	ShotEclipse = "",
+}
 
 -- M30: crate tiers, most common first. `weight` is the chance in percent of the tier; `dust`
 -- what a duplicate gives; `craft` the Dust a skin of the tier costs; `gems` its price (M51).
@@ -1771,6 +1787,10 @@ function Shared.selfTest()
 	for _, item in Shared.Cosmetics.Gun do
 		local image = Shared.SkinImages[item.id]
 		assert(image == "" or (type(image) == "string" and string.match(image, "^rbxassetid://%d+$")), "no SkinImages entry for " .. item.id)
+	end
+	for _, item in Shared.Cosmetics.Shot do -- M48 Shots: and every Shot item
+		local image = Shared.ShotImages[item.id]
+		assert(image == "" or (type(image) == "string" and string.match(image, "^rbxassetid://%d+$")), "no ShotImages entry for " .. item.id)
 	end
 	-- M32
 	assert((Shared.skinPoint(Shared.SkinModels.GunCrown, 340, 62, 0) - Vector3.new(0, 1.1, -2.9875)).Magnitude < 1e-6, "skinPoint Crown muzzle")

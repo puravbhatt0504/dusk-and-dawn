@@ -3,6 +3,9 @@ from the real meshes (assets/models/portal_gun.obj, the Mythics' mythic_<key>.ob
 skin's colours and materials, a 3/4 view, the same lights, and a soft glow in the rarity's colour.
 Usage: python -I assets/textures/skins/render_skins.py [--only ID] [--old OUTDIR | --check [--filled]]
   --only ID  renders just that Gun id (M46)
+  --shots    the Shot effects instead: assets/textures/shots/<id>.png, drawn from each Shot's
+             trail, core, sparkle and EXTRAS; with --check [--filled] checks those against
+             Shared.ShotImages the same way
   (no flag)  writes assets/textures/skins/<id>.png for every Gun id
   --check    asserts every Gun id has a 512x512 RGBA <id>.png here and a Shared.SkinImages
              entry; with --filled, also that every entry is "rbxassetid://<number>"
@@ -315,6 +318,12 @@ def render(objects, looks, glow_hex, mesh, old=False):
         rgb = srgb(premult / np.maximum(a[..., None], 1e-6))
         return Image.fromarray(np.dstack([rgb * 255, a * 255]).round().astype(np.uint8), "RGBA")
 
+    return finish(premult, a, g, glow_hex)
+
+def finish(premult, a, g, glow_hex):
+    """Bloom on the glowing parts, a soft glow behind in `glow_hex`, the picture over it ->
+    RGBA image. premult: linear colour * alpha; a: alpha; g: the glowing parts' colour."""
+    out = a.shape[0]
     # bloom: the Neon parts bleed light
     bloom = blur(g, 6) * 0.9 + blur(g, 18) * 0.5
     bloom_a = np.clip(bloom.max(axis=2), 0, 1)
@@ -336,6 +345,7 @@ def render(objects, looks, glow_hex, mesh, old=False):
     return Image.fromarray(np.dstack([straight * 255, alpha_out * 255]).round().astype(np.uint8), "RGBA")
 
 
+
 def looks_for(item, names, mythic):
     if mythic:
         return [{"colour": o["colour"], "material": o["material"], "transparency": o["transparency"]} for o in mythic]
@@ -355,28 +365,182 @@ def looks_for(item, names, mythic):
     return looks
 
 
-def check(filled):
-    _, items = read_shared()
+# ---- Shot effects (M48 Shots) -----------------------------------------------------------------
+SHOTS = os.path.normpath(os.path.join(HERE, "..", "shots"))
+DAY = "F2B53A"  # Shared.C.PortalColor.Day: the bolt's core and the Default trail
+HEXES = r'(?:Color3\.fromHex|hex)\("(\w+)"\)'
+
+
+def read_shots():
+    """[{id, rarity, trail, life, width, size, cycle, wave, sparkle, helix, rings, arcs, burst}]
+    from Shared.Cosmetics.Shot and its EXTRAS, as Shared.drawBolt reads them."""
     text = open(os.path.join(ROOT, "src", "shared", "Shared.luau"), encoding="utf-8").read()
-    block = text[text.index("Shared.SkinImages = {"):]
+    block = text[text.index("\tShot = {"):]
+    block = block[:block.index("\n\t},")]
+    extras = text[text.index("local EXTRAS"):]
+    extras = extras[:extras.index("\n}")]
+    items = []
+    for chunk in re.split(r'(?=\{ id = ")', block)[1:]:
+        sid = re.match(r'\{ id = "(\w+)"', chunk).group(1)
+        m = re.search(r'\n\t' + sid + r' = \{(.*?)(?=\n\t\w+ = \{|\n\t--|\Z)', extras, re.S)
+        src = chunk + (m.group(1) if m else "")
+        top = re.sub(r'= \{(?:[^{}]|\{[^{}]*\})*\}', "= {}", src[1:])  # without the nested tables
+
+        def num(key, default):
+            m = re.search(r'\b' + key + r' = (-?[\d.]+)', top)
+            return float(m.group(1)) if m else default
+
+        def colours(key):
+            m = re.search(r'\b' + key + r' = \{([^{}]*)\}', src)
+            return re.findall(HEXES, m.group(1)) if m else None
+
+        r = re.search(r'rarity = "(\w+)"', src)
+        item = {"id": sid, "rarity": r.group(1) if r else None, "trail": colours("trail") or [DAY, DAY],
+                "life": num("life", 0.12), "width": num("width", 0.24), "size": num("size", 0.35),
+                "cycle": colours("cycle"), "wave": num("wave", 0)}
+        for key in ("sparkle", "helix", "rings", "burst", "arcs"):
+            m = re.search(r'\b' + key + r' = \{((?:[^{}]|\{[^{}]*\})*)\}', src)
+            if not m:
+                continue
+            body = m.group(1)
+            sub = {"colors": re.findall(HEXES, body)}
+            for k in ("rate", "size", "radius", "twist", "every", "flickers"):
+                v = re.search(r'\b' + k + r' = ([\d.]+)', body)
+                if v:
+                    sub[k] = float(v.group(1))
+            item[key] = sub
+        items.append(item)
+    return items
+
+
+def draw_shot(item, glow_hex):
+    """One bolt flying up and to the right (the guns' muzzle side): the trail fading from its head
+    colour, then the item's helix, rings, sparkle, arcs and burst, and the bolt's core on top."""
+    res = SIZE * SS
+    rng = np.random.default_rng(sum(map(ord, item["id"])))
+    yy, xx = (np.mgrid[0:res, 0:res] + 0.5) / res  # 0..1, y down
+    ang = math.radians(20)
+    ax = np.array([math.cos(ang), -math.sin(ang)])  # flight direction on screen
+    perp = np.array([math.sin(ang), math.cos(ang)])
+    length = min(0.45 + item["life"] * 0.8, 0.74)
+    ahead = 0.2 if "arcs" in item else 0.06  # room past the head for the arcs or the core
+    head = np.array([0.5, 0.52]) + ax * (length - ahead) / 2
+    rel_x, rel_y = xx - head[0], yy - head[1]
+    t = -(rel_x * ax[0] + rel_y * ax[1]) / length  # 0 at the head, 1 at the tail
+    d = rel_x * perp[0] + rel_y * perp[1]
+    half = 0.022 + item["width"] * 0.07
+    rgb = np.zeros((res, res, 3))
+    alpha = np.zeros((res, res))
+
+    def over(colour, cover):  # colour: hex or a per-pixel linear array
+        nonlocal rgb, alpha
+        cover = np.clip(cover, 0, 1)[..., None]
+        col = linear(hexrgb(colour)) if isinstance(colour, str) else colour
+        rgb = col * cover + rgb * (1 - cover)
+        alpha = cover[..., 0] + alpha * (1 - cover[..., 0])
+
+    def soft(dist, radius, edge=0.004):
+        return np.clip((radius - dist) / edge + 0.5, 0, 1)
+
+    def gradient(cols, tt):  # the trail colour along t, through every stop
+        stops = np.array([linear(hexrgb(c)) for c in cols])
+        f = np.clip(tt, 0, 1) * (len(cols) - 1)
+        i = np.minimum(f.astype(int), len(cols) - 2)
+        w = (f - i)[..., None]
+        return stops[i] * (1 - w) + stops[i + 1] * w
+
+    inside = (t >= 0) & (t <= 1)
+    wave = item["wave"] * 0.02 * np.sin(t * math.pi * 3) * inside
+    taper = half * (1 - 0.75 * np.clip(t, 0, 1))
+    fade = np.clip(1 - t, 0, 1) ** 0.8 * inside
+    trail_col = gradient(item["cycle"] or item["trail"], t)
+    off = np.abs(d - wave)
+    over(trail_col, np.exp(-(off / (taper * 1.4)) ** 2) * fade * 0.5)  # a soft wide glow
+    over(trail_col, soft(off, taper, taper * 0.5 + 0.002) * fade)  # the ribbon
+    if "helix" in item:  # strands wound round the trail
+        h = item["helix"]
+        radius = 0.012 + h.get("radius", 0.5) * 0.05
+        turns = 1.5 + h.get("twist", 0.8) * 2
+        for k, colour in enumerate(h["colors"]):
+            off = wave + radius * np.sin(2 * math.pi * turns * t + k * math.pi)
+            over(colour, soft(np.abs(d - off), 0.009 * (1 - 0.5 * np.clip(t, 0, 1)), 0.004) * fade)
+    if "rings" in item:  # shock rings across the trail, seen nearly edge-on
+        g = item["rings"]
+        for k in range(3):
+            tk = 0.2 + k * 0.28
+            centre = head - ax * length * tk
+            ex, ey = xx - centre[0], yy - centre[1]
+            u, v = ex * ax[0] + ey * ax[1], ex * perp[0] + ey * perp[1]
+            r = 0.04 + g.get("size", 2) * 0.02 * (1 - tk * 0.5)
+            over(g["colors"][0], soft(np.abs(np.sqrt((u / 0.32) ** 2 + v ** 2) - r), 0.007) * (1 - tk * 0.7))
+    if "sparkle" in item:  # four-point glints scattered round the trail
+        g = item["sparkle"]
+        size = 0.006 + g.get("size", 0.2) * 0.03
+        for k in range(int(min(8 + g.get("rate", 40) / 8, 26))):
+            tk = rng.uniform(0.05, 0.95)
+            p = head - ax * length * tk + perp * rng.normal(0, half * 2.2)
+            ex, ey = np.abs(xx - p[0]), np.abs(yy - p[1])
+            s = size * (1 - 0.6 * tk) * rng.uniform(0.6, 1.1)
+            star = np.maximum(soft(ex * 6 + ey, s, 0.003), soft(ey * 6 + ex, s, 0.003))
+            over(g["colors"][k % len(g["colors"])], star * (1 - 0.5 * tk))
+    if "arcs" in item:  # jagged lightning ahead of the bolt
+        for k, colour in enumerate(item["arcs"]["colors"]):
+            pts = [head] + [head + ax * 0.035 * step + perp * rng.uniform(-0.035, 0.035) for step in range(1, 7)]
+            dist = np.full((res, res), 9.0)
+            for a0, a1 in zip(pts, pts[1:]):
+                seg = a1 - a0
+                q = np.clip(((xx - a0[0]) * seg[0] + (yy - a0[1]) * seg[1]) / seg.dot(seg), 0, 1)
+                dist = np.minimum(dist, np.hypot(xx - a0[0] - q * seg[0], yy - a0[1] - q * seg[1]))
+            over(colour, soft(dist, 0.004 - k * 0.0008, 0.003))
+    dist = np.hypot(rel_x, rel_y)
+    if "burst" in item:  # the impact flash: a soft star round the head
+        g = item["burst"]
+        r = 0.04 + g.get("size", 3) * 0.012
+        spikes = np.abs(np.cos(np.arctan2(rel_y, rel_x) * 4)) ** 12 * r * 0.9
+        over(g["colors"][0], np.clip(1 - dist / (r * 0.7 + spikes), 0, 1) ** 1.5 * 0.85)
+    rc = 0.022 + item["size"] * 0.05  # the bolt: Day colour, white-hot centre
+    over(DAY, soft(dist, rc))
+    over("FFFFFF", soft(dist, rc * 0.5, 0.006) * 0.9)
+
+    def down(arr):
+        return arr.reshape(SIZE, SS, SIZE, SS, *arr.shape[2:]).mean(axis=(1, 3))
+
+    a = down(alpha)
+    premult = down(rgb * alpha[..., None])
+    return finish(premult, a, premult * 0.6, glow_hex)
+
+
+def check(filled, shots=False):
+    items = read_shots() if shots else read_shared()[1]
+    where, kind = (SHOTS, "shot effects") if shots else (HERE, "gun skins")
+    text = open(os.path.join(ROOT, "src", "shared", "Shared.luau"), encoding="utf-8").read()
+    table = "ShotImages" if shots else "SkinImages"
+    block = text[text.index("Shared.%s = {" % table):]
     block = block[:block.index("\n}")]
     images = dict(re.findall(r'^\t(\w+) = "([^"]*)",', block, re.M))
     bad = []
     for item in items:
-        path = os.path.join(HERE, item["id"] + ".png")
+        path = os.path.join(where, item["id"] + ".png")
         if not os.path.exists(path) or Image.open(path).size != (SIZE, SIZE) or Image.open(path).mode != "RGBA":
             bad.append(item["id"] + ": no 512x512 RGBA png")
         if item["id"] not in images:
-            bad.append(item["id"] + ": no Shared.SkinImages entry")
+            bad.append(item["id"] + ": no Shared.%s entry" % table)
         elif filled and not re.fullmatch(r"rbxassetid://\d+", images[item["id"]]):
-            bad.append(item["id"] + ": SkinImages not filled")
-    print("\n".join(bad) or "ok: %d gun skins" % len(items))
+            bad.append(item["id"] + ": %s not filled" % table)
+    print("\n".join(bad) or "ok: %d %s" % (len(items), kind))
     sys.exit(1 if bad else 0)
 
 
 def main():
     if "--check" in sys.argv:
-        check("--filled" in sys.argv)
+        check("--filled" in sys.argv, "--shots" in sys.argv)
+    if "--shots" in sys.argv:
+        rarities = read_shared()[0]
+        os.makedirs(SHOTS, exist_ok=True)
+        for item in read_shots():
+            draw_shot(item, rarities.get(item["rarity"], NEUTRAL_GLOW)).save(os.path.join(SHOTS, item["id"] + ".png"))
+            print(item["id"], item["rarity"] or "-")
+        return
     old_dir = sys.argv[sys.argv.index("--old") + 1] if "--old" in sys.argv else None
     out_dir = old_dir or HERE
     os.makedirs(out_dir, exist_ok=True)
