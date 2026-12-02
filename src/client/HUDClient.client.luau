@@ -1197,6 +1197,7 @@ hub.Parent = wheel
 -- M37: the lobby's Spin Wheel shows a copy of this wheel on LobbyDecor's WheelScreen, and the
 -- LobbySpin models (the fountain disc, the armory guns) turn here, the same on every screen.
 local lobbyWheel: Frame? = nil
+local spinNow: (() -> ())? = nil -- set below, with the Spin button
 task.spawn(function()
 	local decor = workspace:WaitForChild("LobbyDecor", 30)
 	local screen = decor and decor:FindFirstChild("WheelScreen", true)
@@ -1214,7 +1215,7 @@ task.spawn(function()
 	copy.Parent = gui
 	gui.Parent = screen
 	lobbyWheel = copy
-	-- The lobby wheel opens the Rewards tab, where the spin happens (F, gamepad X, or a tap).
+	-- The lobby wheel opens the Rewards tab and spins at once when a spin is left (F, gamepad X, or a tap).
 	local base = screen.Parent:FindFirstChild("WheelBase")
 	if base then
 		local prompt = Instance.new("ProximityPrompt")
@@ -1230,6 +1231,9 @@ task.spawn(function()
 		prompt.Triggered:Connect(function()
 			openMenu()
 			showTab("Rewards")
+			if spinNow then
+				spinNow()
+			end
 		end)
 	end
 end)
@@ -1304,11 +1308,12 @@ local function spinTo(prize: { [string]: any })
 	end)
 	tween:Play()
 end
-spinButton.Activated:Connect(function()
+spinNow = function()
 	if not spinning and (player:GetAttribute("FreeSpin") == true or (player:GetAttribute("Spins") or 0) > 0) then
 		spinRemote:FireServer()
 	end
-end)
+end
+spinButton.Activated:Connect(spinNow)
 adButton.Activated:Connect(function()
 	watchAdRemote:FireServer() -- the server checks the cap, the region and the product id
 end)
