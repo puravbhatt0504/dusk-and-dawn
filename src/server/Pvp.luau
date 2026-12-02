@@ -310,7 +310,7 @@ function Pvp.selfTest()
 		assert(Pvp.takeMatch(3) == nil and Pvp.queued(3), "the odd one waits")
 		local record = Pvp.getRace(race) :: any
 		assert(record.p[1] == 2 and record.p[2] == 1 and record.rated == true, "oldest first, rated")
-		assert(record.level >= 2 and record.level <= 7, "level 2 to 7")
+		assert(record.level >= 2 and record.level <= 10, "level 2 to 10")
 		assert((Pvp.ready(race, 2, 100) :: any).startAt == nil, "one ready")
 		assert((Pvp.ready(race, 1, 104) :: any).startAt == 104 + C.PvpCountdown, "both ready")
 		assert((Pvp.ready(race, 2, 106) :: any).startAt == 104 + C.PvpCountdown, "startAt is set once")

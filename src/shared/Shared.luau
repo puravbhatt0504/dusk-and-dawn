@@ -260,9 +260,21 @@ function Shared.elo(rating: number, rival: number, score: number): number
 	return math.max(Shared.C.PvpMinRating, math.floor(rating + Shared.C.PvpK * (score - expected) + 0.5))
 end
 
--- M43: a race level from r in [0, 1): Levels 2 to 7 (owner's pick).
+-- M43: a race level from r in [0, 1): Levels 2 to 10 (owner's pick; 7 until M54).
 function Shared.raceLevel(r: number): number
-	return math.clamp(2 + math.floor(r * 6), 2, 7)
+	return math.clamp(2 + math.floor(r * 9), 2, 10)
+end
+
+-- M54 mirrors: a beam going `d` off a mirror whose front faces `n` (unit vectors).
+-- reflect((1,0,0), (-1,0,-1).Unit) -> (0,0,-1).
+function Shared.reflect(d: Vector3, n: Vector3): Vector3
+	return d - 2 * d:Dot(n) * n
+end
+
+-- M54 ember plates: is a plate pressed, with a body on it now or the last body seen on it at
+-- `lastBody` (nil: never)? HoldTime 6, last seen at 10 -> pressed at 15.9, not at 16.1.
+function Shared.emberPressed(body: boolean, lastBody: number?, hold: number, now: number): boolean
+	return body or (hold > 0 and lastBody ~= nil and now - lastBody < hold)
 end
 
 -- M43: progress shown on the race bars; only the exit makes it 1.
@@ -1739,6 +1751,56 @@ tower[13] = {
 	Solo = "Carry the lantern up the ramp and touch the Eclipse Lamp.",
 	Duo = "The lantern holder touches the Eclipse Lamp. Step on the plate first.",
 }
+-- M54: Levels 8 to 10, section 9 of level-8-mirage-mesas.md, level-9-cinder-isles.md, level-10-dawnspire.md.
+Shared.Hints[8] = {
+	[0] = {
+		Solo = "Stand on the sun plate and press E: your echo turns the night mirror. The night beam lights the receiver and the canyon gate opens.",
+		Duo = "One of you stands on the sun plate. The night mirror turns, the beam lights the receiver and the canyon gate opens.",
+	},
+	[1] = "Gold tower: Day portal where the sun lamp hits, Night portal on the wall facing the moon mirror. The beam crosses into night and bounces onto the receiver.",
+	[2] = {
+		Solo = "Teal tower: carry the sun cube (F) into your Day portal: it comes out a moon cube. Set it on the far plate, portal back, stand on the sun plate.",
+		Duo = "Teal tower: one of you on each plate, one each side of the gap. Both mirrors turn and the beam reaches the receiver.",
+	},
+	[3] = {
+		Solo = "Ember tower: portal the night beam into day. Hop the sun raft, press E mid-air onto the moon islet, step on its plate, then jump back and press E.",
+		Duo = "Ember tower: portal the night beam into day. One of you hops to the moon islet and stands on its plate.",
+	},
+}
+Shared.Hints[9] = {
+	[0] = "No switching in the hub. Step on the ember plate: it stays on for 6 seconds after you leave. Run through the gate before it closes.",
+	[1] = {
+		Solo = "Gold tower: moon plate on the rock first; jump off and press E mid-air. Then the sun plate, and run to the last sun plate within 12 seconds.",
+		Duo = "Gold tower: one of you holds the moon plate on the rock. The other steps on the sun plate and runs to the last one within 12 seconds.",
+	},
+	[2] = {
+		Solo = "Teal tower: Day portal on the cliff wall, Night portal on the low wall. Step off the sun plate, press E, walk in, reach the top plate in 6 s.",
+		Duo = "Teal tower: one of you on the low sun plate, the other portals up onto the high sun plate.",
+	},
+	[3] = {
+		Solo = "Ember tower: portal the night beam into day. Step off the ember plate, then raft, floe, islet with mid-air switches. Sun plate within 10 s.",
+		Duo = "Ember tower: portal the night beam into day. One of you holds the ember plate, the other hops to the islet's sun plate.",
+	},
+}
+Shared.Hints[10] = {
+	[0] = "Take the lantern (F): only its holder opens the Dawn Gate. Light the gold, teal and ember seals, then carry it over the clock bridge.",
+	[1] = {
+		Solo = "Gold tower: the clock picks your world. Portal onto the low ledge by day, step on the sun plate, then cross the night span within 12 s.",
+		Duo = "Gold tower: the clock picks your world. One of you on each ledge: portal up to the sun plate; the other crosses the night span.",
+	},
+	[2] = {
+		Solo = "Teal tower: moon cube through your Night portal onto the far sun plate. Moon plate holds 8 s: step off, E, portal back, stand on the near sun plate.",
+		Duo = "Teal tower: one of you on the near sun plate. The other brings the cube across onto the far sun plate, then stands on the moon plate.",
+	},
+	[3] = {
+		Solo = "Ember tower: every jump flips your world. Jump onto a stone of the other world each time. The ember plate waits on top, by day.",
+		Duo = "Ember tower: E swaps you both. Each jumps onto a stone of your own world, then one presses E. The ember plate waits on top, by day.",
+	},
+	[10] = "Carry the lantern over the sun bridge to the pedestal by the clock bridge. The holder cannot press E or use portals.",
+	[11] = "Wait on the pedestal for the day half, then cross. Rest on the grey stones: the clock switches you, even with the lantern.",
+	[12] = "Set the lantern on the pedestal by the vault. When all three seals are lit, carry it through the passage into the Dawn Gate.",
+	[13] = "All three seals lit? Carry the lantern through the passage. Still dark ones: set the lantern down and go light them.",
+}
 
 -- The hint for a checkpoint Order of a level, in the current Mode ("Solo" or "Duo").
 function Shared.hintText(level: number, order: number, mode: string): string
@@ -1870,11 +1932,13 @@ function Shared.tutorialSign(k: number, kind: string, mode: string): string
 end
 
 -- M40: the island seal toasts. `lit` is the lit sites in order ("" to "ABC"), `just` the
--- one that has just lit (nil for a hint).
-local SEAL = { A = "Gold", B = "Teal", C = "Violet" }
-function Shared.sealText(lit: string, just: string?): string
+-- one that has just lit (nil for a hint). M54: from Level 8 on, site C is "Ember" (no violet).
+local SEALS = { A = "Gold", B = "Teal", C = "Violet" }
+local EMBER_SEALS = { A = "Gold", B = "Teal", C = "Ember" }
+function Shared.sealText(lit: string, just: string?, level: number?): string
+	local SEAL = if level and level >= 8 then EMBER_SEALS else SEALS
 	if lit == "" then
-		return "Light the gold, teal and violet tower seals, in any order. Each opens a gate on the exit bridge."
+		return "Light the gold, teal and " .. string.lower(SEAL.C) .. " tower seals, in any order. Each opens a gate on the exit bridge."
 	end
 	local dark = {}
 	for _, site in { "A", "B", "C" } do
@@ -1890,8 +1954,8 @@ function Shared.sealText(lit: string, just: string?): string
 	return head .. " Still dark: the " .. table.concat(dark, " and ") .. (if #dark == 1 then " tower." else " towers.")
 end
 
-function Shared.sealHalfText(site: string, beam: boolean): string
-	return "Half the " .. string.lower(SEAL[site]) .. " seal! " .. (if beam then "Its beam" else "Its other plate") .. " must be on at the same time."
+function Shared.sealHalfText(site: string, beam: boolean, level: number?): string
+	return "Half the " .. string.lower((if level and level >= 8 then EMBER_SEALS else SEALS)[site]) .. " seal! " .. (if beam then "Its beam" else "Its other plate") .. " must be on at the same time."
 end
 
 -- Runs the examples from PLAN.md 5.3 for the pure functions. Errors on the first failure.
@@ -2112,9 +2176,19 @@ function Shared.selfTest()
 	for _, e in { { 1000, 1000, 1, 1016 }, { 1000, 1000, 0, 984 }, { 1000, 1200, 1, 1024 }, { 1200, 1000, 0, 1176 }, { 1200, 1000, 1, 1208 }, { 1016, 1000, 0, 999 }, { 105, 105, 0, 100 } } do
 		assert(Shared.elo(e[1], e[2], e[3]) == e[4], string.format("elo(%d, %d, %d)", e[1], e[2], e[3]))
 	end
-	for _, e in { { 0, 2 }, { 0.5, 5 }, { 0.99, 7 }, { 1, 7 }, { -0.2, 2 } } do
+	for _, e in { { 0, 2 }, { 0.5, 6 }, { 0.99, 10 }, { 1, 10 }, { -0.2, 2 } } do
 		assert(Shared.raceLevel(e[1]) == e[2], "raceLevel(" .. e[1] .. ")")
 	end
+	-- M54: mirrors (level-8 4.1) and ember plates (level-9 4.1)
+	for _, e in { { V(1, 0, 0), V(-1, 0, -1).Unit, V(0, 0, -1) }, { V(0, 0, -1), V(1, 0, 1).Unit, V(1, 0, 0) }, { V(1, 0, 0), V(-1, 0, 1).Unit, V(0, 0, 1) } } do
+		assert((Shared.reflect(e[1], e[2]) - e[3]).Magnitude < 1e-6, "reflect " .. tostring(e[1]) .. " off " .. tostring(e[2]))
+	end
+	assert(Shared.emberPressed(false, 10, 6, 15.9) and not Shared.emberPressed(false, 10, 6, 16.1), "ember: off 6 s after leaving")
+	assert(Shared.emberPressed(false, 15, 6, 20.9) and not Shared.emberPressed(false, 15, 6, 21.1), "ember: back on at 14, off at 15")
+	assert(Shared.emberPressed(true, nil, 6, 0) and not Shared.emberPressed(false, nil, 6, 0) and not Shared.emberPressed(false, 10, 0, 10.1), "ember: a body; never pressed; a plain plate")
+	assert(Shared.sealText("C", "C", 8) == "Ember seal lit! 1 of 3. Still dark: the gold and teal towers.", "sealText C on Level 8")
+	assert(Shared.sealText("AB", nil, 9) == "2 of 3 seals lit. Still dark: the ember tower.", "sealText AB on Level 9")
+	assert(Shared.sealHalfText("C", true, 10) == "Half the ember seal! Its beam must be on at the same time.", "sealHalfText C on Level 10")
 	for _, e in { { 0, 4, 0 }, { 2, 4, 0.4 }, { 4, 4, 0.8 }, { 9, 4, 0.8 }, { 0, 0, 0 } } do
 		assert(math.abs(Shared.raceProgress(e[1], e[2]) - e[3]) < 1e-9, string.format("raceProgress(%d, %d)", e[1], e[2]))
 	end

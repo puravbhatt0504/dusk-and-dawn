@@ -857,12 +857,30 @@ local function litSeals(prefix: string): string
 	return lit
 end
 
+-- M54 ember plates (level-9-cinder-isles.md 4.1): when a body was last seen on a plate with
+-- HoldTime > 0 (server time). Its HoldUntil attribute (0: not counting) drives the client blink.
+local lastBody: { [BasePart]: number } = {}
+
 local function tickPlates()
+	local now = workspace:GetServerTimeNow()
 	for name, signal in signals do
 		local prefix, site = string.match(name, "^(L%d+_Seal)(%u)$") -- M40: an island seal
+		local levelNumber = prefix and tonumber(string.match(prefix, "%d+"))
 		local pressedNow = false
 		for _, plate in signal.plates do
 			local pressed = platePressed(plate)
+			local hold = plate:GetAttribute("HoldTime")
+			if typeof(hold) == "number" and hold > 0 then
+				if pressed then
+					lastBody[plate] = now
+				end
+				local body = pressed
+				pressed = Shared.emberPressed(body, lastBody[plate], hold, now)
+				local untilAt = if pressed and not body then lastBody[plate] + hold else 0
+				if plate:GetAttribute("HoldUntil") ~= untilAt then
+					plate:SetAttribute("HoldUntil", untilAt)
+				end
+			end
 			if plate:GetAttribute("Pressed") ~= pressed then
 				plate:SetAttribute("Pressed", pressed)
 				plate.Material = if pressed then Enum.Material.Neon else plateMaterial[plate]
@@ -881,14 +899,14 @@ local function tickPlates()
 			end
 		end
 		if prefix and site and signal.latched and not wasLatched then
-			notify:FireAllClients("Toast", { text = Shared.sealText(litSeals(prefix), site) })
+			notify:FireAllClients("Toast", { text = Shared.sealText(litSeals(prefix), site, levelNumber) })
 			raceStep(name) -- M43: a seal is a race step
 		elseif site and pressedNow and not on and #signal.plates > 1 then
 			local beam = false
 			for _, plate in signal.plates do
 				beam = beam or (not plate:GetAttribute("Pressed") and CollectionService:HasTag(plate, "LaserReceiver"))
 			end
-			notify:FireAllClients("Toast", { text = Shared.sealHalfText(site, beam) })
+			notify:FireAllClients("Toast", { text = Shared.sealHalfText(site, beam, levelNumber) })
 		end
 	end
 end
@@ -1305,6 +1323,15 @@ local function resetLevel(n: number)
 		for _, plate in signal.plates do
 			plate:SetAttribute("Pressed", false)
 			plate.Material = plateMaterial[plate]
+			lastBody[plate] = nil -- M54: an ember plate stops counting
+			if plate:GetAttribute("HoldUntil") then
+				plate:SetAttribute("HoldUntil", 0)
+			end
+			-- M54: Portals only refreshes Lit in the level being played, so a receiver lit on an
+			-- earlier visit read lit for a frame on arrival and could latch its seal at once.
+			if CollectionService:HasTag(plate, "LaserReceiver") then
+				plate:SetAttribute("Lit", false)
+			end
 		end
 		for _, mover in signal.movers do
 			mover.alpha = 0
@@ -1387,7 +1414,7 @@ local function goToLevel(n: number, reason: string): boolean
 	if signals["L" .. n .. "_SealA"] then -- M40: an island says what it wants, after the arrival
 		task.delay(2, function()
 			if level == data.folder then
-				notify:FireAllClients("Toast", { text = Shared.sealText("", nil) })
+				notify:FireAllClients("Toast", { text = Shared.sealText("", nil, n) })
 			end
 		end)
 	end
@@ -1721,7 +1748,7 @@ local function grantHint(player: Player)
 		local lit = litSeals("L" .. n .. "_Seal")
 		local site = string.sub("ABC", order, order) -- site pads A, B, C are Orders 1, 2, 3 (BuildLevels `island`)
 		if lit == "ABC" or (site ~= "" and string.find(lit, site, 1, true)) then
-			text = Shared.sealText(lit, nil)
+			text = Shared.sealText(lit, nil, n)
 		end
 	end
 	notify:FireClient(player, "Hint", { seconds = C.HintSeconds, text = text })

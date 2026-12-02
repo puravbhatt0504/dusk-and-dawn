@@ -8,6 +8,10 @@
 --   Workspace.Levels.Level5  level-5-lens-workshop.md      (M18)
 --   Workspace.Levels.Level6  level-6-mirror-works.md       (M18)
 --   Workspace.Levels.Level7  level-5-eclipse-tower.md      (M9; Level 5 until M18)
+--   Workspace.Levels.Level8  level-8-mirage-mesas.md       (M54)
+--   Workspace.Levels.Level9  level-9-cinder-isles.md       (M54)
+--   Workspace.Levels.Level10 level-10-dawnspire.md         (M54)
+-- M54: run `_G.BuildOnly = { Level8 = true, Level9 = true, Level10 = true }` first to rebuild only those.
 -- It also puts Workspace.SpawnLocation on Level 1's first checkpoint (PLAN.md 5.2).
 -- Safe to run again: it rebuilds only the level folders named above (and its own stand-in).
 -- Not built here: the NPCs with speech bubbles (section 9), decor models and the art pass
@@ -31,8 +35,20 @@ if not levels then
 	levels.Parent = workspace
 end
 
+-- M54: `_G.BuildOnly = { Level8 = true, ... }` before a run rebuilds only those folders: every
+-- other level is built detached (never parented, its terrain untouched), and the spawn, lobby
+-- and boards are left alone, so BuildDecor and BuildLobbyDecor work survives.
+-- ponytail: the skipped levels are still built in memory (a second or two), not skipped outright.
+local ONLY = _G.BuildOnly
+_G.BuildOnly = nil -- one run only
+
 -- A fresh, empty level folder. An old one with the same name is taken out first.
 local function levelFolder(name, index, title, killY)
+	if ONLY and not ONLY[name] then
+		local detached = Instance.new("Folder")
+		detached.Name = name
+		return detached
+	end
 	local old = levels:FindFirstChild(name)
 	if old then
 		old.Parent = nil -- not Destroy: that word makes Studio show a warning dialog
@@ -532,6 +548,9 @@ local FROST = {
 -- and Rock, and boulders are scattered last.
 -- M42: `style.palette` (GREEN), `style.paths` (PATHS) and `style.hill` (18) can change per island.
 local function sculpt(folder, origin, style)
+	if not folder.Parent then -- M54: a level BuildOnly skips keeps its terrain
+		return
+	end
 	local NX, NY, NZ = 120, 30, 140
 	local seed = style.seed
 	local P, paths, hillH = style.palette or GREEN, style.paths or PATHS, style.hill or 18
@@ -610,8 +629,9 @@ local function sculpt(folder, origin, style)
 	local offshore = distance(function(c) -- M24d: how far out to sea, for the beaches
 		return inside[c] ~= true
 	end, 1e6)
-	-- Every level part, as a circle on the ground plan.
-	local parts = {}
+	-- Every level part, as a circle on the ground plan. M54: `style.keep` adds circles { x, z, r }
+	-- kept whole (no crumbled mesa edge, no erosion), e.g. Level 8's buttes.
+	local parts = table.clone(style.keep or {})
 	for _, p in folder:GetDescendants() do
 		if p:IsA("BasePart") then
 			local at = p.Position - origin
@@ -741,7 +761,9 @@ local function sculpt(folder, origin, style)
 	terrain:WriteVoxels(region, 4, materials, occupancy)
 	-- M43c (owner, 27 Nov 2026: "i dont see a moon plate near the teal tower"): the 4-stud voxels
 	-- put the ground's surface up to 2 above `top`, which buried both PlateSeal_B plates; a plate
-	-- the terrain covers now sits on its surface.
+	-- the terrain covers now sits on its surface. M54: voxels just written are not raycastable until
+	-- a frame or so later (a first build left Levels 8 to 10's plates buried), hence the wait.
+	task.wait(1)
 	local onlyTerrain = RaycastParams.new()
 	onlyTerrain.FilterType = Enum.RaycastFilterType.Include
 	onlyTerrain.FilterDescendantsInstances = { terrain }
@@ -820,10 +842,11 @@ local function monolith(folder, origin, name, base, facing, spec, y)
 	return panel
 end
 
-local function plate(folder, origin, name, position, world, signal)
-	return part(folder, origin, name, V(6, 1, 6), position, if world == "Day" then GOLD else CYAN, {
+-- M54: `holdTime` makes an ember plate (level-9-cinder-isles.md 4.1), coloured Ember.
+local function plate(folder, origin, name, position, world, signal, holdTime)
+	return part(folder, origin, name, V(6, 1, 6), position, if holdTime then EMBER elseif world == "Day" then GOLD else CYAN, {
 		tags = { "Plate", world .. "Only" },
-		attrs = { Signal = signal },
+		attrs = { Signal = signal, HoldTime = holdTime },
 	})
 end
 
@@ -875,7 +898,9 @@ end
 local function island(name, n, title, origin)
 	local folder = levelFolder(name, n, title, -50)
 	-- Clear the box (not the ocean below y -70), then lay the ground.
-	terrain:FillBlock(CF(origin + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+	if folder.Parent then
+		terrain:FillBlock(CF(origin + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+	end
 	ground(origin, -36, 160, 44, 260) -- the hub
 	ground(origin, -36, -120, 372, 132) -- the main plain
 	ground(origin, 160, -252, 372, -120) -- site C's ground
@@ -954,7 +979,9 @@ sculpt(LW, OW, { seed = 5, strata = { Enum.Material.Rock, Enum.Material.Slate, E
 -- in any order, and an exit bridge south to its own islet.
 local OM = V(3000, 0, 0)
 local LM = levelFolder("Level6", 6, "Frost Isles", -50)
-terrain:FillBlock(CF(OM + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+if LM.Parent then
+	terrain:FillBlock(CF(OM + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+end
 -- The hub, the shelf, site A's ground, B's shore, the dais, site C's ground, the peninsula, the exit islet.
 for _, r in { { -36, -272, 60, -188 }, { -36, -148, 340, 64 }, { 260, -272, 436, -120 }, { -36, 60, 106, 150 }, { 20, 176, 84, 240 }, { 236, 60, 436, 272 }, { 130, 60, 210, 124 }, { 136, 156, 206, 216 } } do
 	ground(OM, r[1], r[2], r[3], r[4])
@@ -1075,25 +1102,26 @@ end
 
 -- A clock: a dial (right half gold = Day, left half indigo = Night, facing +Z) and a hand
 -- model tagged FlipClock whose PrimaryPart sits on the dial centre. WorldClient turns it.
-local function clock(name, centre, across)
+local function clock(name, centre, across, folder, origin) -- M54: folder and origin (Level 7's if not given)
+	folder, origin = folder or L5, origin or O5
 	local half = across / 2
 	for _, side in { { "_DialDay", GOLD, half / 2 }, { "_DialNight", INDIGO, -half / 2 } } do
-		local dial = part(L5, O5, name .. side[1], V(half, across, 1), centre + V(side[3], 0, 0), side[2], { solid = false })
+		local dial = part(folder, origin, name .. side[1], V(half, across, 1), centre + V(side[3], 0, 0), side[2], { solid = false })
 		dial.CanQuery = false
 		dial.CanTouch = false
 	end
 	local hand = Instance.new("Model")
 	hand.Name = name .. "_Hand"
 	CollectionService:AddTag(hand, "FlipClock")
-	local pivot = part(hand, O5, "Pivot", V(1, 1, 1), centre + V(0, 0, 1.5), STAR, { solid = false, see = 1 })
-	local needle = part(hand, O5, "Hand", V(across / 16, half * 0.9, 0.5), centre + V(0, half * 0.45, 1.5), STAR, { solid = false })
-	local weight = part(hand, O5, "Counterweight", V(across / 8, across / 8, 0.5), centre + V(0, -half * 0.2, 1.5), EMBER, { solid = false })
+	local pivot = part(hand, origin, "Pivot", V(1, 1, 1), centre + V(0, 0, 1.5), STAR, { solid = false, see = 1 })
+	local needle = part(hand, origin, "Hand", V(across / 16, half * 0.9, 0.5), centre + V(0, half * 0.45, 1.5), STAR, { solid = false })
+	local weight = part(hand, origin, "Counterweight", V(across / 8, across / 8, 0.5), centre + V(0, -half * 0.2, 1.5), EMBER, { solid = false })
 	for _, inst in { pivot, needle, weight } do
 		inst.CanQuery = false
 		inst.CanTouch = false
 	end
 	hand.PrimaryPart = pivot
-	hand.Parent = L5
+	hand.Parent = folder
 end
 
 -- Floor 1, Beat 1: sentries and thorns
@@ -1235,6 +1263,338 @@ clock("GreatClock", V(560, 95, -60), 48)
 for _, row in { { "E", 436, 40, 6 }, { "F", 494, 40, 6 }, { "G", 550, 40, 6 }, { "H", 606, 49, 6 }, { "I", 662, 59, 6 }, { "Q1", 730, 59, 5 }, { "Q2", 794, 59, 5 } } do
 	clock("MiniClock_" .. row[1], V(row[2], row[3] + 10, row[4] - 12), 8)
 end
+
+----------------------------------------------------------------------------------------
+-- Levels 8 to 10 (PLAN.md M54): design/levels/level-8-mirage-mesas.md, level-9-cinder-isles.md
+-- and level-10-dawnspire.md. Islands like Levels 5 and 6; each ends in an exit vault.
+----------------------------------------------------------------------------------------
+
+local CANYON = {
+	ground = MAT.Sand, patchA = MAT.Sandstone, patchB = MAT.Salt, path = MAT.Limestone, shore = MAT.Sand, coast = MAT.Sandstone,
+	under = MAT.Sandstone, bands = { MAT.Sandstone, MAT.Rock }, mesa = { MAT.Sandstone, MAT.Rock }, beach = { MAT.Sand, MAT.Rock },
+	lakeBed = MAT.Salt, lake = MAT.Salt, -- a dry salt pan you can walk on
+}
+local CINDER = {
+	ground = MAT.Basalt, patchA = MAT.Rock, patchB = MAT.Ground, path = MAT.Ground, shore = MAT.Basalt, coast = MAT.Basalt,
+	under = MAT.Rock, bands = { MAT.Basalt, MAT.Slate }, mesa = { MAT.Basalt, MAT.Rock }, beach = { MAT.Basalt, MAT.Rock },
+	lakeBed = MAT.Rock, lake = MAT.Water, -- no lake on Level 9
+}
+local DAWN = {
+	ground = MAT.Limestone, patchA = MAT.Grass, patchB = MAT.Pebble, path = MAT.Cobblestone, shore = MAT.Sand, coast = MAT.Granite,
+	under = MAT.Limestone, bands = { MAT.Granite, MAT.Marble }, mesa = { MAT.Granite, MAT.Limestone }, beach = { MAT.Granite, MAT.Sand },
+	lakeBed = MAT.Mud, lake = MAT.Water,
+}
+
+-- A mirror (level 8, 4.1): glass 8 x 8 x 1 standing on `base`, its front looking along `facing`,
+-- in one world. Its frame (gold by day, pewter by night) is welded to it as its children, so the
+-- bars share its world and turn with it. `spec` may add tags and attrs (a turning Mover).
+local function mirror(folder, origin, name, base, facing, world, spec)
+	spec = spec or {}
+	local tags = { "Mirror", world .. "Only" }
+	for _, tag in spec.tags or {} do
+		table.insert(tags, tag)
+	end
+	local glass = face(part(folder, origin, name, V(8, 8, 1), base + V(0, 4, 0), STAR, { tags = tags, attrs = spec.attrs, mat = Enum.Material.Glass }), facing)
+	glass.Reflectance = 0.6
+	for _, row in { { V(9.2, 0.6, 1.4), CF(0, 4.3, 0) }, { V(9.2, 0.6, 1.4), CF(0, -4.3, 0) }, { V(0.6, 8, 1.4), CF(-4.3, 0, 0) }, { V(0.6, 8, 1.4), CF(4.3, 0, 0) } } do
+		local bar = part(glass, V(), "Frame", row[1], V(), if world == "Day" then GOLD else Color3.fromHex("8C96A0"), { solid = false, mat = Enum.Material.Metal })
+		bar.CFrame = glass.CFrame * row[2]
+		bar.Anchored = false
+		bar.Massless = true
+		bar.CanQuery = false
+		bar.CanTouch = false
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = glass
+		weld.Part1 = bar
+		weld.Parent = bar
+	end
+	return glass
+end
+
+-- The exit vault (level 8, 4.2) at anchor G: a closed hall round the Dawn Gate, one passage
+-- in from the west (8 wide, 10 high) filled by the three seal gates. All Both-world and solid.
+local function vault(folder, origin, n, G, mat, needsLantern)
+	for _, w in {
+		{ "Vault_Floor", V(48, 4, 36), V(20, -2, 0) }, { "Vault_E", V(4, 28, 36), V(42, 14, 0) },
+		{ "Vault_N", V(48, 28, 4), V(20, 14, -16) }, { "Vault_S", V(48, 28, 4), V(20, 14, 16) },
+		{ "Vault_WN", V(4, 28, 14), V(-2, 14, -11) }, { "Vault_WS", V(4, 28, 14), V(-2, 14, 11) }, { "Vault_WTop", V(4, 18, 8), V(-2, 19, 0) },
+		{ "Pass_Floor", V(24, 2, 8), V(-16, -1, 0) }, { "Pass_N", V(24, 14, 4), V(-16, 7, -6) }, { "Pass_S", V(24, 14, 4), V(-16, 7, 6) },
+		{ "Pass_Roof", V(24, 4, 16), V(-16, 12, 0) },
+	} do
+		part(folder, origin, w[1], w[2], G + w[3], STONE, { mat = mat })
+	end
+	part(folder, origin, "Vault_Roof", V(48, 2, 36), G + V(20, 29, 0), CREAM, { mat = Enum.Material.Glass, see = 0.4 })
+	for i, site in { "A", "B", "C" } do
+		part(folder, origin, "SealGate_" .. site, V(2, 10, 8), G + V(-28 + 6 * i, 5, 0), STONE, {
+			tags = { "Mover" },
+			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, -12, 0), MoveTime = 2, Latch = true },
+			mat = mat,
+		})
+	end
+	part(folder, origin, "ExitPortal", V(2, 8, 8), G + V(30, 4, 0), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = needsLantern }, solid = false, see = 0.3, neon = true })
+end
+
+-- A switch zone (PLAN.md 2.8): invisible, not solid, not touched or hit by rays.
+local function zone(folder, origin, name, size, position, mode)
+	local inst = part(folder, origin, name, size, position, CYAN, { tags = { "Zone" }, attrs = { SwitchMode = mode }, solid = false, see = 1 })
+	inst.CanTouch = false
+	inst.CanQuery = false
+end
+
+local SALT = { tags = { "NightOnly" }, mat = Enum.Material.Basalt } -- night stepping stones
+
+-- Level 8: Mirage Mesas. Mirrors bounce a beam of their own world; plates turn them.
+local O8 = V(5000, 0, 0)
+local L8 = levelFolder("Level8", 8, "Mirage Mesas", -50)
+if L8.Parent then
+	terrain:FillBlock(CF(O8 + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+end
+-- Hub, slot, the two 40-high buttes, plain, site A, site B east, site C, exit islet.
+for _, r in { { -36, 184, 60, 260 }, { 4, 140, 20, 184 }, { -36, 140, 4, 184, 40 }, { 20, 140, 60, 184, 40 }, { -36, -120, 316, 140 }, { -36, -272, 120, -152 }, { 340, 40, 436, 200 }, { 180, -272, 436, -150 }, { 356, -60, 440, 0 } } do
+	ground(O8, r[1], r[2], r[3], r[4], r[5])
+end
+pad(L8, O8, 0, V(12, 0.5, 236))
+-- Hub: the night lamp hits the night mirror, which throws the beam south into the sea. Your echo
+-- on the sun plate turns the mirror (-90): the beam goes north into the receiver, the gate sinks.
+emitter(L8, O8, "Emitter_Hub", V(-24, 0, 208), Vector3.xAxis, "Night")
+mirror(L8, O8, "Mirror_Hub", V(44, 0, 208), V(-1, 0, 1).Unit, "Night", { tags = { "Mover" }, attrs = { Signal = "L8_HubTurn", TurnDegrees = -90, MoveTime = 1, Latch = false } })
+plate(L8, O8, "PlateTurn_Hub", V(0, 0, 220), "Day", "L8_HubTurn")
+receiver(L8, O8, "Receiver_Hub", V(44, 0, 188), Vector3.zAxis, "L8_Hub", "Night")
+part(L8, O8, "Gate_Hub", V(16, 30, 2), V(12, 15, 162), STONE, {
+	tags = { "Mover" },
+	attrs = { Signal = "L8_Hub", MoveOffset = V(0, -32, 0), MoveTime = 2, Latch = true },
+	mat = Enum.Material.Sandstone,
+})
+sites(L8, O8, 8, { { "A", 1, V(60, 0.5, -164), V(-20, 0, -256), GOLD }, { "B", 2, V(296, 0.5, 120), V(420, 0, 56), TEAL }, { "C", 3, V(240, 0.5, -164), V(420, 0, -256), EMBER } })
+part(L8, O8, "Bridge_A", V(8, 2, 32), V(20, -1, -136), BARK, RAFT)
+part(L8, O8, "StoneA1", V(8, 2, 8), V(100, -1, -130), STONE, SALT)
+part(L8, O8, "StoneA2", V(8, 2, 8), V(100, -1, -142), STONE, SALT)
+part(L8, O8, "Bridge_C", V(8, 2, 30), V(240, -1, -135), BARK, RAFT)
+part(L8, O8, "StoneC1", V(8, 2, 8), V(300, -1, -129), STONE, SALT)
+part(L8, O8, "StoneC2", V(8, 2, 8), V(300, -1, -141), STONE, SALT)
+part(L8, O8, "Bridge_Exit", V(40, 2, 8), V(336, -1, -30), BARK, RAFT)
+part(L8, O8, "ExitStone1", V(8, 2, 8), V(328, -1, -30), STONE, SALT)
+part(L8, O8, "ExitStone2", V(8, 2, 8), V(344, -1, -30), STONE, SALT)
+-- A, Heliograph: Day portal where the sun lamp lands, Night portal on A_Throw; the beam comes out
+-- in Night and the fixed night mirror turns it north into the receiver.
+emitter(L8, O8, "Emitter_A", V(0, 0, -200), Vector3.xAxis, "Day")
+monolith(L8, O8, "A_Catch", V(40, 0, -200), -Vector3.xAxis)
+monolith(L8, O8, "A_Throw", V(60, 0, -240), Vector3.xAxis)
+mirror(L8, O8, "Mirror_A", V(104, 0, -240), V(-1, 0, -1).Unit, "Night")
+receiver(L8, O8, "Receiver_A", V(104, 0, -264), Vector3.zAxis, "L8_SealA", "Night")
+-- B, Twin Turn: a sun plate on the plain turns Mirror_B1 east across the 24 chasm; a moon plate
+-- on the far side turns Mirror_B2 south into the receiver. The cube holds the far plate.
+emitter(L8, O8, "Emitter_B", V(260, 0, 130), -Vector3.zAxis, "Day")
+mirror(L8, O8, "Mirror_B1", V(260, 0, 80), V(-1, 0, 1).Unit, "Day", { tags = { "Mover" }, attrs = { Signal = "L8_TurnB1", TurnDegrees = 90, MoveTime = 1, Latch = false } })
+plate(L8, O8, "PlateB1", V(284, 0, 100), "Day", "L8_TurnB1")
+mirror(L8, O8, "Mirror_B2", V(380, 0, 80), V(-1, 0, -1).Unit, "Day", { tags = { "Mover" }, attrs = { Signal = "L8_TurnB2", TurnDegrees = 90, MoveTime = 1, Latch = false } })
+plate(L8, O8, "PlateB2", V(404, 0, 112), "Night", "L8_TurnB2")
+receiver(L8, O8, "Receiver_B", V(380, 0, 150), -Vector3.zAxis, "L8_SealB", "Day")
+monolith(L8, O8, "B_West", V(304, 0, 110), Vector3.xAxis)
+monolith(L8, O8, "B_East", V(352, 0, 110), -Vector3.xAxis)
+cube(L8, O8, "Cube_B", V(290, 1.5, 128), "Day")
+-- C, Mirage Stones: portal the night beam into day onto Mirror_C; the moon plate that turns it
+-- is on a night islet, reached by a mid-air switch from the sun raft.
+emitter(L8, O8, "Emitter_C", V(200, 0, -190), Vector3.xAxis, "Night")
+monolith(L8, O8, "C_Catch", V(240, 0, -190), -Vector3.xAxis)
+monolith(L8, O8, "C_Throw", V(260, 0, -220), Vector3.xAxis)
+mirror(L8, O8, "Mirror_C", V(320, 0, -220), V(-1, 0, 1).Unit, "Day", { tags = { "Mover" }, attrs = { Signal = "L8_TurnC", TurnDegrees = -90, MoveTime = 1, Latch = false } })
+receiver(L8, O8, "Receiver_C", V(320, 0, -262), Vector3.zAxis, "L8_SealC", "Day")
+part(L8, O8, "Raft_C", V(8, 2, 8), V(170, -1, -230), BARK, RAFT)
+part(L8, O8, "Islet_C", V(12, 2, 12), V(154, -1, -230), STONE, SALT)
+plate(L8, O8, "PlateTurn_C", V(154, 0, -230), "Night", "L8_TurnC")
+-- The Star Shard: on a 30-high mesa, by portal from Shard_Low to Shard_High (as Level 5).
+part(L8, O8, "ShardMesa", V(16, 30, 16), V(150, 15, 60), STONE, { mat = Enum.Material.Sandstone })
+monolith(L8, O8, "Shard_High", V(156, 30, 60), -Vector3.xAxis)
+monolith(L8, O8, "Shard_Low", V(110, 0, 60), -Vector3.xAxis)
+part(L8, O8, "StarShard_L8", V(2, 2, 2), V(146, 32, 60), STAR, { tags = { "StarShard" }, attrs = { ShardId = "L8" }, solid = false, neon = true })
+vault(L8, O8, 8, V(392, 0, -30), Enum.Material.Slate, false)
+sculpt(L8, O8, {
+	seed = 8,
+	strata = { Enum.Material.Sandstone, Enum.Material.Rock, Enum.Material.Sandstone, Enum.Material.Slate },
+	lake = { V(150, 0, 20), 22 },
+	boulders = 20,
+	hill = 6,
+	palette = CANYON,
+	keep = { { -16, 162, 30 }, { 40, 162, 30 } }, -- the buttes stay whole and 40 high either side of the slot
+	paths = { -- the routes, plus flat ground under every beam line
+		{ V(12, 0, 236), V(12, 0, 140) }, { V(12, 0, 140), V(20, 0, -120) }, { V(20, 0, -152), V(60, 0, -164) }, { V(12, 0, 140), V(296, 0, 120) },
+		{ V(12, 0, 140), V(240, 0, -120) }, { V(240, 0, -150), V(240, 0, -164) }, { V(296, 0, 120), V(316, 0, -30) }, { V(356, 0, -30), V(368, 0, -30) },
+		{ V(-24, 0, 208), V(44, 0, 208) }, { V(44, 0, 208), V(44, 0, 188) }, { V(0, 0, -200), V(40, 0, -200) }, { V(60, 0, -240), V(104, 0, -240) },
+		{ V(104, 0, -240), V(104, 0, -264) }, { V(260, 0, 130), V(260, 0, 80) }, { V(260, 0, 80), V(316, 0, 80) }, { V(340, 0, 80), V(380, 0, 80) },
+		{ V(380, 0, 80), V(380, 0, 150) }, { V(200, 0, -190), V(240, 0, -190) }, { V(260, 0, -220), V(320, 0, -220) }, { V(320, 0, -220), V(320, 0, -262) },
+	},
+})
+
+-- Level 9: Cinder Isles. Ember plates stay pressed HoldTime seconds after you step off. By day
+-- the caldera is crust you can walk on; by night it is lava.
+local O9 = V(5700, 0, 0)
+local L9 = levelFolder("Level9", 9, "Cinder Isles", -50)
+if L9.Parent then
+	terrain:FillBlock(CF(O9 + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+end
+-- Hub, neck, south shelf, west shelves, north shelf, east shelf, the plateau (30), site C's islet, exit islet.
+for _, r in { { -36, 190, 60, 270 }, { 4, 150, 20, 190 }, { -36, 40, 340, 150 }, { -36, -10, 80, 40 }, { -36, -210, 80, -40 }, { -36, -272, 360, -210 }, { 340, -210, 436, 150 }, { 384, -120, 436, -40, 30 }, { 388, -272, 436, -230 }, { 356, 180, 440, 250 } } do
+	ground(O9, r[1], r[2], r[3], r[4], r[5])
+end
+pad(L9, O9, 0, V(12, 0.5, 240))
+-- Hub: no switching; the ember plate holds the gate open 6 s, time to walk the neck.
+zone(L9, O9, "Zone_Hub", V(96, 70, 98), V(12, 25, 221), "NoSwitch")
+plate(L9, O9, "PlateFuse_Hub", V(12, 0, 216), "Day", "L9_Hub", 6)
+part(L9, O9, "Gate_Hub", V(56, 30, 2), V(12, 15, 170), STONE, {
+	tags = { "Mover" },
+	attrs = { Signal = "L9_Hub", MoveOffset = V(0, -32, 0), MoveTime = 1, Latch = false },
+	mat = Enum.Material.Basalt,
+})
+local LAVA = { tags = { "Hazard", "NightOnly" }, solid = false, neon = true }
+part(L9, O9, "Crust_Caldera", V(260, 2, 250), V(210, -1, -85), STONE, { tags = { "DayOnly" }, mat = Enum.Material.Basalt })
+part(L9, O9, "Lava_Caldera", V(260, 1, 250), V(210, -2.5, -85), EMBER, LAVA)
+part(L9, O9, "Crust_A", V(116, 2, 30), V(22, -1, -25), STONE, { tags = { "DayOnly" }, mat = Enum.Material.Basalt })
+part(L9, O9, "Lava_A", V(116, 1, 30), V(22, -2.5, -25), EMBER, LAVA)
+sites(L9, O9, 9, { { "A", 1, V(20, 0.5, 30), V(-20, 0, -180), GOLD }, { "B", 2, V(360, 0.5, 0), V(420, 0, 120), TEAL }, { "C", 3, V(300, 0.5, -230), V(428, 0, -240), EMBER } })
+part(L9, O9, "Bridge_Exit", V(8, 2, 30), V(400, -1, 165), BARK, RAFT)
+part(L9, O9, "ExitStone1", V(8, 2, 8), V(384, -1, 159), STONE, SALT)
+part(L9, O9, "ExitStone2", V(8, 2, 8), V(384, -1, 171), STONE, SALT)
+-- A, Fuse Run: the echo on the moon plate on the spire, the ember plate, then the last sun plate.
+plate(L9, O9, "PlateA1", V(60, 0, 20), "Day", "L9_SealA", 12)
+part(L9, O9, "Spire_A", V(12, 11, 12), V(20, 5.5, -80), STONE, { mat = Enum.Material.Basalt })
+plate(L9, O9, "PlateA2", V(20, 11, -80), "Night", "L9_SealA")
+plate(L9, O9, "PlateA3", V(-10, 0, -120), "Day", "L9_SealA")
+-- B, Ember Lift: step off the ember plate, portal up the plateau, reach the top plate in time.
+plate(L9, O9, "PlateB1", V(352, 0, -64), "Day", "L9_SealB", 6)
+monolith(L9, O9, "B_Low", V(366, 0, -80), -Vector3.xAxis)
+monolith(L9, O9, "B_High", V(392, 30, -80), -Vector3.xAxis, nil, 4)
+plate(L9, O9, "PlateB2", V(420, 30, -80), "Day", "L9_SealB")
+-- C, Lava Lamp: the ember plate sinks the shutter; raft, floe and islet by mid-air switches.
+emitter(L9, O9, "Emitter_C", V(240, 0, -236), Vector3.xAxis, "Night")
+monolith(L9, O9, "C_Catch", V(280, 0, -236), -Vector3.xAxis)
+monolith(L9, O9, "C_Throw", V(320, 0, -262), Vector3.xAxis)
+plate(L9, O9, "PlateFuse_C", V(350, 0, -250), "Day", "L9_ShutterC", 10)
+part(L9, O9, "Raft_C", V(8, 2, 8), V(368, -1, -250), BARK, RAFT)
+part(L9, O9, "Floe_C", V(8, 2, 8), V(380, -1, -250), STONE, SALT)
+part(L9, O9, "Shutter_C", V(2, 14, 12), V(396, 7, -262), CREAM, {
+	tags = { "Mover", "DayOnly" },
+	attrs = { Signal = "L9_ShutterC", MoveOffset = V(0, -16, 0), MoveTime = 0.5, Latch = false },
+	mat = Enum.Material.Brick,
+})
+receiver(L9, O9, "Receiver_C", V(420, 0, -262), -Vector3.xAxis, "L9_SealC", "Day")
+plate(L9, O9, "PlateSeal_C", V(404, 0, -240), "Day", "L9_SealC")
+-- The Star Shard: a night column in the caldera centre (switch at the top of a day jump).
+part(L9, O9, "ShardColumn", V(6, 6, 6), V(210, 3, -85), STONE, SALT)
+part(L9, O9, "StarShard_L9", V(2, 2, 2), V(210, 7, -85), STAR, { tags = { "StarShard", "NightOnly" }, attrs = { ShardId = "L9" }, solid = false, neon = true })
+vault(L9, O9, 9, V(392, 0, 215), Enum.Material.Basalt, false)
+sculpt(L9, O9, {
+	seed = 9,
+	strata = { Enum.Material.Basalt, Enum.Material.Slate, Enum.Material.Rock, Enum.Material.Basalt },
+	boulders = 20,
+	hill = 4,
+	palette = CINDER,
+	paths = {
+		{ V(12, 0, 240), V(12, 0, 150) }, { V(12, 0, 150), V(20, 0, 30) }, { V(20, 0, 30), V(60, 0, 20) }, { V(20, 0, -40), V(-10, 0, -120) },
+		{ V(12, 0, 150), V(340, 0, 40) }, { V(340, 0, 40), V(360, 0, 0) }, { V(360, 0, 0), V(352, 0, -64) }, { V(352, 0, -64), V(366, 0, -80) },
+		{ V(360, 0, 0), V(400, 0, 150) }, { V(400, 0, 180), V(364, 0, 215) }, { V(300, 0, -230), V(350, 0, -250) },
+		{ V(240, 0, -236), V(280, 0, -236) }, { V(320, 0, -262), V(360, 0, -262) }, { V(388, 0, -262), V(420, 0, -262) },
+	},
+})
+
+-- Level 10: Dawnspire, the finale. The lantern goes from P10 over the clock bridge to the vault;
+-- three sites mix every tool. Pedestals take Orders 10 to 13 (the site pads are 1 to 3).
+local O10 = V(6400, 0, 0)
+local L10 = levelFolder("Level10", 10, "Dawnspire", -50)
+if L10.Parent then
+	terrain:FillBlock(CF(O10 + V(200, 6, 0)), V(488, 148, 568), Enum.Material.Air)
+end
+-- Hub, west plain, east plain, site A, site B west and east, site C south, east strip, north.
+for _, r in { { -36, 190, 60, 270 }, { -36, -120, 120, 150 }, { 272, -120, 440, 150 }, { -36, -272, 200, -160 }, { 300, 180, 360, 272 }, { 384, 180, 436, 272 }, { 260, -200, 436, -160 }, { 380, -236, 436, -200 }, { 260, -272, 436, -236 } } do
+	ground(O10, r[1], r[2], r[3], r[4])
+end
+pad(L10, O10, 0, V(12, 0.5, 250))
+pedestal(L10, O10, 10, V(12, 2, 222), "Day")
+local lantern10 = Instance.new("Model") -- as Level 7's lantern
+lantern10.Name = "L10_Lantern"
+CollectionService:AddTag(lantern10, "Lantern")
+local lanternBody10 = part(lantern10, O10, "Body", V(2, 3, 2), V(12, 5.5, 222), GOLD, { solid = false, neon = true })
+lanternBody10.CanTouch = false
+lanternBody10.CanQuery = false
+lanternBody10.Massless = true
+local lanternLight10 = Instance.new("PointLight")
+lanternLight10.Color = GOLD
+lanternLight10.Brightness = 2
+lanternLight10.Range = 20
+lanternLight10.Parent = lanternBody10
+lantern10.PrimaryPart = lanternBody10
+lantern10.Parent = L10
+part(L10, O10, "Bridge_Hub", V(8, 2, 40), V(12, -1, 170), BARK, RAFT)
+for i, z in { 182, 170, 158 } do
+	part(L10, O10, "HubStone" .. i, V(8, 2, 8), V(40, -1, z), STONE, SALT)
+end
+-- The clock bridge: Day and Night planks with grey rest stones, inside an AutoFlip zone.
+pedestal(L10, O10, 11, V(112, 2, 100), "Day")
+zone(L10, O10, "Zone_Cw", V(184, 70, 40), V(196, 25, 100), "AutoFlip")
+part(L10, O10, "Cw_D1", V(40, 2, 8), V(140, -1, 100), BARK, RAFT)
+part(L10, O10, "Cw_Rest1", V(16, 2, 8), V(168, -1, 100), STONE, { mat = Enum.Material.Granite })
+part(L10, O10, "Cw_N1", V(40, 2, 8), V(196, -1, 100), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Marble })
+part(L10, O10, "Cw_Rest2", V(16, 2, 8), V(224, -1, 100), STONE, { mat = Enum.Material.Granite })
+part(L10, O10, "Cw_D2", V(40, 2, 8), V(252, -1, 100), BARK, RAFT)
+clock("Clock_Cw", V(196, 30, 70), 16, L10, O10)
+pedestal(L10, O10, 12, V(284, 2, 100), "Day")
+pedestal(L10, O10, 13, V(354, 2, -40), "Day")
+sites(L10, O10, 10, { { "A", 1, V(60, 0.5, -110), V(-20, 0, -256), GOLD }, { "B", 2, V(330, 0.5, 140), V(428, 0, 264), TEAL }, { "C", 3, V(300, 0.5, -112), V(420, 0, -262), EMBER } })
+part(L10, O10, "Bridge_A", V(8, 2, 40), V(40, -1, -140), BARK, RAFT)
+part(L10, O10, "Bridge_B", V(8, 2, 30), V(330, -1, 165), BARK, RAFT)
+part(L10, O10, "Bridge_C", V(8, 2, 40), V(300, -1, -140), BARK, RAFT)
+for i, z in { -128, -140, -152 } do
+	part(L10, O10, "StonesA" .. i, V(8, 2, 8), V(100, -1, z), STONE, SALT)
+	part(L10, O10, "StonesC" .. i, V(8, 2, 8), V(330, -1, z), STONE, SALT)
+end
+for i, z in { 159, 171 } do
+	part(L10, O10, "StonesB" .. i, V(8, 2, 8), V(316, -1, z), STONE, SALT)
+end
+-- A, Clockwork Gallery: in a clock zone, portal onto the low ledge, step off the ember plate, then
+-- cross the night span to the moon plate within 12 s.
+zone(L10, O10, "Zone_A", V(176, 90, 112), V(52, 35, -216), "AutoFlip")
+part(L10, O10, "Ledge_A1", V(16, 20, 16), V(40, 10, -220), STONE, { mat = Enum.Material.Granite })
+part(L10, O10, "Ledge_A2", V(16, 20, 16), V(96, 10, -220), STONE, { mat = Enum.Material.Granite })
+part(L10, O10, "Span_A", V(40, 2, 8), V(68, 19, -220), STONE, { tags = { "NightOnly" }, mat = Enum.Material.Marble })
+monolith(L10, O10, "A_Ground", V(0, 0, -180), Vector3.xAxis)
+monolith(L10, O10, "A_Up", V(40, 20, -222), Vector3.zAxis, nil, 4)
+plate(L10, O10, "PlateA1", V(44, 20, -215), "Day", "L10_SealA", 12)
+plate(L10, O10, "PlateA2", V(96, 20, -220), "Night", "L10_SealA")
+clock("Clock_A", V(68, 40, -250), 10, L10, O10)
+-- B, Grand Lock: the moon cube through a portal onto the far sun plate, the ember moon plate,
+-- then back through the portal to the near sun plate.
+monolith(L10, O10, "B_W", V(352, 0, 220), Vector3.xAxis)
+monolith(L10, O10, "B_E", V(392, 0, 220), -Vector3.xAxis)
+cube(L10, O10, "Cube_B", V(340, 1.5, 256), "Night")
+plate(L10, O10, "PlateB1", V(320, 0, 240), "Day", "L10_SealB")
+plate(L10, O10, "PlateB2", V(420, 0, 200), "Night", "L10_SealB", 8)
+plate(L10, O10, "PlateB3", V(420, 0, 250), "Day", "L10_SealB")
+-- C, Seesaw Spire: a Linked zone; every jump flips you onto a stone of the other world.
+zone(L10, O10, "Zone_C", V(80, 80, 54), V(320, 30, -223), "Linked")
+for _, s in { { "S1", "Night", 300, 5, -210 }, { "S2", "Day", 300, 8, -222 }, { "S3", "Night", 300, 14, -234 }, { "S4", "Day", 312, 17, -234 }, { "S5", "Night", 324, 23, -234 } } do
+	local isDay = s[2] == "Day"
+	part(L10, O10, s[1], V(8, 2, 8), V(s[3], s[4], s[5]), if isDay then GOLD else STONE, { tags = { s[2] .. "Only" }, mat = if isDay then Enum.Material.Granite else Enum.Material.Marble })
+end
+part(L10, O10, "Spire_C", V(16, 27, 16), V(340, 13.5, -234), STONE, { mat = Enum.Material.Granite })
+plate(L10, O10, "PlateSeal_C", V(340, 27, -234), "Day", "L10_SealC")
+-- The Star Shard: a day perch 7 north of the night plank (ride the flip).
+part(L10, O10, "ShardPerch", V(6, 2, 6), V(196, 7, 86), GOLD, { tags = { "DayOnly" }, mat = Enum.Material.Granite })
+part(L10, O10, "StarShard_L10", V(2, 2, 2), V(196, 10, 86), STAR, { tags = { "StarShard", "DayOnly" }, attrs = { ShardId = "L10" }, solid = false, neon = true })
+vault(L10, O10, 10, V(392, 0, -30), Enum.Material.Granite, true)
+sculpt(L10, O10, {
+	seed = 10,
+	strata = { Enum.Material.Granite, Enum.Material.Marble, Enum.Material.Limestone, Enum.Material.Granite },
+	lake = { V(40, 0, 40), 20 },
+	boulders = 20,
+	hill = 10,
+	palette = DAWN,
+	paths = {
+		{ V(12, 0, 250), V(12, 0, 190) }, { V(12, 0, 150), V(112, 0, 100) }, { V(112, 0, 100), V(40, 0, -120) }, { V(112, 0, 100), V(60, 0, -110) },
+		{ V(100, 0, -120), V(60, 0, -110) }, { V(40, 0, -160), V(0, 0, -180) }, { V(284, 0, 100), V(354, 0, -40) }, { V(354, 0, -40), V(368, 0, -30) },
+		{ V(284, 0, 100), V(330, 0, 140) }, { V(284, 0, 100), V(300, 0, -112) }, { V(330, 0, 180), V(320, 0, 240) }, { V(340, 0, 256), V(352, 0, 220) },
+		{ V(392, 0, 220), V(420, 0, 200) }, { V(392, 0, 220), V(420, 0, 250) }, { V(300, 0, -160), V(300, 0, -200) },
+	},
+})
 
 -- M36: the Dawn Gate round every exit. The exit part keeps its size, place and tags and
 -- becomes the gate's curtain of light. Every exit is reached from -X, so the gate faces -X.
@@ -1389,12 +1749,24 @@ local function dawnGate(folder, exit)
 	gate.Parent = folder
 	return gate
 end
-for _, folder in { L1, L2, L3, L4, LW, LM, L5 } do
+for _, folder in { L1, L2, L3, L4, LW, LM, L5, L8, L9, L10 } do
 	for _, child in folder:GetChildren() do
 		if CollectionService:HasTag(child, "Exit") then
 			dawnGate(folder, child)
 		end
 	end
+end
+
+if ONLY then -- M54: only the named levels; the spawn, the lobby and the boards stay as they are
+	game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
+	local built = {}
+	for _, folder in { L1, L2, L3, L4, LW, LM, L5, L8, L9, L10 } do
+		if folder.Parent then
+			table.insert(built, string.format("%s (%d)", folder.Name, #folder:GetChildren()))
+		end
+	end
+	print("[BuildLevels] done (BuildOnly): " .. table.concat(built, ", "))
+	return
 end
 
 -- The place's one ordinary spawn sits on Level 1's first checkpoint (PLAN.md 5.2). Every
@@ -1494,13 +1866,16 @@ end
 game:GetService("ChangeHistoryService"):SetWaypoint("Build levels")
 print(
 	string.format(
-		"[BuildLevels] done: Level1 built (%d parts), Level2 (%d), Level3 (%d), Level4 (%d), Level5 (%d), Level6 (%d), Level7 (%d)",
+		"[BuildLevels] done: Level1 built (%d parts), Level2 (%d), Level3 (%d), Level4 (%d), Level5 (%d), Level6 (%d), Level7 (%d), Level8 (%d), Level9 (%d), Level10 (%d)",
 		#L1:GetChildren(),
 		#L2:GetChildren(),
 		#L3:GetChildren(),
 		#L4:GetChildren(),
 		#LW:GetChildren(),
 		#LM:GetChildren(),
-		#L5:GetChildren()
+		#L5:GetChildren(),
+		#L8:GetChildren(),
+		#L9:GetChildren(),
+		#L10:GetChildren()
 	)
 )

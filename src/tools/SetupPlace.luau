@@ -480,9 +480,10 @@ for _, name in { "Levels", "Shop", "Crates", "Wardrobe", "Rewards" } do
 	page.ZIndex = 31
 	page.Visible = name == "Levels"
 end
--- Seven since M18; M30: cards in two columns, 60 apart, so Skip and its note fit below.
-for n, levelTitle in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Frost Isles", "Eclipse Tower" } do
-	local card = menuButtonAt(menu.Levels, "Level" .. n, n .. "    " .. levelTitle, UDim2.new((n - 1) % 2 * 0.5, (n - 1) % 2 * 6, 0, (n - 1) // 2 * 60), UDim2.new(0.5, -6, 0, 52))
+-- Seven since M18; M30: cards in two columns, so Skip and its note fit below. M54: ten, 46
+-- apart and 40 tall; HUDClient's Tutorial card is the 11th (six rows end at 270 of the page's 344).
+for n, levelTitle in { "First Light", "Sleeping Sentries", "The Relay", "Seesaw", "Lens Workshop", "Frost Isles", "Eclipse Tower", "Mirage Mesas", "Cinder Isles", "Dawnspire" } do
+	local card = menuButtonAt(menu.Levels, "Level" .. n, n .. "    " .. levelTitle, UDim2.new((n - 1) % 2 * 0.5, (n - 1) % 2 * 6, 0, (n - 1) // 2 * 46), UDim2.new(0.5, -6, 0, 40))
 	card.BackgroundColor3 = Color3.fromHex("242830")
 	card.TextXAlignment = Enum.TextXAlignment.Left
 	ensure(card, "UIPadding", "UIPadding").PaddingLeft = UDim.new(0, 16)
@@ -561,12 +562,12 @@ banner.Text = ""
 banner.Visible = false
 panel(banner, 22)
 
-local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 248), UDim2.new(0, 280, 0, 40))
+local skip = menuButtonAt(menu.Levels, "SkipButton", "Skip level R$35", UDim2.new(0, 0, 0, 278), UDim2.new(0, 280, 0, 40))
 skip.BackgroundColor3 = Color3.fromHex("F2B53A") -- SolaraGold
 skip.TextColor3 = INK
 skip.Visible = false
 local skipNote = ensure(menu.Levels, "TextLabel", "SkipNote")
-skipNote.Position = UDim2.new(0, 0, 0, 292)
+skipNote.Position = UDim2.new(0, 0, 0, 322)
 skipNote.Size = UDim2.new(1, 0, 0, 20)
 skipNote.Text = "Try a free hint first. Skipped runs are not ranked."
 skipNote.ZIndex = 31

@@ -872,6 +872,40 @@ if #clocks > 0 then
 	RunService.RenderStepped:Connect(spinClocks)
 end
 
+-- M54 ember plates (level-9-cinder-isles.md 4.1): while one counts down (HoldUntil, server
+-- time) it blinks and ticks once a second, twice a second in the last 2 s, if you see it.
+local emberPlates: { [BasePart]: Color3 } = {}
+local emberBeat: { [BasePart]: number } = {}
+for _, plate in CollectionService:GetTagged("Plate") do
+	local hold = plate:GetAttribute("HoldTime")
+	if plate:IsA("BasePart") and typeof(hold) == "number" and hold > 0 then
+		emberPlates[plate] = plate.Color
+	end
+end
+if next(emberPlates) then
+	RunService.RenderStepped:Connect(function()
+		local now = workspace:GetServerTimeNow()
+		for plate, colour in emberPlates do
+			local untilAt = plate:GetAttribute("HoldUntil")
+			local left = if typeof(untilAt) == "number" then untilAt - now else 0
+			if left > 0 then
+				local beat = math.ceil(left * (if left <= 2 then 2 else 1))
+				plate.Color = if beat % 2 == 0 then hex("FFE7A8") else colour
+				if beat ~= emberBeat[plate] then
+					emberBeat[plate] = beat
+					if Shared.visibleIn(plate, player:GetAttribute("World") or "Day") then
+						sfxTick.TimePosition = 0
+						sfxTick:Play()
+					end
+				end
+			elseif emberBeat[plate] then
+				emberBeat[plate] = nil
+				plate.Color = colour
+			end
+		end
+	end)
+end
+
 -- The end of a run (PLAN.md playSunrise): the sun comes up over 4 seconds. The server has
 -- already put everyone in Day; applying Day here first means a late World change cannot
 -- snap the clock back to 14.5 halfway through.

@@ -64,6 +64,11 @@ function Portals.start(given: Api)
 			end
 		end
 	end
+	for _, mirror in CollectionService:GetTagged("Mirror") do -- M54: a mirror bounces one world's beams
+		if Shared.partWorld(mirror) == "Both" then
+			warn("[Portals] builder error: mirror " .. mirror:GetFullName() .. " needs a DayOnly or NightOnly tag")
+		end
+	end
 	startCubes()
 end
 
@@ -435,28 +440,45 @@ local function portalOnLine(origin: Vector3, dir: Vector3, limit: number, world:
 end
 
 -- The path of one emitter's beam: segments { from, to, world }, and the part it ends on.
+-- M54: the front face of a Mirror of the beam's world bounces it (castInWorld already skips
+-- the other world's mirrors); its back or edge stops it. At most LaserMaxPortals of each.
 local function trace(emitter: BasePart): ({ { any } }, BasePart?)
 	local world = Shared.partWorld(emitter)
 	local dir = emitter.CFrame.LookVector
 	local origin = emitter.Position + dir * (emitter.Size.Z / 2 + 0.05)
 	local left = C.LaserRange
 	local segments = {}
-	for pass = 0, C.LaserMaxPortals do
+	local portals, mirrors = 0, 0
+	while true do
 		local result = castInWorld(origin, dir * left, world)
 		local dist = if result then (result.Position - origin).Magnitude else left
 		local portal, pair, t = portalOnLine(origin, dir, dist, world)
-		if not portal or not pair or pass == C.LaserMaxPortals then
+		local mirror = result and result.Instance
+		if portal and pair and portals < C.LaserMaxPortals then
+			portals += 1
+			table.insert(segments, { origin, origin + dir * t, world })
+			left -= t
+			local pos, newDir = Shared.throughPortal(portal.CFrame, pair.CFrame, origin + dir * t, dir)
+			dir = newDir.Unit
+			origin = pos + dir * 0.05
+			world = Shared.other(world)
+		elseif
+			result
+			and mirror
+			and mirrors < C.LaserMaxPortals
+			and CollectionService:HasTag(mirror, "Mirror")
+			and result.Normal:Dot((mirror :: BasePart).CFrame.LookVector) > 0.99
+		then
+			mirrors += 1
+			table.insert(segments, { origin, result.Position, world })
+			left -= dist
+			dir = Shared.reflect(dir, (mirror :: BasePart).CFrame.LookVector)
+			origin = result.Position + dir * 0.05
+		else
 			table.insert(segments, { origin, origin + dir * dist, world })
 			return segments, result and result.Instance
 		end
-		table.insert(segments, { origin, origin + dir * t, world })
-		left -= t
-		local pos, newDir = Shared.throughPortal(portal.CFrame, pair.CFrame, origin + dir * t, dir)
-		dir = newDir.Unit
-		origin = pos + dir * 0.05
-		world = Shared.other(world)
 	end
-	return segments, nil
 end
 
 -- Thin Neon parts in Workspace.Lasers, tagged with their world. Redrawn only when the path changes.

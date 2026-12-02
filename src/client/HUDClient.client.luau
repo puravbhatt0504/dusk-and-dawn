@@ -54,7 +54,7 @@ local tabs: { [string]: TextButton } = {
 local menuScale = menu:WaitForChild("UIScale") :: UIScale
 local backdrop = hud:WaitForChild("Backdrop") :: Frame
 local levelButtons: { TextButton } = {}
-for n = 1, 7 do -- SetupPlace makes Level1 to Level7 (PLAN.md M18)
+for n = 1, 10 do -- SetupPlace makes Level1 to Level10 (PLAN.md M18, M54)
 	levelButtons[n] = pages.Levels:WaitForChild("Level" .. n)
 end
 local skipButton = pages.Levels:WaitForChild("SkipButton") :: TextButton
@@ -2024,11 +2024,12 @@ skipTutorial.Activated:Connect(function()
 	tutorialRemote:FireServer("Skip")
 end)
 
--- The Menu: a Tutorial card in the free slot after Level 7, and Controls in the bottom row.
+-- The Menu: a Tutorial card in the free slot after Level 10 (M54; after Level 7 until then),
+-- and Controls in the bottom row.
 local tutorialCard = levelButtons[7]:Clone()
 tutorialCard.Name = "TutorialCard"
 tutorialCard.Text = "?    Tutorial"
-tutorialCard.Position = UDim2.new(0.5, 6, 0, 180)
+tutorialCard.Position = UDim2.new(0, 0, 0, 230)
 tutorialCard.Active = true -- refreshLevels greys only levelButtons
 tutorialCard.AutoButtonColor = true
 tutorialCard.TextTransparency = 0
