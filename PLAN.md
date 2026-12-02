@@ -1843,7 +1843,7 @@ Check (Play, PC): Ctrl -> `game.Players.LocalPlayer.PlayerGui.HUD.PointerFree.Vi
 6. Level 10's clock bridge may be the only link between its two halves (waives the island rule of one route per world).
 7. Level 10's pedestals use Orders 10 and up, and "no normal checkpoints after the first pedestal" is waived on islands.
 8. Level origins x = 5000, 5700, 6400 (Level 7 reaches absolute x 4659).
-9. The sealed exit vault goes on Levels 5 and 6 too, as its own follow-up task (it closes the Level 5 early exit).
+9. The sealed exit vault goes on Levels 5 and 6 too, as its own follow-up task (it closes the Level 5 early exit). DONE 2 Dec 2026: `vault()` takes a `turn`; Level 5's at G = (392, 0, -24), Level 6's at G = (170, 0, 150) turned -90 (passage south), each replacing the old exit bridge and gates; M54Check, M45Check, M42Check and M24Check (edit mode) 0 failed.
 Also changes: the level-count limit (1 to 7 today -> 1 to 10), Level Select and the Menu cards, the PvP random-level pool (2 to 7 -> 2 to 10); the run's sunrise moves to Level 10 by itself (the run ends on the highest level).
 Done when each level's check script prints 0 failed: the vault's 26 rays from the Dawn Gate all hit a vault part or a gate with no seal lit and none hits a gate down the passage after the third; each site opens only its own gate, in all 6 orders; each timed site works just in time and fails too late; the part and signal counts match the contract.
 

@@ -894,6 +894,37 @@ local function sites(folder, origin, n, rows)
 	end
 end
 
+-- The exit vault (level 8, 4.2) at anchor G: a closed hall round the Dawn Gate, one passage
+-- in from the west (8 wide, 10 high) filled by the three seal gates. All Both-world and solid.
+-- M54: `turn` (degrees about y, default 0) turns the whole vault about G; Level 6 uses -90, so
+-- the passage runs south (+z) instead of east.
+local function vault(folder, origin, n, G, mat, needsLantern, turn)
+	local spin = CFrame.Angles(0, math.rad(turn or 0), 0)
+	local function put(name, size, offset, colour, spec)
+		local inst = part(folder, origin, name, size, G + offset, colour, spec)
+		inst.CFrame = CF(origin + G) * spin * CF(offset)
+		return inst
+	end
+	for _, w in {
+		{ "Vault_Floor", V(48, 4, 36), V(20, -2, 0) }, { "Vault_E", V(4, 28, 36), V(42, 14, 0) },
+		{ "Vault_N", V(48, 28, 4), V(20, 14, -16) }, { "Vault_S", V(48, 28, 4), V(20, 14, 16) },
+		{ "Vault_WN", V(4, 28, 14), V(-2, 14, -11) }, { "Vault_WS", V(4, 28, 14), V(-2, 14, 11) }, { "Vault_WTop", V(4, 18, 8), V(-2, 19, 0) },
+		{ "Pass_Floor", V(24, 2, 8), V(-16, -1, 0) }, { "Pass_N", V(24, 14, 4), V(-16, 7, -6) }, { "Pass_S", V(24, 14, 4), V(-16, 7, 6) },
+		{ "Pass_Roof", V(24, 4, 16), V(-16, 12, 0) },
+	} do
+		put(w[1], w[2], w[3], STONE, { mat = mat })
+	end
+	put("Vault_Roof", V(48, 2, 36), V(20, 29, 0), CREAM, { mat = Enum.Material.Glass, see = 0.4 })
+	for i, site in { "A", "B", "C" } do
+		put("SealGate_" .. site, V(2, 10, 8), V(-28 + 6 * i, 5, 0), STONE, {
+			tags = { "Mover" },
+			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, -12, 0), MoveTime = 2, Latch = true },
+			mat = mat,
+		})
+	end
+	put("ExitPortal", V(2, 8, 8), V(30, 4, 0), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = needsLantern }, solid = false, see = 0.3, neon = true })
+end
+
 -- The parts every island shares. `n` is the level number, `title` its name. Returns the folder.
 local function island(name, n, title, origin)
 	local folder = levelFolder(name, n, title, -50)
@@ -912,16 +943,9 @@ local function island(name, n, title, origin)
 	monolith(folder, origin, "Hub_Near", V(4, 0, 172), Vector3.zAxis)
 	monolith(folder, origin, "Hub_Far", V(4, 0, 112), Vector3.zAxis)
 	sites(folder, origin, n, { { "A", 1, V(30, 0.5, -96), V(-20, 0, -100), GOLD }, { "B", 2, V(240, 0.5, 88), V(356, 20, 116), TEAL }, { "C", 3, V(220, 0.5, -120), V(330, 0, -130), VIOLET } })
-	-- The exit: a bridge (x 372..404) to the islet, three seal gates across it, wider than it.
-	part(folder, origin, "Bridge_Exit", V(32, 2, 8), V(388, -1, -24), BARK, { mat = Enum.Material.WoodPlanks })
-	for i, site in { "A", "B", "C" } do
-		part(folder, origin, "SealGate_" .. site, V(2, 18, 28), V(372 + i * 8, 9, -24), STONE, {
-			tags = { "Mover" },
-			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, -20, 0), MoveTime = 2, Latch = true },
-			mat = Enum.Material.Slate,
-		})
-	end
-	part(folder, origin, "ExitPortal", V(2, 8, 8), V(424, 4, -24), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = false }, solid = false, see = 0.3, neon = true })
+	-- The exit: M54's vault, its passage from the plain's east edge (x 364..388) onto the islet;
+	-- it replaced the bridge and its three wide gates, which could be got round (the Level 5 early exit).
+	vault(folder, origin, n, V(392, 0, -24), Enum.Material.Slate, false)
 	-- The Star Shard: a 24-tall rock pillar off the routes with a ledge on top; a high lens
 	-- panel stands on the ledge facing west, its partner on the ground west of the pillar.
 	part(folder, origin, "ShardPillar", V(16, 24, 16), V(150, 12, 40), STONE, { mat = Enum.Material.Basalt })
@@ -1037,17 +1061,9 @@ emitter(LM, OM, "Emitter_C_Night", V(269, 0, 190), DIAG, "Night")
 emitter(LM, OM, "Emitter_C_Day", V(310, 0, 131), DIAG, "Day")
 receiver(LM, OM, "Receiver_C_Night", V(269, 0, 130), V(1, 0, 1).Unit, "L6_SealC", "Night")
 receiver(LM, OM, "Receiver_C_Day", V(370, 0, 131), V(-1, 0, -1).Unit, "L6_SealC", "Day")
--- The exit: a bridge south from the peninsula to the islet, three seal gates across it.
-part(LM, OM, "Bridge_Exit", V(8, 2, 32), V(170, -1, 140), BARK, { mat = Enum.Material.WoodPlanks })
-for i, site in { "A", "B", "C" } do
-	part(LM, OM, "SealGate_" .. site, V(28, 18, 2), V(170, 9, 124 + i * 8), STONE, {
-		tags = { "Mover" },
-		attrs = { Signal = "L6_Seal" .. site, MoveOffset = V(0, -20, 0), MoveTime = 2, Latch = true },
-		mat = Enum.Material.Slate,
-	})
-end
-local exit6 = part(LM, OM, "ExitPortal", V(2, 8, 8), V(171, 4, 190), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = false }, solid = false, see = 0.3, neon = true })
-exit6.CFrame *= CFrame.Angles(0, math.rad(-90), 0) -- walked through southwards; dawnGate turns with it
+-- The exit: M54's vault turned to face south, its passage from the peninsula (z 122..146) onto
+-- the islet, in place of the bridge and its three gates.
+vault(LM, OM, 6, V(170, 0, 150), Enum.Material.Slate, false, -90)
 sculpt(LM, OM, {
 	seed = 6,
 	strata = { Enum.Material.Slate, Enum.Material.Basalt, Enum.Material.Rock, Enum.Material.Slate },
@@ -1309,29 +1325,6 @@ local function mirror(folder, origin, name, base, facing, world, spec)
 		weld.Parent = bar
 	end
 	return glass
-end
-
--- The exit vault (level 8, 4.2) at anchor G: a closed hall round the Dawn Gate, one passage
--- in from the west (8 wide, 10 high) filled by the three seal gates. All Both-world and solid.
-local function vault(folder, origin, n, G, mat, needsLantern)
-	for _, w in {
-		{ "Vault_Floor", V(48, 4, 36), V(20, -2, 0) }, { "Vault_E", V(4, 28, 36), V(42, 14, 0) },
-		{ "Vault_N", V(48, 28, 4), V(20, 14, -16) }, { "Vault_S", V(48, 28, 4), V(20, 14, 16) },
-		{ "Vault_WN", V(4, 28, 14), V(-2, 14, -11) }, { "Vault_WS", V(4, 28, 14), V(-2, 14, 11) }, { "Vault_WTop", V(4, 18, 8), V(-2, 19, 0) },
-		{ "Pass_Floor", V(24, 2, 8), V(-16, -1, 0) }, { "Pass_N", V(24, 14, 4), V(-16, 7, -6) }, { "Pass_S", V(24, 14, 4), V(-16, 7, 6) },
-		{ "Pass_Roof", V(24, 4, 16), V(-16, 12, 0) },
-	} do
-		part(folder, origin, w[1], w[2], G + w[3], STONE, { mat = mat })
-	end
-	part(folder, origin, "Vault_Roof", V(48, 2, 36), G + V(20, 29, 0), CREAM, { mat = Enum.Material.Glass, see = 0.4 })
-	for i, site in { "A", "B", "C" } do
-		part(folder, origin, "SealGate_" .. site, V(2, 10, 8), G + V(-28 + 6 * i, 5, 0), STONE, {
-			tags = { "Mover" },
-			attrs = { Signal = "L" .. n .. "_Seal" .. site, MoveOffset = V(0, -12, 0), MoveTime = 2, Latch = true },
-			mat = mat,
-		})
-	end
-	part(folder, origin, "ExitPortal", V(2, 8, 8), G + V(30, 4, 0), GOLD, { tags = { "Exit" }, attrs = { NeedsLantern = needsLantern }, solid = false, see = 0.3, neon = true })
 end
 
 -- A switch zone (PLAN.md 2.8): invisible, not solid, not touched or hit by rays.

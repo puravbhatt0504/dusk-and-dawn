@@ -94,11 +94,14 @@ for _, n in { 5, 6 } do
 
 	-- 5. The exit path is blocked while the gates are shut: a ray along the bridge hits a gate.
 	-- M42: along Bridge_Exit's long axis, from 3 short of its start (Level 5: x 369 to 419 at z -24).
+	-- M54: Levels 5 and 6 have the vault now; its Pass_Floor runs along its own x axis.
 	local along = RaycastParams.new()
 	along.FilterType = Enum.RaycastFilterType.Include
 	along.FilterDescendantsInstances = { f }
-	local bridge = f:FindFirstChild("Bridge_Exit")
-	local axis = if bridge and bridge.Size.Z > bridge.Size.X then bridge.CFrame.LookVector else Vector3.xAxis
+	local bridge = f:FindFirstChild("Pass_Floor") or f:FindFirstChild("Bridge_Exit")
+	local axis = if bridge and bridge.Name == "Pass_Floor" then bridge.CFrame.RightVector
+		elseif bridge and bridge.Size.Z > bridge.Size.X then bridge.CFrame.LookVector
+		else Vector3.xAxis
 	local half = if bridge then math.max(bridge.Size.X, bridge.Size.Z) / 2 else 0
 	local start = if bridge then Vector3.new(bridge.Position.X, O.Y + 4, bridge.Position.Z) - axis * (half + 3) else O
 	local hit = bridge and workspace:Raycast(start, axis * 50, along)

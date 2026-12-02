@@ -98,7 +98,7 @@ local function arrive(n: number)
 	remotes.TestGoToLevel:FireServer(n)
 	local ok = heard("Toast", Shared.sealText("", nil, n), mark, 6)
 	folder = workspace.Levels["Level" .. n]
-	O = V(({ [8] = 5000, [9] = 5700, [10] = 6400 })[n], 0, 0)
+	O = V(({ [5] = 2400, [6] = 3000, [8] = 5000, [9] = 5700, [10] = 6400 })[n], 0, 0)
 	task.wait(0.5)
 	return ok
 end
@@ -131,7 +131,8 @@ end
 
 -- Level 8, 12.3: 26 rays from the Dawn Gate each stop on a vault part first (or, going down, the
 -- ground under the floor); nothing tagged inside; every vault part untagged and solid.
-local function vaultSealed(G: Vector3)
+local function vaultSealed(G: Vector3, turn: number?)
+	local spin = CFrame.Angles(0, math.rad(turn or 0), 0) -- M54: Level 6's vault is turned -90
 	G = O + G
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -141,7 +142,7 @@ local function vaultSealed(G: Vector3)
 		for dy = -1, 1 do
 			for dz = -1, 1 do
 				if dx ~= 0 or dy ~= 0 or dz ~= 0 then
-					local hit = workspace:Raycast(G + V(30, 4, 0), V(dx, dy, dz).Unit * 200, params)
+					local hit = workspace:Raycast(G + spin * V(30, 4, 0), V(dx, dy, dz).Unit * 200, params)
 					local name = if hit then hit.Instance.Name else "nothing"
 					local inVault = hit ~= nil and hit.Instance:IsDescendantOf(folder) and (string.find(name, "^Vault_") or string.find(name, "^Pass_") or string.find(name, "^SealGate_")) ~= nil
 					if not (inVault or (hit and hit.Instance == workspace.Terrain and dy < 0)) then
@@ -154,7 +155,7 @@ local function vaultSealed(G: Vector3)
 	local inside, loose = {}, {}
 	for _, p in folder:GetDescendants() do
 		if p:IsA("BasePart") then
-			local at = p.Position - G
+			local at = spin:Inverse() * (p.Position - G)
 			for _, tag in { "PortalWall", "Checkpoint", "Pedestal", "Cube", "Plate" } do
 				if CollectionService:HasTag(p, tag) and at.X > -28 and at.X < 44 and math.abs(at.Z) < 18 then
 					table.insert(inside, p.Name)
@@ -170,11 +171,12 @@ local function vaultSealed(G: Vector3)
 		string.format("leaks: %s; inside: %s; not untagged and solid: %s", table.concat(leaks, ", "), table.concat(inside, ", "), table.concat(loose, ", "))
 end
 -- 12.4: what a ray down the passage, from its mouth to the exit, hits first.
-local function passageHit(G: Vector3): string
+local function passageHit(G: Vector3, turn: number?): string
+	local spin = CFrame.Angles(0, math.rad(turn or 0), 0)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { folder }
-	local hit = workspace:Raycast(O + G + V(-34, 4, 0), V(64, 0, 0), params)
+	local hit = workspace:Raycast(O + G + spin * V(-34, 4, 0), spin * V(64, 0, 0), params)
 	return if hit then hit.Instance.Name else "nothing"
 end
 
@@ -404,6 +406,25 @@ end
 task.wait(1)
 report("Level 10 lantern-only exit", open10 and ReplicatedStorage:GetAttribute("Level") == 10,
 	string.format("passage open %s, level now %s", tostring(open10), tostring(ReplicatedStorage:GetAttribute("Level"))))
+
+----------------------------------------------------------------------------------------
+-- M54 follow-up: the vault on Levels 5 and 6 (shut with no seal lit, open with all three)
+----------------------------------------------------------------------------------------
+for _, v in { { 5, V(392, 0, -24), 0 }, { 6, V(170, 0, 150), -90 } } do
+	local n, G, turn = v[1], v[2], v[3]
+	arrive(n)
+	local sealed, why = vaultSealed(G, turn)
+	report("Level " .. n .. " vault sealed", sealed, why)
+	local shut = passageHit(G, turn)
+	for _, site in { "A", "B", "C" } do
+		remotes.TestLatch:FireServer("L" .. n .. "_Seal" .. site)
+	end
+	local opened = waitFor(function()
+		return passageHit(G, turn) == "ExitPortal"
+	end, 5)
+	report("Level " .. n .. " vault passage", shut == "SealGate_A" and opened,
+		string.format("shut hits %s, open after the seals %s", shut, tostring(opened)))
+end
 
 remotes.TestGoToLevel:FireServer(1)
 conn:Disconnect()

@@ -252,11 +252,11 @@ for _, site in { "A", "B", "C" } do
 		low.closed = true
 	end
 end
-local bridge = get("Bridge_Exit")
+local bridge = get("Pass_Floor") -- M54: the vault's passage replaced Bridge_Exit; it runs along its x axis
 local along = RaycastParams.new()
 along.FilterType = Enum.RaycastFilterType.Include
 along.FilterDescendantsInstances = { six }
-local hit = workspace:Raycast(Vector3.new(bridge.Position.X, O.Y + 4, bridge.Position.Z) - bridge.CFrame.LookVector * 19, bridge.CFrame.LookVector * 50, along)
+local hit = workspace:Raycast(Vector3.new(bridge.Position.X, O.Y + 4, bridge.Position.Z) - bridge.CFrame.RightVector * 15, bridge.CFrame.RightVector * 50, along)
 local blocked = hit ~= nil and string.find(hit.Instance.Name, "^SealGate_") ~= nil
 report("gates open", not low.closed and not blocked, "gate heights " .. table.concat(low, ", ") .. ", the bridge ray hits " .. (if hit then hit.Instance.Name else "nothing"))
 
