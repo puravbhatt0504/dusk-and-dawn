@@ -1694,6 +1694,11 @@ Files: `Shared` (`ownsAll`, a selfTest assert), `Shop` (`owns`, `canEquip`), `HU
 - Edge cases: a group-owned experience gives nobody everything; a client setting `TestOwnsAll` changes only its own display (attributes do not replicate up), and live the attribute is ignored. Includes GunSoundcheck (the Hall of Fame skin). VIP, Sparks, Dust and shards themselves are not given.
 Check: `src/tools/M49Check.luau` (Play as the owner, Server Command Bar `workspace:SetAttribute("TestOwnsAll", true)`, then the client Command Bar): PASS lines owner TestOwnsAll set, someone else, Studio without the attribute off, server every item equips (every item of every slot, `Eq<Slot>` follows within 1 s), Wardrobe every card Equip or Worn, looks put back; `done: 0 failed`. Live: the owner's Wardrobe shows Equip on every card.
 
+**M52. Spin from the lobby wheel** (owner, 2 Dec 2026: "let users spin the wheel from lobby"). Files: `HUDClient` only (the block that draws `LobbyWheel` on `WheelScreen`).
+- A client-made `ProximityPrompt` `SpinPrompt` on `LobbyDecor.SpinWheel.WheelBase`: ActionText "Spin", ObjectText "Daily Spin", F / gamepad X / a tap, HoldDuration 0, range 12, no line of sight. Triggered -> `openMenu()` then `showTab("Rewards")`; the spin itself stays on the Rewards page's button (the server decides as before).
+- Edge cases: no `WheelBase` (an old place without M37 decor) -> no prompt, no error. LobbyDecor is not a world part, so WorldClient never hides the prompt.
+Check (Play, client Command Bar): `local p = workspace.LobbyDecor.SpinWheel.WheelBase:FindFirstChild("SpinPrompt") print(p ~= nil)` -> `true`; walk to the wheel, press F -> the Menu is open on Rewards (`player.PlayerGui.HUD.Menu.Visible` true and the Rewards page shown).
+
 ---
 
 ## 8. Document index

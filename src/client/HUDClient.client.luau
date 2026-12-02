@@ -1214,6 +1214,24 @@ task.spawn(function()
 	copy.Parent = gui
 	gui.Parent = screen
 	lobbyWheel = copy
+	-- The lobby wheel opens the Rewards tab, where the spin happens (F, gamepad X, or a tap).
+	local base = screen.Parent:FindFirstChild("WheelBase")
+	if base then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "SpinPrompt"
+		prompt.ActionText = "Spin"
+		prompt.ObjectText = "Daily Spin"
+		prompt.KeyboardKeyCode = Enum.KeyCode.F
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = base
+		prompt.Triggered:Connect(function()
+			openMenu()
+			showTab("Rewards")
+		end)
+	end
 end)
 RunService.RenderStepped:Connect(function()
 	local t = workspace:GetServerTimeNow()
