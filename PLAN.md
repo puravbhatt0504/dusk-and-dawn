@@ -1699,6 +1699,11 @@ Check: `src/tools/M49Check.luau` (Play as the owner, Server Command Bar `workspa
 - Edge cases: no spin left -> the Rewards page opens on "No spins" (with the ad and invite buttons), nothing fires. F pressed again mid-spin -> nothing (the server's 4 s cooldown refuses a second fire before the result arrives). No `WheelBase` (an old place without M37 decor) -> no prompt, no error. LobbyDecor is not a world part, so WorldClient never hides the prompt.
 Check (Play, client Command Bar): `local p = workspace.LobbyDecor.SpinWheel.WheelBase:FindFirstChild("SpinPrompt") print(p ~= nil)` -> `true`; walk to the wheel, press F with a free spin -> the Menu is open on Rewards, the wheel turns and `WheelResult` shows the prize within 5 s, and `FreeSpin` is false; press F again with no spins -> the Menu opens on Rewards, the button reads "No spins", and `WheelResult` is unchanged.
 
+**M53. Ctrl shows the mouse pointer** (owner, 2 Dec 2026: "also press ctrl to show mouse pointer in game", "and teach that in tutorial level too"). Files: `HUDClient` (the M19 pointer block); the tutorial's Controls card and PC signs on `claude/tutorial-level` (M50) get the line "Ctrl: show or hide the mouse pointer".
+- `HUD.PointerFree`: an invisible, 0-size `TextButton` with `Modal = true`, hidden at start. The `ContextActionService` action `FreePointer` (LeftControl, RightControl, no touch button) flips its `Visible` on each press and passes the input on. `MouseIconEnabled` also turns on while it is visible, so the pointer shows and, in third person, WorldClient's `MouseBehavior` follows (Default).
+- Edge cases: Ctrl while typing in chat -> nothing (ContextActionService skips focused TextBoxes). Ctrl with the Menu open -> the pointer stays free either way; after Close it is free only if Ctrl left it on. A click on the world while free still fires the held gun (toward the crosshair), as before. Phones and gamepads have no pointer; no button is added.
+Check (Play, PC): Ctrl -> `game.Players.LocalPlayer.PlayerGui.HUD.PointerFree.Visible` true, `UserInputService.MouseIconEnabled` true, `MouseBehavior` Default, the mouse moves freely and the camera does not turn; Ctrl again -> all three back (false, false, LockCenter) and the camera turns with the mouse.
+
 ---
 
 ## 8. Document index

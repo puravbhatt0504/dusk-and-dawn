@@ -133,9 +133,24 @@ local function updateTimer()
 end
 RunService.RenderStepped:Connect(updateTimer)
 -- The system pointer shows only while the Menu or the Finish screen frees the mouse (M19);
--- in play the Crosshair is the aim.
+-- in play the Crosshair is the aim. M53: Ctrl turns the pointer on and off in play too; a
+-- visible Modal button is what lets first person give the mouse up (as the Menu's Close does).
+local pointerFree = Instance.new("TextButton")
+pointerFree.Name = "PointerFree"
+pointerFree.Size = UDim2.new(0, 0, 0, 0)
+pointerFree.BackgroundTransparency = 1
+pointerFree.Text = ""
+pointerFree.Modal = true
+pointerFree.Visible = false
+pointerFree.Parent = hud
+ContextActionService:BindAction("FreePointer", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		pointerFree.Visible = not pointerFree.Visible
+	end
+	return Enum.ContextActionResult.Pass
+end, false, Enum.KeyCode.LeftControl, Enum.KeyCode.RightControl)
 RunService.RenderStepped:Connect(function()
-	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible or pvpResult.Visible or player:GetAttribute("Inspecting") == true
+	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible or pvpResult.Visible or pointerFree.Visible or player:GetAttribute("Inspecting") == true
 end)
 ReplicatedStorage:GetAttributeChangedSignal("RunStart"):Connect(function()
 	finishedMs = nil -- a new run
