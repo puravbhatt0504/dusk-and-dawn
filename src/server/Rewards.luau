@@ -100,6 +100,9 @@ function Rewards.refresh(player: Player)
 		return
 	end
 	local t = today()
+	if Shared.ownsAll(player.UserId) then -- M56: the owner is always VIP (topped up to VipDays left)
+		data.vipUntil = math.max(data.vipUntil, os.time() + C.VipDays * 86400)
+	end
 	player:SetAttribute("Sparks", data.sparks)
 	player:SetAttribute("Streak", data.streak)
 	player:SetAttribute("VipUntil", data.vipUntil)

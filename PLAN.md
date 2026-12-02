@@ -674,7 +674,7 @@ To install: create the object in Studio at the Explorer location with the exact 
 | `Data.top(kind, n): {{key: string, ms: number}}` | ascending by ms, at most n |
 | `Data.release(player)` | saves and forgets the player |
 
-Stores: DataStore `PlayerData_v1` key `"u_" .. userId`; OrderedDataStores `SoloTimes_v1` (key `tostring(userId)`) and `DuoTimes_v1` (key `smallerId .. "_" .. largerId`), values whole milliseconds. Saves on leave, every 120 s, and in `game:BindToClose`.
+Stores: DataStore `PlayerData_v1` key `"u_" .. userId`; OrderedDataStores `SoloTimes_v2` (key `tostring(userId)`) and `DuoTimes_v2` (M56; `_v1` holds the 7-level times) (key `smallerId .. "_" .. largerId`), values whole milliseconds. Saves on leave, every 120 s, and in `game:BindToClose`.
 
 #### 4. Shop (ModuleScript)
 
@@ -1852,6 +1852,11 @@ Done when each level's check script prints 0 failed: the vault's 26 rays from th
 - Edge cases: no `LobbyDecor` or `MythicArmory` within 30 s -> no prompts, no error. A gun with no BasePart -> skipped.
 - ponytail: a Command Bar script cannot fire a ProximityPrompt (InputHoldBegin does nothing there), so the press is a hand test.
 Check: M55Check in Play (client) -> "six armory guns 6 guns, 6 with a prompt", "sign browses skins Browse skins G", "done: 0 failed" (2 Dec 2026). By hand: F at the Crown gun opened the Wardrobe previewing Crown with "Rent 1 day 150 Gems / 400 Sparks"; G at the sign opened the Wardrobe.
+
+**M56. Fresh run boards, owner VIP** (owner, 2 Dec 2026: "clean up the leaderboard too since we did add new levels and does my account have all skins and vip"). DONE 2 Dec 2026. Files: `Data` (store names), `Rewards.refresh`.
+- `Data`: the Solo and Duo boards read and write `SoloTimes_v2` / `DuoTimes_v2`. A run is 10 levels since M54, so the 7-level times stay in `_v1`, kept but no longer shown. `PvpRatings_v1` is unchanged (a race is one level either way). The saved `bestSoloMs` / `bestDuoMs` are not shown anywhere and stay as they are.
+- `Rewards.refresh`: when `Shared.ownsAll(player.UserId)` (the owner, live), `vipUntil` is topped up to at least `os.time() + C.VipDays * 86400`, so the owner is always VIP with 30 days left. The owner already had every skin live (M49).
+Check (Play, 2 Dec 2026): with `workspace.TestOwnsAll` set before Play, the client's `VipUntil` minus server time = 30.00 days (29.8 before, without the flag); server Command Bar `#Data.top("Solo", 10)` -> 0 (the new board is empty). The flag was cleared afterwards.
 
 ---
 

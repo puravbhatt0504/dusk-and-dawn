@@ -17,8 +17,10 @@ local Data = {}
 local store, boards = nil, {}
 local storesOk, storesProblem = pcall(function()
 	store = DataStoreService:GetDataStore("PlayerData_v1")
-	boards.Solo = DataStoreService:GetOrderedDataStore("SoloTimes_v1")
-	boards.Duo = DataStoreService:GetOrderedDataStore("DuoTimes_v1")
+	-- M56: _v2 since Levels 8 to 10 (2 Dec 2026): a run is 10 levels now, so the 7-level times
+	-- stay in _v1 (kept, not shown).
+	boards.Solo = DataStoreService:GetOrderedDataStore("SoloTimes_v2")
+	boards.Duo = DataStoreService:GetOrderedDataStore("DuoTimes_v2")
 	boards.Pvp = DataStoreService:GetOrderedDataStore("PvpRatings_v1") -- M43
 end)
 if not storesOk then
