@@ -812,18 +812,18 @@ Shared.SkinImages = {
 -- M48 Shots: each Shot item's icon, drawn by render_skins.py --shots to
 -- assets/textures/shots/<id>.png. A table of its own: the Shot and Gun lists both have "Default".
 Shared.ShotImages = {
-	Default = "",
-	ShotEmber = "",
-	ShotFrost = "",
-	ShotToxic = "",
-	ShotGilded = "",
-	ShotComet = "",
-	ShotSakura = "",
-	ShotNeon = "",
-	ShotDragon = "",
-	ShotAurora = "",
-	ShotSupernova = "",
-	ShotEclipse = "",
+	Default = "rbxassetid://133465736846261",
+	ShotEmber = "rbxassetid://132385044788631",
+	ShotFrost = "rbxassetid://92942697813580",
+	ShotToxic = "rbxassetid://103854924457329",
+	ShotGilded = "rbxassetid://133081349581143",
+	ShotComet = "rbxassetid://114592269870234",
+	ShotSakura = "rbxassetid://101754169418640",
+	ShotNeon = "rbxassetid://105802032668834",
+	ShotDragon = "rbxassetid://126510880865362",
+	ShotAurora = "rbxassetid://78242452806879",
+	ShotSupernova = "rbxassetid://95900739657679",
+	ShotEclipse = "rbxassetid://135419276640665",
 }
 
 -- M30: crate tiers, most common first. `weight` is the chance in percent of the tier; `dust`
