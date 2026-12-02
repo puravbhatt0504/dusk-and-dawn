@@ -9,3 +9,7 @@ __pycache__/
 
 # CC0 photo textures, fetched again with src/tools/fetch_textures.py (about 40 MB)
 assets/textures/*.jpg
+
+# kept local only (removed from history 2 Dec 2026)
+DuskAndDawn.rbxl
+.claude/skills/
