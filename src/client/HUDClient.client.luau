@@ -149,8 +149,14 @@ ContextActionService:BindAction("FreePointer", function(_, state)
 	end
 	return Enum.ContextActionResult.Pass
 end, false, Enum.KeyCode.LeftControl, Enum.KeyCode.RightControl)
+local controlsCard: Frame? = nil -- M50: made with the tutorial code below
 RunService.RenderStepped:Connect(function()
-	UserInputService.MouseIconEnabled = menu.Visible or finish.Visible or pvpResult.Visible or pointerFree.Visible or player:GetAttribute("Inspecting") == true
+	UserInputService.MouseIconEnabled = menu.Visible
+		or finish.Visible
+		or pvpResult.Visible
+		or pointerFree.Visible
+		or player:GetAttribute("Inspecting") == true
+		or (controlsCard ~= nil and controlsCard.Visible)
 end)
 ReplicatedStorage:GetAttributeChangedSignal("RunStart"):Connect(function()
 	finishedMs = nil -- a new run
@@ -261,12 +267,13 @@ lobbyButton.Activated:Connect(function()
 end)
 local function refreshPhase()
 	local run = ReplicatedStorage:GetAttribute("Phase") ~= "Lobby"
-	timer.Visible = run
+	timer.Visible = run and ReplicatedStorage:GetAttribute("Level") ~= C.TutorialLevel -- M50: no clock in the tutorial
 	hintButton.Visible = run
 	lobbyButton.Visible = run
 end
 refreshPhase()
 ReplicatedStorage:GetAttributeChangedSignal("Phase"):Connect(refreshPhase)
+ReplicatedStorage:GetAttributeChangedSignal("Level"):Connect(refreshPhase)
 menuButton.Activated:Connect(toggleMenu)
 ContextActionService:BindAction("OpenMenu", function(_, state)
 	if state == Enum.UserInputState.Begin then
@@ -1617,6 +1624,7 @@ local function refreshSkip()
 		and player:GetAttribute("HoldingLantern") ~= true
 		and ReplicatedStorage:GetAttribute("Phase") ~= "Lobby" -- M29
 		and ReplicatedStorage:GetAttribute("PvpRace") == nil -- M43: no Skip in a race
+		and ReplicatedStorage:GetAttribute("Level") ~= C.TutorialLevel -- M50: the tutorial has its own free Skip
 	skipButton.Visible = show
 	skipNote.Visible = show
 	skipButton.Text = if ReplicatedStorage:GetAttribute("Mode") == "Duo" then "Skip for both R$35" else "Skip level R$35"
@@ -1895,6 +1903,180 @@ do
 	end)
 end
 
+----------------------------------------------------------------------------------------
+-- M50: the tutorial. Its signs and the Controls card name the keys of the player's device;
+-- a free Skip button replaces the timer there; the Menu has a Tutorial card and a Controls button.
+----------------------------------------------------------------------------------------
+
+local tutorialRemote = remotes:WaitForChild("Tutorial") :: RemoteEvent
+local function inTutorial(): boolean
+	return ReplicatedStorage:GetAttribute("Level") == C.TutorialLevel and ReplicatedStorage:GetAttribute("Phase") ~= "Lobby"
+end
+-- "Keyboard", "Touch" or "Gamepad". Studio only: the attribute TestInput stands in (M50Check).
+local function deviceKind(): string
+	local test = RunService:IsStudio() and player:GetAttribute("TestInput")
+	if test == "Keyboard" or test == "Touch" or test == "Gamepad" then
+		return test
+	end
+	return Shared.inputKind(UserInputService:GetLastInputType(), UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+end
+
+-- Signs: parts tagged TutorialSign with a Station attribute (BuildTutorial); a tag, so a sign
+-- that streams in later is written too.
+local function writeSign(sign: Instance)
+	local label = sign:FindFirstChildWhichIsA("TextLabel", true)
+	local k = sign:GetAttribute("Station")
+	if label and typeof(k) == "number" then
+		label.Text = Shared.tutorialSign(k, deviceKind(), ReplicatedStorage:GetAttribute("Mode") or "Solo")
+	end
+end
+CollectionService:GetInstanceAddedSignal("TutorialSign"):Connect(writeSign)
+
+-- The Controls card: 620 x 340, two columns of Shared.controlRows, shrunk like the Menu (M44).
+local card = Instance.new("Frame")
+card.Name = "ControlsCard"
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.5)
+card.Size = UDim2.fromOffset(620, 340)
+card.BackgroundColor3 = INK
+card.BackgroundTransparency = 0.05
+card.ZIndex = 40
+card.Visible = false
+Instance.new("UICorner", card).CornerRadius = UDim.new(0, 18)
+local cardStroke = Instance.new("UIStroke", card)
+cardStroke.Color = GOLD
+cardStroke.Thickness = 2
+local cardScale = Instance.new("UIScale", card)
+local cardTitle = Instance.new("TextLabel")
+cardTitle.Name = "Title"
+cardTitle.BackgroundTransparency = 1
+cardTitle.Position = UDim2.fromOffset(24, 12)
+cardTitle.Size = UDim2.new(1, -48, 0, 34)
+cardTitle.Font = Enum.Font.FredokaOne
+cardTitle.TextSize = 26
+cardTitle.TextColor3 = GOLD
+cardTitle.TextXAlignment = Enum.TextXAlignment.Left
+cardTitle.ZIndex = 41
+cardTitle.Parent = card
+local gotIt = menuItem(card, "GotIt", "Got it", UDim2.new(0.5, -80, 1, -56), UDim2.fromOffset(160, 44), 20) -- a Close clone: Modal frees the mouse
+gotIt.ZIndex = 41
+card.Parent = hud
+controlsCard = card
+local function cardText(name: string, text: string, x: number, y: number, width: number, colour: Color3): TextLabel
+	local label = card:FindFirstChild(name) :: TextLabel? or Instance.new("TextLabel")
+	label.Name = name
+	label.BackgroundTransparency = 1
+	label.Position = UDim2.fromOffset(x, y)
+	label.Size = UDim2.fromOffset(width, 30)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = colour
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = text
+	label.ZIndex = 41
+	if not label:FindFirstChildOfClass("UITextSizeConstraint") then
+		Instance.new("UITextSizeConstraint", label).MaxTextSize = 20
+	end
+	label.Parent = card
+	return label
+end
+local CARD_TITLE = { Keyboard = "Controls: computer", Touch = "Controls: phone or tablet", Gamepad = "Controls: controller" }
+local function cardFit(): number
+	local size = if RunService:IsStudio() and typeof(player:GetAttribute("TestViewport")) == "Vector2" then player:GetAttribute("TestViewport") else hud.AbsoluteSize
+	return math.min(1, (size.X - 24) / 620, (size.Y - 24) / 340)
+end
+local function refreshCard()
+	local kind = deviceKind()
+	cardTitle.Text = CARD_TITLE[kind]
+	local rows = Shared.controlRows(kind)
+	for i = 1, #Shared.ControlRows do
+		local row = rows[i]
+		local x, y = 24 + (i - 1) // 7 * 290, 50 + (i - 1) % 7 * 32 -- the 7th row ends at 272, above Got it (284)
+		cardText("Action" .. i, if row then row[1] else "", x, y, 136, PAPER).Visible = row ~= nil
+		cardText("Key" .. i, if row then row[2] else "", x + 140, y, 140, GOLD).Visible = row ~= nil
+	end
+	cardScale.Scale = cardFit()
+end
+local function showControls()
+	menu.Visible = false -- the card never covers the Menu's Close (M44)
+	refreshCard()
+	card.Visible = true
+end
+gotIt.Activated:Connect(function()
+	card.Visible = false
+end)
+menu:GetPropertyChangedSignal("Visible"):Connect(function()
+	if menu.Visible then
+		card.Visible = false
+	end
+end)
+for _, signal in { hud:GetPropertyChangedSignal("AbsoluteSize"), player:GetAttributeChangedSignal("TestViewport") } do
+	signal:Connect(function()
+		cardScale.Scale = cardFit()
+	end)
+end
+
+-- Skip: top centre where the timer is; every player present must press it (the server counts).
+local skipTutorial = menuItem(hud, "SkipTutorial", "Skip tutorial", UDim2.new(0.5, -90, 0, 16), UDim2.fromOffset(180, 44), 20)
+skipTutorial.Modal = false
+skipTutorial.ZIndex = 5
+skipTutorial.Activated:Connect(function()
+	tutorialRemote:FireServer("Skip")
+end)
+
+-- The Menu: a Tutorial card in the free slot after Level 7, and Controls in the bottom row.
+local tutorialCard = levelButtons[7]:Clone()
+tutorialCard.Name = "TutorialCard"
+tutorialCard.Text = "?    Tutorial"
+tutorialCard.Position = UDim2.new(0.5, 6, 0, 180)
+tutorialCard.Active = true -- refreshLevels greys only levelButtons
+tutorialCard.AutoButtonColor = true
+tutorialCard.TextTransparency = 0
+tutorialCard.Parent = pages.Levels
+tutorialCard.Activated:Connect(function()
+	menu.Visible = false
+	tutorialRemote:FireServer("Play")
+end)
+local controlsButton = menuItem(menu, "ControlsButton", "Controls", UDim2.new(0, 148, 1, -56), UDim2.fromOffset(140, 44), 20)
+controlsButton.Modal = false
+controlsButton.Activated:Connect(showControls)
+
+local lastKind = ""
+local function refreshTutorial()
+	local kind = deviceKind()
+	for _, sign in CollectionService:GetTagged("TutorialSign") do
+		writeSign(sign)
+	end
+	if card.Visible and kind ~= lastKind then
+		refreshCard()
+	end
+	lastKind = kind
+	skipTutorial.Visible = inTutorial()
+end
+local wasTutorial = false
+local function onLevel()
+	refreshTutorial()
+	if inTutorial() and not wasTutorial then
+		task.delay(1, showControls) -- after the move's fade
+	elseif not inTutorial() then
+		card.Visible = false
+	end
+	wasTutorial = inTutorial()
+end
+onLevel()
+for _, name in { "Level", "Phase" } do
+	ReplicatedStorage:GetAttributeChangedSignal(name):Connect(onLevel)
+end
+ReplicatedStorage:GetAttributeChangedSignal("Mode"):Connect(refreshTutorial)
+UserInputService.LastInputTypeChanged:Connect(function()
+	if deviceKind() ~= lastKind then
+		refreshTutorial()
+	end
+end)
+if RunService:IsStudio() then
+	player:GetAttributeChangedSignal("TestInput"):Connect(refreshTutorial)
+end
+
 local function onNotify(kind: string, data: any)
 	if kind == "PvpQueue" then
 		showQueue(data)
@@ -1905,7 +2087,11 @@ local function onNotify(kind: string, data: any)
 	elseif kind == "Hint" then
 		local seconds = tonumber(data.seconds) or C.HintSeconds
 		hintNow:Fire(seconds)
-		showToast(tostring(data.text), seconds)
+		-- M50: in the tutorial the hint repeats the station's sign, in this device's keys
+		local text = if inTutorial()
+			then Shared.tutorialSign(player:GetAttribute("CheckpointOrder") or 0, deviceKind(), ReplicatedStorage:GetAttribute("Mode") or "Solo")
+			else tostring(data.text)
+		showToast(text, seconds)
 	elseif kind == "Shard" then
 		sfxShard.TimePosition = 0
 		sfxShard:Play()

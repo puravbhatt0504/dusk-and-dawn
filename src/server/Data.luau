@@ -54,6 +54,7 @@ local function defaults(): { [string]: any }
 		vipSpinDay = 0, -- M34: the day the VIP's extra spin was used
 		hofSkin = false, -- M46: the Hall of Fame skin was given (Shared.hallOfFameSkin)
 		hofVip = false, -- M46: the Hall of Fame VIP was given (Shared.hallOfFameGrant)
+		tutorialDone = false, -- M50: the tutorial was finished or skipped (old saves get false: they play it once too)
 		rentals = {}, -- M35: gun id -> os.time() when the rental ends
 		gems = 0, -- M51: Dawn Gems, bought with Robux, spent in Shop.buyWithGems
 		gemPacks = {}, -- M51: pack key -> true once bought (the first buy of each gives double)
