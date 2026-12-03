@@ -13,6 +13,10 @@ Shared.C = {
 	GravityNight = 98.1,
 	JumpPower = 50,
 	WalkSpeed = 16,
+	-- M57 (owner, 3 Dec 2026: "add sprint button to shift", "allow sprinting in open world levels
+	-- only"): hold Shift on the open islands (Shared.walkSpeed).
+	SprintSpeed = 24,
+	SprintLevels = { [5] = true, [6] = true, [8] = true, [9] = true, [10] = true },
 
 	SwitchCooldown = 0.5, -- seconds between key switches, on the client
 	ServerSwitchCooldown = 0.4, -- the server allows a little less, to absorb lag (3.2)
@@ -1827,6 +1831,7 @@ Shared.Keys = {
 	menu = { Keyboard = { "M", "press M" }, Touch = { "Menu button", "tap Menu" }, Gamepad = { "D-pad up", "press D-pad up" } },
 	callout = { Keyboard = { "Q / R", "press Q or R" }, Touch = { "Switch! / Wait!", "tap Switch! or Wait!" }, Gamepad = { "D-pad left / right", "press D-pad left or right" } },
 	inspect = { Keyboard = { "F (gun out)", "press F" }, Touch = { "-", "-" }, Gamepad = { "D-pad right", "press D-pad right" } },
+	sprint = { Keyboard = { "Hold Shift", "hold Shift" }, Touch = { "Hold Sprint", "hold the Sprint button" }, Gamepad = { "Hold L3", "hold L3" } }, -- M57
 	-- M53: PC only (phones and gamepads have no pointer); the phrase is a whole sentence or nothing
 	pointer = { Keyboard = { "Ctrl", "Press Ctrl to show or hide the mouse pointer. " }, Touch = { "-", "" }, Gamepad = { "-", "" } },
 }
@@ -1846,8 +1851,9 @@ Shared.ControlRows = {
 	{ "Callouts (Duo)", "callout" },
 	{ "Look at your gun", "inspect" },
 	{ "Show / hide pointer", "pointer" }, -- M53
+	{ "Sprint (open islands)", "sprint" }, -- M57
 }
--- controlRows("Touch") -> { { "Walk", "Stick (bottom left)" }, ... } (12 rows: no inspect, no pointer).
+-- controlRows("Touch") -> { { "Walk", "Stick (bottom left)" }, ... } (13 rows: no inspect, no pointer).
 function Shared.controlRows(kind: string): { { string } }
 	local rows = {}
 	for _, row in Shared.ControlRows do
@@ -1857,6 +1863,15 @@ function Shared.controlRows(kind: string): { { string } }
 		end
 	end
 	return rows
+end
+
+-- M57: the WalkSpeed for this frame. Sprint only on an open island (C.SprintLevels), out of the
+-- lobby, with the key held and the feet on the ground: in the air it is WalkSpeed again, so a
+-- sprint never jumps a gap that 3.1 calls impossible. (5, "Run", true, true) -> 24;
+-- (5, "Run", true, false) -> 16; (7, "Run", true, true) -> 16; (10, "Lobby", true, true) -> 16.
+function Shared.walkSpeed(level: number?, phase: string?, held: boolean, grounded: boolean): number
+	local here = phase ~= "Lobby" and level ~= nil and Shared.C.SprintLevels[level] == true
+	return if here and held and grounded then Shared.C.SprintSpeed else Shared.C.WalkSpeed
 end
 
 -- "Keyboard", "Touch" or "Gamepad" from UserInputService:GetLastInputType(). `touchOnly` is
@@ -1898,7 +1913,7 @@ Shared.Tutorial = {
 		text = "In this zone every jump flips the world. Start in Day and hop from stone to stone.",
 		duo = "Go one at a time! Alone in this zone, every jump flips your world. Start in Day and hop from stone to stone.",
 	},
-	[7] = { title = "The clock", text = "Here a clock flips the world every 6 seconds. Wait on the island until your bridge is there, then run!" },
+	[7] = { title = "The clock", text = "Here a clock flips the world every 6 seconds. Wait on the island until your bridge is there, then run! Later, on the big open islands, {sprint} to sprint." },
 	[8] = {
 		title = "Portal gun",
 		text = "{Equip} to hold the portal gun. In Day, aim at a glass panel and {shoot}. {Switch}, then shoot the other panel. Walk into a portal!",
@@ -2221,7 +2236,16 @@ function Shared.selfTest()
 	assert(Shared.inputKind(Enum.UserInputType.MouseMovement, false) == "Keyboard", "inputKind MouseMovement")
 	assert(Shared.inputKind(Enum.UserInputType.None, true) == "Touch", "inputKind None on a phone")
 	assert(Shared.inputKind(Enum.UserInputType.None, false) == "Keyboard", "inputKind None on a PC")
-	assert(#Shared.controlRows("Keyboard") == 14 and #Shared.controlRows("Touch") == 12 and #Shared.controlRows("Gamepad") == 13, "controlRows sizes")
+	assert(#Shared.controlRows("Keyboard") == 15 and #Shared.controlRows("Touch") == 13 and #Shared.controlRows("Gamepad") == 14, "controlRows sizes")
+	assert(Shared.controlRows("Keyboard")[15][2] == "Hold Shift" and Shared.controlRows("Touch")[13][2] == "Hold Sprint", "controlRows sprint (M57)")
+	assert(string.find(Shared.tutorialSign(7, "Keyboard", "Solo"), "open islands, hold Shift to sprint.", 1, true), "tutorialSign 7 sprint (M57)")
+	-- M57: Shared.walkSpeed
+	assert(Shared.walkSpeed(5, "Run", true, true) == 24, "walkSpeed sprint on Level 5")
+	assert(Shared.walkSpeed(5, "Run", true, false) == 16, "walkSpeed no sprint in the air")
+	assert(Shared.walkSpeed(5, "Run", false, true) == 16, "walkSpeed key up")
+	assert(Shared.walkSpeed(7, "Run", true, true) == 16, "walkSpeed Level 7 is no island")
+	assert(Shared.walkSpeed(10, "Lobby", true, true) == 16, "walkSpeed not in the lobby")
+	assert(Shared.walkSpeed(nil, nil, true, true) == 16, "walkSpeed no level yet")
 	assert(Shared.controlRows("Keyboard")[14][2] == "Ctrl", "controlRows Ctrl (M53)")
 	assert(string.find(Shared.tutorialSign(0, "Keyboard", "Solo"), "Press Ctrl to show or hide the mouse pointer. Hop up", 1, true), "tutorialSign 0 Keyboard Ctrl")
 	assert(not string.find(Shared.tutorialSign(0, "Touch", "Solo"), "Ctrl", 1, true) and not string.find(Shared.tutorialSign(0, "Gamepad", "Solo"), "Ctrl", 1, true), "tutorialSign 0 no Ctrl off PC")

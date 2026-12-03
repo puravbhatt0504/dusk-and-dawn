@@ -7,6 +7,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,6 +61,34 @@ end
 local skipButton = pages.Levels:WaitForChild("SkipButton") :: TextButton
 local skipNote = pages.Levels:WaitForChild("SkipNote") :: TextLabel
 local hintButton = hud:WaitForChild("HintButton") :: TextButton
+-- M57 (owner, 3 Dec 2026: "shift reset menu and hint to top right corner", "shift hint button
+-- below menu button"): Reset and Menu side by side in the top bar's band (GuiService.TopbarInset),
+-- Menu in the corner, and Hint (hidden outside a run) under Menu. The old column (y 176 to 324) ran
+-- into Jump on a phone. The row is 200 wide, so it clears the centred Timer / Skip tutorial (180
+-- wide) down to a 596-wide screen; where it meets the centred PvP queue banner (500 wide: a phone),
+-- the banner drops below the band. Under Menu is where a computer shows the Roblox player list, so
+-- Hint joins the row (left of Reset) wherever the 320-wide row still clears Skip tutorial: 836 wide
+-- and up (computers, tablets, big phones). An iPhone 7 (667) keeps Hint under Menu.
+local function placeCornerButtons()
+	local band = GuiService.TopbarInset.Max.Y
+	local y = math.max(4, (band - 44) / 2)
+	local width = hud.AbsoluteSize.X
+	local rowLeft = width - 24 - menuButton.Size.X.Offset - resetButton.Size.X.Offset
+	menuButton.Position = UDim2.new(1, -16, 0, y)
+	resetButton.Position = UDim2.new(1, -24 - menuButton.Size.X.Offset, 0, y)
+	if rowLeft - 8 - hintButton.Size.X.Offset >= width / 2 + 98 then
+		hintButton.Position = UDim2.new(0, rowLeft - 8, 0, y)
+	else
+		hintButton.Position = UDim2.new(1, -16, 0, y + 52)
+	end
+	local queue = hud:FindFirstChild("PvpQueue")
+	if queue and queue:IsA("GuiObject") then
+		queue.Position = UDim2.new(0.5, 0, 0, if width / 2 + 258 > rowLeft then band + 8 else 16)
+	end
+end
+placeCornerButtons()
+hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCornerButtons)
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeCornerButtons)
 local hintNow = hud:WaitForChild("HintNow") :: BindableEvent
 local calloutButtons: { [string]: TextButton } = {
 	Switch = hud:WaitForChild("CalloutSwitch"),
@@ -218,17 +247,33 @@ local function menuFit(): number
 	local size = if RunService:IsStudio() and typeof(player:GetAttribute("TestViewport")) == "Vector2" then player:GetAttribute("TestViewport") else hud.AbsoluteSize
 	return math.min(1, (size.X - 24) / 620, (size.Y - 24) / 520)
 end
+-- M57: on a phone the Roblox buttons (top left; GuiService.TopbarInset is the free part of that
+-- bar) covered the Menu's title, so the Menu moves right just enough to clear them, never past
+-- 12 from the right edge. 874 x 402 at fit 0.727: left 212 < 268 -> 56 right. A computer: 0.
+local function menuShift(fit: number): number
+	local size, inset = hud.AbsoluteSize, GuiService.TopbarInset
+	local left, top = size.X / 2 - 310 * fit, size.Y / 2 - 260 * fit
+	if top >= inset.Max.Y or left >= inset.Min.X + 8 then
+		return 0
+	end
+	return math.max(0, math.min(inset.Min.X + 8 - left, size.X / 2 - 310 * fit - 12))
+end
+local function placeMenu(fit: number)
+	menu.Position = UDim2.new(0.5, menuShift(fit), 0.5, 0)
+end
 local function openMenu()
 	refreshLevels()
 	showTab("Levels")
 	menu.Visible = true
 	local fit = menuFit()
+	placeMenu(fit)
 	menuScale.Scale = 0.92 * fit -- M30: a small pop in
 	TweenService:Create(menuScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit }):Play()
 end
 for _, signal in { hud:GetPropertyChangedSignal("AbsoluteSize"), player:GetAttributeChangedSignal("TestViewport") } do
 	signal:Connect(function() -- a phone turned, a window resized
 		menuScale.Scale = menuFit()
+		placeMenu(menuScale.Scale)
 	end)
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(function()
@@ -2033,7 +2078,7 @@ local function refreshCard()
 	local rows = Shared.controlRows(kind)
 	for i = 1, #Shared.ControlRows do
 		local row = rows[i]
-		local x, y = 24 + (i - 1) // 7 * 290, 50 + (i - 1) % 7 * 32 -- the 7th row ends at 272, above Got it (284)
+		local x, y = 24 + (i - 1) // 8 * 290, 50 + (i - 1) % 8 * 29 -- M57: 8 rows a column; the 8th ends at 281, above Got it (284)
 		cardText("Action" .. i, if row then row[1] else "", x, y, 136, PAPER).Visible = row ~= nil
 		cardText("Key" .. i, if row then row[2] else "", x + 140, y, 140, GOLD).Visible = row ~= nil
 	end
@@ -2057,6 +2102,21 @@ for _, signal in { hud:GetPropertyChangedSignal("AbsoluteSize"), player:GetAttri
 		cardScale.Scale = cardFit()
 	end)
 end
+-- M57 (owner, 3 Dec 2026: "the buttons should hide when we open menu"): on a phone the round
+-- action buttons (Switch, View, Sprint: ContextActionGui) drew over the Menu and took its taps.
+-- While the Menu or the Controls card is open they, the thumbstick and Jump are hidden. So is the
+-- hotbar: its "Portal Gun" slot drew over the Menu's Controls button (a held gun stays held).
+local function touchButtonsFollowMenu()
+	local open = menu.Visible or card.Visible
+	local actions = player.PlayerGui:FindFirstChild("ContextActionGui")
+	if actions and actions:IsA("ScreenGui") then
+		actions.Enabled = not open
+	end
+	GuiService.TouchControlsEnabled = not open
+	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, not open)
+end
+menu:GetPropertyChangedSignal("Visible"):Connect(touchButtonsFollowMenu)
+card:GetPropertyChangedSignal("Visible"):Connect(touchButtonsFollowMenu)
 
 -- Skip: top centre where the timer is; every player present must press it (the server counts).
 local skipTutorial = menuItem(hud, "SkipTutorial", "Skip tutorial", UDim2.new(0.5, -90, 0, 16), UDim2.fromOffset(180, 44), 20)

@@ -758,14 +758,69 @@ local function onWorldAttr()
 end
 player:GetAttributeChangedSignal("World"):Connect(onWorldAttr)
 
+-- M57 (owner, 3 Dec 2026: "switch buttons h"): a phone's round action button wrapped "Switch" as
+-- "Switc" / "h". The title stays on one line and shrinks to fit, never above its own size. The
+-- button is made a moment after BindAction, and never on a computer, so look for it a few times;
+-- a SetPosition made before it existed was sometimes dropped (Switch and View sat on the default
+-- ring around Jump, View over it), so the position is set again once it does.
+local function setTouchButton(action: string, title: string, position: UDim2)
+	ContextActionService:SetTitle(action, title)
+	ContextActionService:SetPosition(action, position)
+	task.spawn(function()
+		for _ = 1, 20 do
+			local button = ContextActionService:GetButton(action)
+			local label = button and button:FindFirstChild("ActionTitle")
+			if label and label:IsA("TextLabel") then
+				if not label:FindFirstChildOfClass("UITextSizeConstraint") then
+					Instance.new("UITextSizeConstraint", label).MaxTextSize = label.TextSize
+				end
+				label.TextWrapped = false
+				label.TextScaled = true
+				ContextActionService:SetPosition(action, position)
+				return
+			end
+			task.wait(0.1)
+		end
+	end)
+end
+
 -- Keyboard E, gamepad Y and a touch button all call the same function.
 ContextActionService:BindAction("SwitchWorld", function(_, state)
 	if state == Enum.UserInputState.Begin then
 		requestSwitch("Key")
 	end
 end, true, Enum.KeyCode.E, Enum.KeyCode.ButtonY)
-ContextActionService:SetTitle("SwitchWorld", "Switch")
-ContextActionService:SetPosition("SwitchWorld", UDim2.new(1, -200, 1, -150))
+setTouchButton("SwitchWorld", "Switch", UDim2.new(1, -200, 1, -150))
+
+-- M57 (owner, 3 Dec 2026: "add sprint button to shift", "allow sprinting in open world levels
+-- only"): hold Shift, gamepad L3 or the Sprint button (phones, shown only on the open islands) to
+-- run at SprintSpeed; Shared.walkSpeed decides each frame (ground only, C.SprintLevels only).
+-- Shift is sunk, so it no longer toggles Roblox's shift lock in third person.
+local sprintHeld = false
+local function bindSprint()
+	local level, phase = ReplicatedStorage:GetAttribute("Level"), ReplicatedStorage:GetAttribute("Phase")
+	local island = phase ~= "Lobby" and C.SprintLevels[level] == true
+	ContextActionService:BindActionAtPriority("Sprint", function(_, state)
+		sprintHeld = state == Enum.UserInputState.Begin
+		return Enum.ContextActionResult.Sink
+	end, island, Enum.ContextActionPriority.High.Value, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonL3)
+	if island then
+		setTouchButton("Sprint", "Sprint", UDim2.new(1, -270, 1, -190))
+	end
+end
+bindSprint()
+ReplicatedStorage:GetAttributeChangedSignal("Level"):Connect(bindSprint)
+ReplicatedStorage:GetAttributeChangedSignal("Phase"):Connect(bindSprint)
+RunService.Heartbeat:Connect(function()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+		local speed = Shared.walkSpeed(ReplicatedStorage:GetAttribute("Level"), ReplicatedStorage:GetAttribute("Phase"), sprintHeld, grounded)
+		if humanoid.WalkSpeed ~= speed then
+			humanoid.WalkSpeed = speed
+		end
+	end
+end)
 
 -- Jump-flip (PLAN.md 2.8): while SwitchMode is "JumpFlip", every take-off flips the world.
 -- Walking off a ledge is Freefall, not Jumping, so it flips nothing. A blocked flip shows
@@ -1182,8 +1237,8 @@ end)
 -- M43b (owner, 27 Nov 2026: "im in tpp mode and cant control camera even by homding right
 -- click"): third person used to drive a Scriptable camera, and Studio kept the mouse locked for the
 -- Custom camera of first person but not for it, so third person is a Custom camera too.
--- ponytail: Shift still toggles Roblox's shift lock in third person (StarterPlayer
--- EnableMouseLockOption off if players mind); the choice is not saved.
+-- M57: Shift is the sprint key and is sunk, so it no longer toggles Roblox's shift lock; the
+-- choice is not saved.
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -1223,8 +1278,7 @@ ContextActionService:BindAction("ToggleView", function(_, state)
 		setThirdPerson(not view3.on)
 	end
 end, true, Enum.KeyCode.V, Enum.KeyCode.ButtonR3)
-ContextActionService:SetTitle("ToggleView", "View")
-ContextActionService:SetPosition("ToggleView", UDim2.new(1, -270, 1, -110))
+setTouchButton("ToggleView", "View", UDim2.new(1, -270, 1, -110))
 -- M43 (owner, 26 Nov 2026: "sometimes the camera gets locked in tpp and i gotta switch back out
 -- in fpp and hold right click to unlock camera"): the engine lets go of the mouse when the window
 -- loses focus or the Roblox menu opens, and a MouseBehavior written with the same value every
