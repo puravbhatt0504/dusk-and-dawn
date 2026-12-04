@@ -1950,10 +1950,12 @@ end
 -- one that has just lit (nil for a hint). M54: from Level 8 on, site C is "Ember" (no violet).
 local SEALS = { A = "Gold", B = "Teal", C = "Violet" }
 local EMBER_SEALS = { A = "Gold", B = "Teal", C = "Ember" }
+-- M58 (owner, 5 Dec 2026: "after i clear level 6 puzzle i cant see the bridge that opens for level 7"):
+-- since M54 every island ends in a vault, so the text names the vault and its tunnel, not a bridge.
 function Shared.sealText(lit: string, just: string?, level: number?): string
 	local SEAL = if level and level >= 8 then EMBER_SEALS else SEALS
 	if lit == "" then
-		return "Light the gold, teal and " .. string.lower(SEAL.C) .. " tower seals, in any order. Each opens a gate on the exit bridge."
+		return "Light the gold, teal and " .. string.lower(SEAL.C) .. " tower seals, in any order. Each opens a gate in the stone exit vault."
 	end
 	local dark = {}
 	for _, site in { "A", "B", "C" } do
@@ -1964,7 +1966,7 @@ function Shared.sealText(lit: string, just: string?, level: number?): string
 	local count = (3 - #dark) .. " of 3"
 	local head = if just then SEAL[just] .. " seal lit! " .. count .. "." else count .. " seals lit."
 	if #dark == 0 then
-		return head .. " The exit bridge is open."
+		return head .. " The exit vault is open: its tunnel leads to the Dawn Gate."
 	end
 	return head .. " Still dark: the " .. table.concat(dark, " and ") .. (if #dark == 1 then " tower." else " towers.")
 end
@@ -2056,12 +2058,12 @@ function Shared.selfTest()
 	assert(Shared.hintText(5, 0, "Duo") == "Press 1 for the Portal Gun. Click a brass wall. Each world has its own portal. Then light the 3 tower seals.", "hintText(5,0)")
 	assert(Shared.hintText(6, 2, "Duo") == "Teal tower: Night portal on the island wall, Day portal on the shore wall, walk in. The beam only hits by day: on the plate, press E once it swings away.", "hintText(6,2,Duo)")
 	-- M40
-	assert(Shared.sealText("", nil) == "Light the gold, teal and violet tower seals, in any order. Each opens a gate on the exit bridge.", "sealText goal")
+	assert(Shared.sealText("", nil) == "Light the gold, teal and violet tower seals, in any order. Each opens a gate in the stone exit vault.", "sealText goal")
 	assert(Shared.sealText("B", "B") == "Teal seal lit! 1 of 3. Still dark: the gold and violet towers.", "sealText B")
 	assert(Shared.sealText("AB", "A") == "Gold seal lit! 2 of 3. Still dark: the violet tower.", "sealText AB")
-	assert(Shared.sealText("ABC", "C") == "Violet seal lit! 3 of 3. The exit bridge is open.", "sealText ABC")
+	assert(Shared.sealText("ABC", "C") == "Violet seal lit! 3 of 3. The exit vault is open: its tunnel leads to the Dawn Gate.", "sealText ABC")
 	assert(Shared.sealText("AC", nil) == "2 of 3 seals lit. Still dark: the teal tower.", "sealText AC hint")
-	assert(Shared.sealText("ABC", nil) == "3 of 3 seals lit. The exit bridge is open.", "sealText ABC hint")
+	assert(Shared.sealText("ABC", nil) == "3 of 3 seals lit. The exit vault is open: its tunnel leads to the Dawn Gate.", "sealText ABC hint")
 	assert(Shared.sealHalfText("B", false) == "Half the teal seal! Its other plate must be on at the same time.", "sealHalfText B")
 	assert(Shared.sealHalfText("C", true) == "Half the violet seal! Its beam must be on at the same time.", "sealHalfText C")
 	for _, row in { { 0, "" }, { 1, "" }, { 2, "OutlineRose" }, { 3, "OutlineRose" }, { 4, "OutlineRose,FlashStarburst" }, { 5, "OutlineRose,FlashStarburst,LanternMoonglass" } } do

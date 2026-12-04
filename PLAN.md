@@ -1870,6 +1870,11 @@ Check (Play, 2 Dec 2026): with `workspace.TestOwnsAll` set before Play, the clie
 Check: `Shared.selfTest()` in Play prints no failure (the six `walkSpeed` cases above, `controlRows` sizes, `tutorialSign(7)` contains "open islands, hold Shift to sprint."). By hand on Level 5: Shift held on the ground -> `Humanoid.WalkSpeed` 24, in the air 16; on Level 7 and in the lobby 16.
 Check, phone (Device Simulator, 3 Dec 2026): iPhone 7 on Level 5: the Sprint button shows (not on Level 7 or in the lobby); held -> `WalkSpeed` 24, released -> 16. "Switch" on one line; Sprint, Switch and View clear of Jump. Menu open -> the action buttons, thumbstick, Jump and hotbar are gone and Controls is clear; Close -> all back, the Portal Gun still in the Character. Command Bar: with the gun held, `SetCoreGuiEnabled(Backpack, false)` -> `Character:FindFirstChildOfClass("Tool")` still "Portal Gun". Corner buttons as listed above on the iPhone 7, iPhone 17 Pro and the desktop view (player list clear). iPhone 17 Pro: the Menu title clears the Roblox buttons; Levels, Shop, Crates, Wardrobe and Rewards tabs fit.
 
+**M58. The seal text names the vault** (owner, 5 Dec 2026: "after i clear level 6 puzzle i cant see the bridge that opens for level 7"). DONE 5 Dec 2026. Files: `Shared.sealText` and its selfTest asserts. Since M54 every island (Levels 5, 6, 8, 9, 10) ends in a vault whose seal gates sink inside its tunnel, but the text still sent players looking for a bridge.
+- `sealText("", nil)` -> "Light the gold, teal and violet tower seals, in any order. Each opens a gate in the stone exit vault." (was "... on the exit bridge.")
+- `sealText("ABC", "C")` -> "Violet seal lit! 3 of 3. The exit vault is open: its tunnel leads to the Dawn Gate."; `sealText("ABC", nil)` -> "3 of 3 seals lit. The exit vault is open: its tunnel leads to the Dawn Gate." Every other case is unchanged.
+Check (Studio, 5 Dec 2026): `Shared.selfTest()` prints "self-test ok" with the asserts above. Play, Level 6, the three seals latched (`TestLatch`), then a free hint: the client gets "3 of 3 seals lit. The exit vault is open: its tunnel leads to the Dawn Gate." Before this, Level 7's bridges and Level 6's vault were checked by eye in Day and Night and by finishing Level 6 through its Dawn Gate: no fault in the parts.
+
 ---
 
 ## 8. Document index
